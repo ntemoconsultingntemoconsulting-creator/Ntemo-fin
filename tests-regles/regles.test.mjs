@@ -73,6 +73,7 @@ before(async () => {
   env = await initializeTestEnvironment({
     projectId: 'demo-ntemo',
     firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8') },
+    storage: { rules: readFileSync(new URL('../storage.rules', import.meta.url), 'utf8') },
   });
 });
 after(() => env.cleanup());
@@ -504,5 +505,183 @@ describe('Paramétrage de la plateforme : offres, commissions, TVA, contenus', (
     });
     await assertFails(getDoc(doc(db(null), 'documents_legaux/b')));
     await assertSucceeds(getDoc(doc(db(null), 'documents_legaux/p')));
+  });
+});
+
+describe('Clients et KYC (étape 4)', () => {
+  const GEST_B = { uid: 'gest-b', claims: { roles: ['GESTIONNAIRE_EMF'], emf_id: 'emf-b' } };
+  const CONF_A = { uid: 'conf-a', claims: { roles: ['CONFORMITE_EMF'], emf_id: 'emf-a' } };
+  const VALIDEUR_A = { uid: 'val-a', claims: { roles: ['VALIDEUR_EMF'], emf_id: 'emf-a' } };
+  const CLIENT = { uid: 'client-1', claims: {} };
+
+  const client = (extra = {}) => ({
+    emf_id: 'emf-a',
+    telephone: '+242060000001',
+    nom: 'MOUKALA',
+    prenoms: 'Jean',
+    niveau_kyc: 1,
+    statut: 'EN_INSCRIPTION',
+    compte_epargne: null,
+    dernier_dossier_kyc: null,
+    ...extra,
+  });
+  const dossier = (extra = {}) => ({
+    utilisateur_id: 'client-1',
+    emf_id: 'emf-a',
+    niveau_demande: 2,
+    type_piece: 'CNI',
+    numero_piece: '123456',
+    statut: 'SOUMIS',
+    motif: null,
+    revu_par: null,
+    revu_le: null,
+    documents: [],
+    ...extra,
+  });
+
+  async function seed({ c = client(), d = dossier(), id = 'd1' } = {}) {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'utilisateurs/client-1'), c);
+      await setDoc(doc(ctx.firestore(), `dossiers_kyc/${id}`), d);
+    });
+  }
+
+  /** Décision telle que l'écrit le portail : journal + dossier (+ client), dans un même lot. */
+  function decider(u, { statut = 'VALIDE', motif = null, dossierId = 'd1', majClient = true, niveau = 2, compte = 'EMF-A-0001', emfJournal = 'emf-a', base = client() } = {}) {
+    const fs = db(u);
+    const lot = writeBatch(fs);
+    const audit = doc(collection(fs, 'journal_audit'));
+    lot.set(audit, {
+      horodatage: serverTimestamp(),
+      acteur_type: 'PERSONNEL',
+      acteur_id: u.uid,
+      action: 'KYC_DECISION',
+      objet_type: 'CLIENT_KYC',
+      objet_id: 'client-1',
+      emf_id: emfJournal,
+    });
+    lot.update(doc(fs, `dossiers_kyc/${dossierId}`), {
+      statut,
+      motif,
+      revu_par: u.uid,
+      revu_le: serverTimestamp(),
+      updated_at: serverTimestamp(),
+      updated_by: u.uid,
+      audit_id: audit.id,
+    });
+    if (majClient) {
+      lot.set(doc(fs, 'utilisateurs/client-1'), {
+        ...base,
+        niveau_kyc: niveau,
+        dernier_dossier_kyc: dossierId,
+        statut: 'ACTIF',
+        compte_epargne: compte ? { numero: compte, ouvert_le: serverTimestamp(), ouvert_par: u.uid } : base.compte_epargne,
+        updated_at: serverTimestamp(),
+        updated_by: u.uid,
+        audit_id: audit.id,
+      });
+    }
+    return lot.commit();
+  }
+
+  test('le gestionnaire valide un dossier de niveau 2 et ouvre le compte d’épargne', async () => {
+    await seed();
+    await assertSucceeds(decider(GESTIONNAIRE_A));
+  });
+
+  test('le niveau ne monte pas sans dossier validé dans le même lot', async () => {
+    await seed();
+    const fs = db(GESTIONNAIRE_A);
+    const lot = writeBatch(fs);
+    const audit = doc(collection(fs, 'journal_audit'));
+    lot.set(audit, { horodatage: serverTimestamp(), acteur_type: 'PERSONNEL', acteur_id: GESTIONNAIRE_A.uid, action: 'X_TRICHE', objet_type: 'CLIENT_KYC', objet_id: 'client-1', emf_id: 'emf-a' });
+    lot.set(doc(fs, 'utilisateurs/client-1'), { ...client(), niveau_kyc: 3, dernier_dossier_kyc: 'd1', updated_at: serverTimestamp(), updated_by: GESTIONNAIRE_A.uid, audit_id: audit.id });
+    await assertFails(lot.commit());
+  });
+
+  test('le niveau accordé doit être celui du dossier', async () => {
+    await seed();
+    await assertFails(decider(GESTIONNAIRE_A, { niveau: 3 }));
+  });
+
+  test('un dossier refusé ou à compléter exige un motif', async () => {
+    await seed();
+    await assertFails(decider(GESTIONNAIRE_A, { statut: 'REFUSE', majClient: false }));
+    await assertSucceeds(decider(GESTIONNAIRE_A, { statut: 'REFUSE', motif: 'Pièce illisible', majClient: false }));
+  });
+
+  test('une décision est définitive', async () => {
+    await seed({ d: dossier({ statut: 'VALIDE', revu_par: 'x' }) });
+    await assertFails(decider(GESTIONNAIRE_A, { statut: 'REFUSE', motif: 'Changement d’avis', majClient: false }));
+  });
+
+  test('niveau 3 : réservé au responsable conformité', async () => {
+    await seed({ d: dossier({ niveau_demande: 3 }) });
+    await assertFails(decider(GESTIONNAIRE_A, { niveau: 3 }));
+    await assertSucceeds(decider(CONF_A, { niveau: 3 }));
+  });
+
+  test('un valideur EMF ou le support NTÊMO ne décide pas du KYC', async () => {
+    await seed();
+    await assertFails(decider(VALIDEUR_A));
+    await assertFails(decider(SUPPORT));
+  });
+
+  test('cloisonnement : un autre EMF ne lit ni ne décide', async () => {
+    await seed();
+    await assertFails(getDoc(doc(db(GEST_B), 'utilisateurs/client-1')));
+    await assertFails(getDoc(doc(db(GEST_B), 'dossiers_kyc/d1')));
+    await assertFails(decider(GEST_B, { emfJournal: 'emf-b' }));
+  });
+
+  test('journal : on ne signe pas au nom d’un autre EMF', async () => {
+    await seed();
+    await assertFails(decider(GESTIONNAIRE_A, { emfJournal: 'emf-b' }));
+  });
+
+  test('le numéro de compte ne change plus une fois saisi', async () => {
+    const dejaOuvert = client({ compte_epargne: { numero: 'EMF-A-0001', ouvert_le: new Date(), ouvert_par: 'x' } });
+    await seed({ c: dejaOuvert });
+    await assertFails(decider(GESTIONNAIRE_A, { compte: 'AUTRE-NUMERO', base: dejaOuvert }));
+  });
+
+  test('minimisation : le personnel NTÊMO lit la fiche client mais pas le dossier KYC', async () => {
+    await seed();
+    await assertSucceeds(getDoc(doc(db(ADMIN), 'utilisateurs/client-1')));
+    await assertFails(getDoc(doc(db(ADMIN), 'dossiers_kyc/d1')));
+    await assertFails(getDoc(doc(db(SUPER_ADMIN), 'dossiers_kyc/d1')));
+    await assertSucceeds(getDoc(doc(db(AUDITEUR), 'dossiers_kyc/d1')));
+  });
+
+  test('le client lit sa fiche et son dossier, pas ceux des autres', async () => {
+    await seed();
+    await assertSucceeds(getDoc(doc(db(CLIENT), 'utilisateurs/client-1')));
+    await assertSucceeds(getDoc(doc(db(CLIENT), 'dossiers_kyc/d1')));
+    await assertFails(getDoc(doc(db({ uid: 'client-2', claims: {} }), 'dossiers_kyc/d1')));
+  });
+
+  describe('Pièces d’identité (Storage)', () => {
+    const chemin = 'kyc/emf-a/client-1/d1/recto.jpg';
+    const image = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+    const stockage = (u) => (u ? env.authenticatedContext(u.uid, u.claims).storage() : env.unauthenticatedContext().storage());
+
+    test('le client dépose sa pièce, puis ne peut ni la remplacer ni déposer un autre format', async () => {
+      const { ref, uploadBytes } = await import('firebase/storage');
+      await assertSucceeds(uploadBytes(ref(stockage(CLIENT), chemin), image, { contentType: 'image/jpeg' }));
+      await assertFails(uploadBytes(ref(stockage(CLIENT), chemin), image, { contentType: 'image/jpeg' }));
+      await assertFails(uploadBytes(ref(stockage(CLIENT), 'kyc/emf-a/client-1/d1/doc.pdf'), image, { contentType: 'application/pdf' }));
+      await assertFails(uploadBytes(ref(stockage(CLIENT), 'kyc/emf-a/client-1/d1/piege.svg'), image, { contentType: 'image/svg+xml' }));
+      await assertFails(uploadBytes(ref(stockage({ uid: 'client-2', claims: {} }), chemin.replace('recto', 'autre')), image, { contentType: 'image/jpeg' }));
+    });
+
+    test('lecture : EMF du client oui ; autre EMF, NTÊMO et visiteur non', async () => {
+      const { ref, getBytes, uploadBytes } = await import('firebase/storage');
+      await env.withSecurityRulesDisabled((c) => uploadBytes(ref(c.storage(), chemin), image, { contentType: 'image/jpeg' }));
+      await assertSucceeds(getBytes(ref(stockage(GESTIONNAIRE_A), chemin)));
+      await assertSucceeds(getBytes(ref(stockage(AUDITEUR), chemin)));
+      await assertFails(getBytes(ref(stockage(GEST_B), chemin)));
+      await assertFails(getBytes(ref(stockage(SUPER_ADMIN), chemin)));
+      await assertFails(getBytes(ref(stockage(null), chemin)));
+    });
   });
 });

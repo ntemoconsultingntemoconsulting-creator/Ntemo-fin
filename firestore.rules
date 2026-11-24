@@ -80,21 +80,26 @@ service cloud.firestore {
     // ---------- Journal d'audit (ajout seul) ----------
     match /journal_audit/{id} {
       allow read: if superAdmin() || aRole('AUDITEUR');
-      // Le personnel NTÊMO ajoute une entrée à son propre nom, horodatée par le serveur.
-      allow create: if adminNtemo()
-        && request.resource.data.keys().hasOnly([
+      // Une entrée est toujours au nom de la personne connectée et horodatée par le serveur.
+      // Le personnel NTÊMO journalise le paramétrage ; le personnel d'un EMF, ses décisions
+      // sur ses propres clients (avec son emf_id).
+      allow create: if request.resource.data.keys().hasOnly([
              'horodatage', 'acteur_type', 'acteur_id', 'action',
-             'objet_type', 'objet_id', 'valeur_avant', 'valeur_apres'])
+             'objet_type', 'objet_id', 'valeur_avant', 'valeur_apres', 'emf_id'])
         && request.resource.data.acteur_type == 'PERSONNEL'
         && request.resource.data.acteur_id == request.auth.uid
         && request.resource.data.horodatage == request.time
         && texte(request.resource.data.action, 3, 60)
-        && request.resource.data.objet_type in [
-             'EMF', 'EMF_PLAFONDS_KYC', 'EMF_FRAIS', 'EMF_AGENCE',
-             'EMF_COMPTE_MARCHAND', 'EMF_COMPTE_BANCAIRE', 'EMF_CONVENTION',
-             'OFFRE', 'REGLE_COMMISSION', 'PARAMETRES_PLATEFORME',
-             'DOCUMENT_LEGAL', 'FAQ', 'ANNONCE']
-        && texte(request.resource.data.objet_id, 1, 60);
+        && texte(request.resource.data.objet_id, 1, 128)
+        && ((adminNtemo()
+             && request.resource.data.get('emf_id', null) == null
+             && request.resource.data.objet_type in [
+                  'EMF', 'EMF_PLAFONDS_KYC', 'EMF_FRAIS', 'EMF_AGENCE',
+                  'EMF_COMPTE_MARCHAND', 'EMF_COMPTE_BANCAIRE', 'EMF_CONVENTION',
+                  'OFFRE', 'REGLE_COMMISSION', 'PARAMETRES_PLATEFORME',
+                  'DOCUMENT_LEGAL', 'FAQ', 'ANNONCE'])
+            || (decideurKyc(request.resource.data.get('emf_id', ''))
+                && request.resource.data.objet_type == 'CLIENT_KYC'));
       allow update, delete: if false;
     }
 
@@ -279,6 +284,74 @@ service cloud.firestore {
         && d.statut in ['BROUILLON', 'SIGNEE', 'RESILIEE']
         && texteOptionnel(d, 'document_reference', 200)
         && texteOptionnel(d, 'notes', 1000);
+    }
+
+    // ---------- Clients et KYC (étape 4) [KYC-02..07, EMF-02, EMF-03] ----------
+    // Seul l'EMF du client décide. Le niveau 3 (vérification renforcée) est réservé à la conformité.
+    // Minimisation (loi 29-2019) : les dossiers et pièces ne sont pas visibles du personnel NTÊMO.
+
+    function decideurKyc(emfId) {
+      return membreEmf(emfId) && (aRole('GESTIONNAIRE_EMF') || aRole('CONFORMITE_EMF'));
+    }
+
+    match /utilisateurs/{uid} {
+      allow read: if (connecte() && request.auth.uid == uid)
+        || personnelNtemo() || aRole('AUDITEUR')
+        || membreEmf(resource.data.emf_id);
+      // Le portail EMF ne modifie que le niveau KYC (via un dossier validé) et le compte d'épargne.
+      allow update: if decideurKyc(resource.data.emf_id)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+             ['niveau_kyc', 'dernier_dossier_kyc', 'compte_epargne', 'statut'].concat(meta()))
+        && signatureEcriture()
+        && auditJoint(uid)
+        && niveauJustifie(uid)
+        && compteEpargneValide()
+        && request.resource.data.statut in ['EN_INSCRIPTION', 'ACTIF'];
+      allow create, delete: if false;
+    }
+
+    // Un niveau ne monte que si un dossier VALIDÉ de ce niveau, pour ce client, est écrit dans le même lot.
+    function niveauJustifie(uid) {
+      let d = request.resource.data;
+      let chemin = /databases/$(database)/documents/dossiers_kyc/$(d.dernier_dossier_kyc);
+      return d.niveau_kyc is int && d.niveau_kyc >= 0 && d.niveau_kyc <= 3
+        && (d.niveau_kyc <= resource.data.niveau_kyc
+            || (d.dernier_dossier_kyc is string
+                && getAfter(chemin).data.utilisateur_id == uid
+                && getAfter(chemin).data.statut == 'VALIDE'
+                && getAfter(chemin).data.niveau_demande == d.niveau_kyc
+                && getAfter(chemin).data.revu_le == request.time));
+    }
+
+    // Le numéro de compte chez l'EMF est saisi une fois, puis ne change plus.
+    function compteEpargneValide() {
+      let avant = resource.data.get('compte_epargne', null);
+      let apres = request.resource.data.get('compte_epargne', null);
+      return (avant != null && apres == avant)
+        || (avant == null && apres == null)
+        || (avant == null && apres is map
+            && apres.keys().hasOnly(['numero', 'ouvert_le', 'ouvert_par'])
+            && texte(apres.numero, 3, 40)
+            && apres.ouvert_le == request.time
+            && apres.ouvert_par == request.auth.uid);
+    }
+
+    match /dossiers_kyc/{id} {
+      allow read: if (connecte() && resource.data.utilisateur_id == request.auth.uid)
+        || membreEmf(resource.data.emf_id) || aRole('AUDITEUR');
+      // Décision unique et définitive sur un dossier soumis.
+      allow update: if decideurKyc(resource.data.emf_id)
+        && (resource.data.niveau_demande < 3 || aRole('CONFORMITE_EMF'))
+        && resource.data.statut == 'SOUMIS'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+             ['statut', 'motif', 'revu_par', 'revu_le'].concat(meta()))
+        && request.resource.data.statut in ['VALIDE', 'REFUSE', 'A_COMPLETER']
+        && (request.resource.data.statut == 'VALIDE' || texte(request.resource.data.motif, 5, 500))
+        && request.resource.data.revu_par == request.auth.uid
+        && request.resource.data.revu_le == request.time
+        && signatureEcriture()
+        && auditJoint(resource.data.utilisateur_id);
+      allow create, delete: if false;
     }
 
     // ---------- Paramétrage de la plateforme (étape 3) [ADM-03, ADM-07, FAC-01] ----------

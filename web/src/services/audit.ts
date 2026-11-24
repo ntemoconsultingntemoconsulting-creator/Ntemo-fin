@@ -21,11 +21,14 @@ export type TypeObjetAudit =
   | 'PARAMETRES_PLATEFORME'
   | 'DOCUMENT_LEGAL'
   | 'FAQ'
-  | 'ANNONCE';
+  | 'ANNONCE'
+  | 'CLIENT_KYC';
 
 export interface EcritureAuditee {
   ref: DocumentReference;
   donnees: DocumentData;
+  /** true : ne modifie que les champs fournis (les autres sont conservés). */
+  fusion?: boolean;
 }
 
 export interface OptionsAudit {
@@ -36,6 +39,8 @@ export interface OptionsAudit {
   avant?: unknown;
   apres?: unknown;
   ecritures: EcritureAuditee[];
+  /** Pour le personnel d'un EMF : l'entrée de journal est rattachée à son EMF (vérifié par les règles). */
+  emfId?: string;
 }
 
 /** Firestore refuse `undefined` et ne sait pas sérialiser certains objets : on garde une copie JSON propre. */
@@ -66,15 +71,20 @@ export async function ecrireAvecAudit(options: OptionsAudit): Promise<void> {
     objet_id: options.objetId,
     valeur_avant: copieJson(options.avant),
     valeur_apres: copieJson(options.apres),
+    ...(options.emfId ? { emf_id: options.emfId } : {}),
   });
 
   for (const e of options.ecritures) {
-    lot.set(e.ref, {
-      ...e.donnees,
-      updated_at: serverTimestamp(),
-      updated_by: uid,
-      audit_id: entree.id,
-    });
+    lot.set(
+      e.ref,
+      {
+        ...e.donnees,
+        updated_at: serverTimestamp(),
+        updated_by: uid,
+        audit_id: entree.id,
+      },
+      { merge: e.fusion === true },
+    );
   }
 
   await lot.commit();

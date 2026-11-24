@@ -13,7 +13,8 @@ Le plan général (12 étapes pour l'interface web) se trouve dans [analyse-mode
 | 1 | Socle : connexion du personnel, rôles, espaces, journal d'audit | ✅ Terminée (sauf modification des rôles depuis le web) |
 | 2 | EMF partenaires : fiche, paramètres, plafonds KYC, frais, agences, comptes, convention | ✅ Terminée |
 | 3 | Offres et commissions, TVA, documents légaux, FAQ, annonces | ✅ Terminée |
-| 4 à 12 | Clients et KYC, opérations, tontines, validations, réclamations, rapprochement, conformité, facturation, tableaux de bord | À venir |
+| 4 | Clients et KYC dans le portail EMF | ✅ Terminée |
+| 5 à 12 | Opérations, tontines, validations, réclamations, rapprochement, conformité, facturation, tableaux de bord | À venir |
 
 ---
 
@@ -233,6 +234,63 @@ Quatre nouveaux onglets dans la fiche d'un EMF.
 
 ---
 
+## Étape 4 : clients et KYC dans le portail EMF (24/11/2026)
+
+### Ce qu'on a fait
+
+Dans **Portail EMF > Clients et KYC** :
+
+1. **La file des dossiers à traiter.** Les dossiers d'identité soumis par les clients de l'EMF, **du plus ancien au plus récent** (premier arrivé, premier servi), avec le délai d'attente.
+2. **L'examen d'un dossier**, sur un seul écran :
+   - les **documents** (recto, verso de la pièce, selfie), agrandissables ;
+   - la **comparaison** entre ce que le client a déclaré (nom, date de naissance, adresse…) et la pièce présentée ;
+   - les **contrôles automatiques** : âge (le client doit être majeur), validité de la pièce (expirée, ou expirant dans moins de 30 jours), documents manquants ;
+   - **ce que le niveau demandé autorisera** (plafonds fixés à l'étape 2) ;
+   - la **décision** : valider, demander un complément ou refuser.
+3. **La validation** exige de cocher trois vérifications humaines : pièce lisible et non modifiée, identité concordante, selfie correspondant. Elle est **impossible** si le client est mineur, si la pièce est expirée ou s'il manque un document.
+   - À la première validation, le gestionnaire saisit le **numéro du compte d'épargne** ouvert dans le système de l'EMF (KYC-07). Ce numéro ne pourra plus être modifié.
+4. **Le refus et la demande de complément** exigent un **motif**, choisi dans une liste et éventuellement précisé. Il sera montré au client dans l'application.
+5. **La liste des clients** et leur **fiche** : identité, compte d'épargne, historique des dossiers.
+
+### Les garanties à expliquer
+
+- **C'est l'EMF qui décide.** Seuls le gestionnaire et le responsable conformité de l'EMF du client peuvent décider. La **vérification renforcée (niveau 3)** est réservée au **responsable conformité**.
+- **Le niveau d'un client ne peut monter que par un dossier validé.** La base refuse toute hausse de niveau qui n'est pas accompagnée, dans la même opération, de la validation du dossier correspondant, pour ce client et pour ce niveau.
+- **Une décision est définitive.** Un dossier validé ou refusé ne se rouvre pas : le client soumet un nouveau dossier. L'historique reste intact.
+- **Minimisation des données (loi n° 29-2019).** Les dossiers et les pièces d'identité ne sont visibles que par l'EMF du client, les auditeurs et le client lui-même. **Le personnel NTÊMO n'y a pas accès**, pas même le super administrateur : il n'en a pas besoin.
+- **Cloisonnement entre EMF.** Un EMF ne voit ni les clients ni les dossiers d'un autre EMF, même en tapant directement leur adresse.
+- **Les fichiers déposés** par le client ne peuvent être ni remplacés ni supprimés, et seules des photos (JPEG, PNG, WebP, HEIC) de 5 Mo maximum sont acceptées. Le SVG est refusé, car il peut contenir du code.
+- Chaque décision est inscrite au **journal d'audit**, rattachée à l'EMF.
+
+### Comment c'est vérifié
+
+1. **52 tests des règles de sécurité** (14 nouveaux, dont 2 sur les fichiers). Ils vérifient en particulier :
+   - qu'on ne peut pas tricher sur le niveau ;
+   - que le niveau 3 est réservé à la conformité ;
+   - qu'un refus sans motif est rejeté ;
+   - qu'on ne peut pas revenir sur une décision ;
+   - qu'un autre EMF n'a aucun accès ;
+   - que le personnel NTÊMO ne voit pas les dossiers.
+2. **22 tests de calcul** (5 nouveaux) : âge, validité de la pièce, délai d'attente, comparaison de noms, blocages.
+3. **Un parcours complet dans le navigateur**, avec des clients et de fausses pièces « SPÉCIMEN » :
+   - Jean est validé et son compte ouvert ;
+   - Grâce est refusée (pièce expirée détectée) ;
+   - Mireille reçoit une demande de complément (mineure détectée) ;
+   - Paul, au niveau 3, est inaccessible au gestionnaire puis validé par la conformité ;
+   - contrôles : l'autre EMF ne voit que son propre client, le super administrateur NTÊMO n'a pas accès, le journal d'audit est à jour, l'affichage sur téléphone fonctionne.
+
+   Les parcours des étapes 1 à 3 ont été rejoués sans régression.
+
+### À savoir pour la mise en ligne
+
+- **Les pièces d'identité nécessitent Firebase Storage, donc l'offre Blaze.** Depuis fin 2024, Google n'ouvre plus Storage aux nouveaux projets sur l'offre gratuite. En local, l'émulateur suffit.
+- **Les règles Storage et les index** doivent être publiés en plus des règles Firestore (voir plus bas).
+- **Les clients et leurs dossiers seront créés par l'application mobile.** En attendant, un script remplit l'émulateur : `node admin-tools/seed-clients-emulateur.mjs`.
+- **L'ouverture du compte est manuelle** : le gestionnaire saisit le numéro. Elle deviendra automatique quand la plateforme sera connectée au système comptable de l'EMF.
+- **À faire valider par l'EMF** : la liste des motifs de refus et de complément, et les trois vérifications à cocher.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -242,16 +300,22 @@ Firebase fournit une copie locale de la base et de l'authentification. Il faut *
 ```bash
 # Terminal 1, à la racine du projet : démarrer les émulateurs
 export JAVA_HOME=/usr/lib/jvm/java-25-openjdk PATH=/usr/lib/jvm/java-25-openjdk/bin:$PATH
-firebase emulators:start --only auth,firestore
+firebase emulators:start --only auth,firestore,storage
 
-# Terminal 2 : créer les comptes de démonstration (mot de passe : demo1234)
+# Terminal 2 : créer les comptes de démonstration (mot de passe : demo1234),
+# puis des clients avec leurs dossiers KYC
 node admin-tools/seed-emulateur.mjs
+node admin-tools/seed-clients-emulateur.mjs
 
 # Terminal 3 : lancer le site branché sur les émulateurs
 cd web && npm run dev:emulateurs
 ```
 
-Comptes de démonstration : `superadmin@`, `admin@`, `support@`, `gestionnaire@` (EMF `emf-demo`) et `auditeur@demo.local`. L'interface des émulateurs (http://127.0.0.1:4000) permet de voir les données.
+Comptes de démonstration (`@demo.local`) :
+- `superadmin`, `admin`, `support` (NTÊMO) ;
+- `gestionnaire` et `conformite` (EMF `emf-demo`) ;
+- `gestionnaire-autre` (EMF `emf-autre`) ;
+- `auditeur`. L'interface des émulateurs (http://127.0.0.1:4000) permet de voir les données.
 
 > En mode émulateur, évitez d'ouvrir plus de 2 ou 3 onglets de l'application en même temps. L'émulateur fonctionne en HTTP/1.1, et Chrome limite à 6 les connexions simultanées vers un même serveur : au-delà, les lectures restent bloquées. Ce problème n'existe pas en production, où Firestore utilise HTTP/2.
 
@@ -268,9 +332,11 @@ export JAVA_HOME=/usr/lib/jvm/java-25-openjdk PATH=/usr/lib/jvm/java-25-openjdk/
 cd tests-regles && npm test
 ```
 
-### Publier les règles de sécurité en ligne
+### Publier les règles de sécurité et les index en ligne
 
-Après chaque modification de `firestore.rules`, et une fois les tests passés :
+Après chaque modification de `firestore.rules`, `storage.rules` ou `firestore.indexes.json`, et une fois les tests passés :
 ```bash
-firebase deploy --only firestore:rules --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com
+firebase deploy --only firestore:rules,firestore:indexes --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com
+# Storage : uniquement après le passage à l'offre Blaze et l'activation de Storage dans la console
+firebase deploy --only storage --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com
 ```

@@ -1,0 +1,31 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "dossiers_kyc",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "emf_id", "order": "ASCENDING" },
+        { "fieldPath": "statut", "order": "ASCENDING" },
+        { "fieldPath": "soumis_le", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "dossiers_kyc",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "emf_id", "order": "ASCENDING" },
+        { "fieldPath": "utilisateur_id", "order": "ASCENDING" },
+        { "fieldPath": "soumis_le", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "utilisateurs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "emf_id", "order": "ASCENDING" },
+        { "fieldPath": "nom", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

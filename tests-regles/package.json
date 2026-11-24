@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Tests des règles de sécurité Firestore, exécutés dans l'émulateur local (aucun accès au projet en ligne).",
   "scripts": {
-    "test": "cd .. && firebase emulators:exec --only firestore --project demo-ntemo \"node --test tests-regles/regles.test.mjs\""
+    "test": "cd .. && firebase emulators:exec --only firestore,storage --project demo-ntemo \"node --test tests-regles/regles.test.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",

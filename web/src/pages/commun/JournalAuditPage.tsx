@@ -56,6 +56,9 @@ const LIBELLES_ACTIONS: Record<string, string> = {
   FAQ_MODIFIEE: 'Question FAQ modifiée',
   ANNONCE_AJOUTEE: 'Annonce ajoutée',
   ANNONCE_MODIFIEE: 'Annonce modifiée',
+  KYC_VALIDE: 'KYC validé',
+  KYC_REFUSE: 'KYC refusé',
+  KYC_A_COMPLETER: 'KYC : complément demandé',
 };
 
 const TAILLE_PAGE = 25;
