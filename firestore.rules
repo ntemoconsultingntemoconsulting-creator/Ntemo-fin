@@ -1,0 +1,165 @@
+rules_version = '2';
+
+// Règles Firestore de NTÊMO Fin.
+// Principe : tout est interdit par défaut. Les rôles viennent des custom claims (request.auth.token.roles),
+// posés uniquement côté serveur. Le navigateur ne peut jamais s'attribuer des droits.
+//
+// Audit obligatoire : toute modification d'un paramètre EMF doit être écrite DANS LE MÊME LOT
+// (writeBatch) qu'une entrée du journal d'audit. Le document modifié porte `audit_id`, et la règle
+// vérifie que cette entrée existe après le lot, qu'elle vise le bon EMF, qu'elle est signée par
+// la personne connectée et horodatée par le serveur à l'instant de l'écriture.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Identité et rôles ----------
+    function connecte() {
+      return request.auth != null;
+    }
+    function aRole(role) {
+      return connecte() && request.auth.token.roles is list && role in request.auth.token.roles;
+    }
+    function superAdmin() {
+      return aRole('SUPER_ADMIN');
+    }
+    // Peut modifier le paramétrage de la plateforme (EMF, offres…) [ADM-01, ADM-03].
+    function adminNtemo() {
+      return superAdmin() || aRole('ADMIN_NTEMO');
+    }
+    function personnelNtemo() {
+      return adminNtemo() || aRole('SUPPORT_NTEMO') || aRole('COMMERCIAL_NTEMO');
+    }
+    // Cloisonnement [RG-10] : un membre du personnel EMF ne voit que son EMF.
+    function membreEmf(emfId) {
+      return connecte() && request.auth.token.emf_id == emfId;
+    }
+
+    // ---------- Validation ----------
+    function texte(v, min, max) {
+      return v is string && v.size() >= min && v.size() <= max;
+    }
+    function texteOptionnel(d, cle, max) {
+      return !(cle in d) || d[cle] == null || texte(d[cle], 0, max);
+    }
+    function entierPositif(v) {
+      return v is int && v >= 0;
+    }
+    function signatureEcriture() {
+      return request.resource.data.updated_at == request.time
+        && request.resource.data.updated_by == request.auth.uid;
+    }
+
+    // Vérifie l'entrée de journal jointe au lot (voir l'en-tête).
+    function auditJoint(objetId) {
+      let id = request.resource.data.audit_id;
+      let chemin = /databases/$(database)/documents/journal_audit/$(id);
+      return id is string
+        && (resource == null || resource.data.audit_id != id)
+        && existsAfter(chemin)
+        && getAfter(chemin).data.objet_id == objetId
+        && getAfter(chemin).data.acteur_id == request.auth.uid
+        && getAfter(chemin).data.horodatage == request.time;
+    }
+
+    // ---------- Personnel ----------
+    // Chacun lit sa fiche, le super admin lit tout. Écriture : uniquement serveur.
+    match /personnel/{uid} {
+      allow read: if connecte() && (request.auth.uid == uid || superAdmin());
+      allow write: if false;
+    }
+
+    // ---------- Journal d'audit (ajout seul) ----------
+    match /journal_audit/{id} {
+      allow read: if superAdmin() || aRole('AUDITEUR');
+      // Le personnel NTÊMO ajoute une entrée à son propre nom, horodatée par le serveur.
+      allow create: if adminNtemo()
+        && request.resource.data.keys().hasOnly([
+             'horodatage', 'acteur_type', 'acteur_id', 'action',
+             'objet_type', 'objet_id', 'valeur_avant', 'valeur_apres'])
+        && request.resource.data.acteur_type == 'PERSONNEL'
+        && request.resource.data.acteur_id == request.auth.uid
+        && request.resource.data.horodatage == request.time
+        && texte(request.resource.data.action, 3, 60)
+        && request.resource.data.objet_type in ['EMF', 'EMF_PLAFONDS_KYC']
+        && texte(request.resource.data.objet_id, 1, 60);
+      allow update, delete: if false;
+    }
+
+    // ---------- EMF partenaires [ADM-01] ----------
+    function parametresEmfValides(p) {
+      let cles = ['seuil_retrait_double_validation', 'delai_retrait_anticipe_jours',
+                  'frais_retrait_anticipe_pct', 'heure_cloture_journee'];
+      return p is map && p.keys().hasOnly(cles) && p.keys().hasAll(cles)
+        && entierPositif(p.seuil_retrait_double_validation)
+        && entierPositif(p.delai_retrait_anticipe_jours) && p.delai_retrait_anticipe_jours <= 365
+        && p.frais_retrait_anticipe_pct is number
+        && p.frais_retrait_anticipe_pct >= 0 && p.frais_retrait_anticipe_pct <= 100
+        && p.heure_cloture_journee is string
+        && p.heure_cloture_journee.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function emfValide(emfId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+               'code', 'raison_sociale', 'sigle', 'numero_agrement_cobac', 'adresse', 'ville',
+               'telephone', 'email', 'statut', 'parametres',
+               'created_at', 'created_by', 'updated_at', 'updated_by', 'audit_id'])
+        && emfId.matches('^[a-z0-9][a-z0-9-]{1,30}$')
+        && d.code == emfId
+        && texte(d.raison_sociale, 2, 200)
+        && texte(d.sigle, 1, 30)
+        && texte(d.numero_agrement_cobac, 1, 60)
+        && texte(d.ville, 1, 80)
+        && texteOptionnel(d, 'adresse', 300)
+        && texteOptionnel(d, 'telephone', 30)
+        && texteOptionnel(d, 'email', 120)
+        && d.statut in ['EN_ONBOARDING', 'ACTIF', 'SUSPENDU', 'RESILIE']
+        && parametresEmfValides(d.parametres)
+        && signatureEcriture();
+    }
+
+    match /emf/{emfId} {
+      allow read: if personnelNtemo() || membreEmf(emfId) || aRole('AUDITEUR');
+      allow create: if adminNtemo()
+        && emfValide(emfId)
+        && request.resource.data.created_at == request.time
+        && request.resource.data.created_by == request.auth.uid
+        && auditJoint(emfId);
+      // Le code (identifiant) et la création sont figés. Un « create » sur un code existant
+      // arrive ici comme update et échoue sur created_at : pas d'écrasement possible.
+      allow update: if adminNtemo()
+        && emfValide(emfId)
+        && request.resource.data.created_at == resource.data.created_at
+        && request.resource.data.created_by == resource.data.created_by
+        && auditJoint(emfId);
+      // Un EMF ne se supprime pas : on le passe au statut RESILIE.
+      allow delete: if false;
+
+      // Plafonds par niveau de KYC [KYC-04, RG-03] : un document par niveau (1, 2, 3).
+      match /plafonds_kyc/{niveau} {
+        allow read: if personnelNtemo() || membreEmf(emfId) || aRole('AUDITEUR');
+        allow create, update: if adminNtemo()
+          && niveau in ['1', '2', '3']
+          && request.resource.data.keys().hasOnly([
+               'niveau', 'solde_max', 'depot_max_operation', 'retrait_max_operation',
+               'cumul_max_jour', 'cumul_max_mois', 'nb_operations_max_jour',
+               'updated_at', 'updated_by', 'audit_id'])
+          && request.resource.data.niveau == int(niveau)
+          && entierPositif(request.resource.data.solde_max)
+          && entierPositif(request.resource.data.depot_max_operation)
+          && entierPositif(request.resource.data.retrait_max_operation)
+          && entierPositif(request.resource.data.cumul_max_jour)
+          && entierPositif(request.resource.data.cumul_max_mois)
+          && entierPositif(request.resource.data.nb_operations_max_jour)
+          && request.resource.data.cumul_max_jour <= request.resource.data.cumul_max_mois
+          && signatureEcriture()
+          && auditJoint(emfId);
+        allow delete: if false;
+      }
+    }
+
+    // Tout le reste est fermé tant que le module correspondant n'est pas construit.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

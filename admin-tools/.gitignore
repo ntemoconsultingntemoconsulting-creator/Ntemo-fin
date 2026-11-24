@@ -1,0 +1,5 @@
+node_modules/
+# Clés de compte de service : ne JAMAIS les commiter.
+*.json
+!package.json
+!package-lock.json

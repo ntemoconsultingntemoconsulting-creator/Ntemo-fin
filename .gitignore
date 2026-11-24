@@ -11,3 +11,8 @@ Thumbs.db
 .vscode/
 .idea/
 *.iml
+
+# Journaux des émulateurs Firebase
+*-debug.log
+firebase-debug.log
+ui-debug.log

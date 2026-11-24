@@ -1,0 +1,12 @@
+{
+  "name": "ntemo-admin-tools",
+  "private": true,
+  "type": "module",
+  "description": "Outils d'administration à lancer depuis un poste de confiance (jamais dans le navigateur).",
+  "scripts": {
+    "definir-role": "node definir-role.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1"
+  }
+}

@@ -1,78 +1,70 @@
-import React from 'react';
-import './App.css';
-import { isConfigured, firebaseConfig } from './firebase/config';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { AuthProvider } from './auth/AuthProvider';
+import { RequireEspace } from './auth/RequireEspace';
+import { MENUS } from './layouts/navigation';
+import { EspaceLayout } from './layouts/EspaceLayout';
+import { ESPACES, type Espace } from './auth/roles';
+import { ConnexionPage } from './pages/ConnexionPage';
+import { AccesRefusePage } from './pages/AccesRefusePage';
+import { RedirectionAccueil } from './pages/RedirectionAccueil';
+import { AccueilEspace } from './pages/AccueilEspace';
+import { ModuleAVenir } from './pages/ModuleAVenir';
+import { JournalAuditPage } from './pages/commun/JournalAuditPage';
+import { PersonnelPage } from './pages/admin/PersonnelPage';
+import { EmfModule } from './pages/admin/emf/EmfModule';
+import type { ReactElement } from 'react';
 
-export const App: React.FC = () => {
-  return (
-    <div className="container">
-      <header className="card">
-        <div className="badge">
-          {isConfigured ? '🟢 Connecté' : '🟠 Configuration requise'}
-        </div>
-        <h1>Ntemo Web & Firebase</h1>
-        <p className="subtitle">
-          Projet React + TypeScript + Vite avec SDK Firebase pré-intégré
-        </p>
-
-        <div className="status-box">
-          <h3>Statut de Firebase :</h3>
-          {isConfigured ? (
-            <p className="text-success">
-              Firebase est correctement configuré avec l'ID projet :{' '}
-              <strong>{firebaseConfig.projectId}</strong>
-            </p>
-          ) : (
-            <div>
-              <p className="text-warning">
-                Les clés actuelles sont des clés par défaut.
-              </p>
-              <p className="hint">
-                Pour connecter votre propre projet Firebase, complétez le fichier{' '}
-                <code>.env</code> à la racine du dossier <code>web/</code>.
-              </p>
-            </div>
-          )}
-        </div>
-
-        <div className="modules-grid">
-          <div className="module-item">
-            <span className="module-icon">⚡</span>
-            <h4>firebase/app</h4>
-            <p>Initialisation & Core SDK</p>
-          </div>
-          <div className="module-item">
-            <span className="module-icon">🔐</span>
-            <h4>firebase/auth</h4>
-            <p>Authentification utilisateurs</p>
-          </div>
-          <div className="module-item">
-            <span className="module-icon">🗄️</span>
-            <h4>firebase/firestore</h4>
-            <p>Base de données NoSQL en temps réel</p>
-          </div>
-        </div>
-
-        <div className="actions">
-          <a
-            href="https://console.firebase.google.com"
-            target="_blank"
-            rel="noreferrer"
-            className="btn btn-primary"
-          >
-            Console Firebase
-          </a>
-          <a
-            href="https://firebase.google.com/docs"
-            target="_blank"
-            rel="noreferrer"
-            className="btn btn-secondary"
-          >
-            Documentation Firebase
-          </a>
-        </div>
-      </header>
-    </div>
-  );
+/** Modules déjà construits, par espace et par chemin. Les autres affichent leur étape du plan. */
+const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
+  admin: {
+    emf: <EmfModule />,
+    personnel: <PersonnelPage />,
+    journal: <JournalAuditPage />,
+  },
+  audit: {
+    journal: <JournalAuditPage />,
+  },
 };
 
-export default App;
+/** Routes d'un espace. */
+function routesEspace(espace: Espace) {
+  return (
+    <Route
+      key={espace}
+      path={ESPACES[espace].chemin}
+      element={
+        <RequireEspace espace={espace}>
+          <EspaceLayout espace={espace} />
+        </RequireEspace>
+      }
+    >
+      <Route index element={<AccueilEspace espace={espace} />} />
+      {MENUS[espace]
+        .filter((e) => e.chemin !== '')
+        .map((e) => (
+          <Route
+            key={e.chemin}
+            path={`${e.chemin}/*`}
+            element={MODULES[espace]?.[e.chemin] ?? <ModuleAVenir espace={espace} />}
+          />
+        ))}
+      <Route path="*" element={<Navigate to={ESPACES[espace].chemin} replace />} />
+    </Route>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<RedirectionAccueil />} />
+          <Route path="/connexion" element={<ConnexionPage />} />
+          <Route path="/acces-refuse" element={<AccesRefusePage />} />
+          {(['admin', 'emf', 'audit'] as const).map(routesEspace)}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}

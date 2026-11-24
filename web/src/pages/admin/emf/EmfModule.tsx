@@ -1,0 +1,351 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router';
+import { useAuth } from '../../../auth/AuthProvider';
+import { aUnRole, ROLES } from '../../../auth/roles';
+import { formaterDateHeure } from '../../../lib/format';
+import {
+  LIBELLES_STATUT_EMF,
+  PARAMETRES_PAR_DEFAUT,
+  creerEmf,
+  enregistrerPlafonds,
+  lireEmf,
+  lirePlafonds,
+  listerEmf,
+  messageErreurEcriture,
+  modifierFiche,
+  modifierParametres,
+  type Emf,
+  type NiveauKyc,
+  type PlafondsKyc,
+  type StatutEmf,
+} from '../../../services/emf';
+import { FicheEmfForm } from './FicheEmfForm';
+import { ParametresEmfForm } from './ParametresEmfForm';
+import { PlafondsKycForm } from './PlafondsKycForm';
+
+const CLASSES_STATUT: Record<StatutEmf, string> = {
+  EN_ONBOARDING: 'pastille-info',
+  ACTIF: 'pastille-ok',
+  SUSPENDU: 'pastille-avert',
+  RESILIE: 'pastille-off',
+};
+
+function PastilleStatut({ statut }: { statut: StatutEmf }) {
+  return <span className={`pastille ${CLASSES_STATUT[statut]}`}>{LIBELLES_STATUT_EMF[statut]}</span>;
+}
+
+/** Seuls le super admin et l'admin NTÊMO modifient (ADM-01) ; le reste du personnel NTÊMO consulte. */
+function usePeutModifier() {
+  const { session } = useAuth();
+  return !!session && aUnRole(session.roles, [ROLES.SUPER_ADMIN, ROLES.ADMIN_NTEMO]);
+}
+
+/** Module « EMF partenaires » : /admin/emf, /admin/emf/nouveau, /admin/emf/:code */
+export function EmfModule() {
+  return (
+    <Routes>
+      <Route index element={<ListeEmf />} />
+      <Route path="nouveau" element={<NouvelEmf />} />
+      <Route path=":code" element={<DetailEmf />} />
+    </Routes>
+  );
+}
+
+// ---------- Liste ----------
+
+function ListeEmf() {
+  const peutModifier = usePeutModifier();
+  const [emfs, setEmfs] = useState<Emf[] | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [recherche, setRecherche] = useState('');
+
+  useEffect(() => {
+    listerEmf()
+      .then(setEmfs)
+      .catch((e) => {
+        console.error(e);
+        setErreur('Impossible de charger les EMF.');
+      });
+  }, []);
+
+  const filtres = useMemo(() => {
+    const r = recherche.trim().toLowerCase();
+    return (emfs ?? []).filter(
+      (e) => !r || [e.raison_sociale, e.sigle, e.code, e.ville, e.numero_agrement_cobac].some((v) => v.toLowerCase().includes(r)),
+    );
+  }, [emfs, recherche]);
+
+  return (
+    <section>
+      <div className="entete-page">
+        <div>
+          <h1>EMF partenaires</h1>
+          <p className="sous-titre">
+            Les établissements de microfinance qui détiennent les fonds des clients. NTÊMO ne détient jamais l’argent.
+          </p>
+        </div>
+        {peutModifier && (
+          <Link to="nouveau" className="btn btn-primaire">
+            + Nouvel EMF
+          </Link>
+        )}
+      </div>
+
+      <div className="barre-filtres">
+        <input
+          type="search"
+          placeholder="Rechercher un nom, un sigle, une ville, un agrément…"
+          aria-label="Rechercher"
+          value={recherche}
+          onChange={(e) => setRecherche(e.target.value)}
+        />
+      </div>
+
+      {erreur && <p className="alerte alerte-erreur" role="alert">{erreur}</p>}
+
+      <div className="carte carte-tableau">
+        <table className="tableau">
+          <thead>
+            <tr>
+              <th>Établissement</th>
+              <th>Code</th>
+              <th>Ville</th>
+              <th>Agrément COBAC</th>
+              <th>Statut</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtres.map((e) => (
+              <tr key={e.code} className="ligne-cliquable">
+                <td>
+                  <Link to={e.code}>
+                    <strong>{e.sigle}</strong>
+                  </Link>
+                  <div className="doux">{e.raison_sociale}</div>
+                </td>
+                <td>
+                  <code>{e.code}</code>
+                </td>
+                <td>{e.ville}</td>
+                <td>{e.numero_agrement_cobac}</td>
+                <td>
+                  <PastilleStatut statut={e.statut} />
+                </td>
+              </tr>
+            ))}
+            {emfs && filtres.length === 0 && (
+              <tr>
+                <td colSpan={5} className="vide">
+                  {emfs.length === 0 ? 'Aucun EMF enregistré pour l’instant.' : 'Aucun EMF ne correspond.'}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div className="pied-tableau">
+        {emfs === null && !erreur ? <span className="doux">Chargement…</span> : <span className="doux">{filtres.length} EMF</span>}
+      </div>
+    </section>
+  );
+}
+
+// ---------- Création ----------
+
+function NouvelEmf() {
+  const navigate = useNavigate();
+  const peutModifier = usePeutModifier();
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  if (!peutModifier) {
+    return <p className="alerte alerte-erreur">Vous n’avez pas le droit de créer un EMF.</p>;
+  }
+
+  return (
+    <section>
+      <Link to=".." relative="path" className="retour">← EMF partenaires</Link>
+      <h1>Nouvel EMF partenaire</h1>
+      <p className="sous-titre">
+        Les paramètres reçoivent des valeurs par défaut, à ajuster ensuite avec l’EMF. Les plafonds KYC sont à saisir
+        après la création.
+      </p>
+      {erreur && <p className="alerte alerte-erreur" role="alert">{erreur}</p>}
+      <div className="carte">
+        <FicheEmfForm
+          mode="creation"
+          initiale={{
+            code: '',
+            raison_sociale: '',
+            sigle: '',
+            numero_agrement_cobac: '',
+            ville: 'Brazzaville',
+            adresse: null,
+            telephone: null,
+            email: null,
+            statut: 'EN_ONBOARDING',
+          }}
+          onAnnuler={() => navigate('..', { relative: 'path' })}
+          onEnregistrer={async (fiche) => {
+            setErreur(null);
+            try {
+              await creerEmf(fiche, PARAMETRES_PAR_DEFAUT);
+              navigate(`../${fiche.code}`, { relative: 'path', state: { message: 'EMF créé. Complétez ses plafonds KYC.' } });
+            } catch (e) {
+              setErreur(messageErreurEcriture(e));
+            }
+          }}
+        />
+      </div>
+    </section>
+  );
+}
+
+// ---------- Détail ----------
+
+type Onglet = 'fiche' | 'parametres' | 'plafonds' | 'suite';
+
+const ONGLETS: { id: Onglet; libelle: string }[] = [
+  { id: 'fiche', libelle: 'Fiche' },
+  { id: 'parametres', libelle: 'Paramètres' },
+  { id: 'plafonds', libelle: 'Plafonds KYC' },
+  { id: 'suite', libelle: 'Frais, agences, comptes…' },
+];
+
+function DetailEmf() {
+  const { code = '' } = useParams();
+  const location = useLocation();
+  const peutModifier = usePeutModifier();
+  const [emf, setEmf] = useState<Emf | null | undefined>(undefined);
+  const [plafonds, setPlafonds] = useState<Partial<Record<NiveauKyc, PlafondsKyc>> | null>(null);
+  const [onglet, setOnglet] = useState<Onglet>('fiche');
+  const [message, setMessage] = useState<{ type: 'ok' | 'erreur'; texte: string } | null>(() => {
+    const etat = location.state as { message?: string } | null;
+    return etat?.message ? { type: 'ok', texte: etat.message } : null;
+  });
+  // Change à chaque rechargement : remonte les formulaires sur les nouvelles valeurs.
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    let actif = true;
+    Promise.all([lireEmf(code), lirePlafonds(code)])
+      .then(([e, p]) => {
+        if (!actif) return;
+        setEmf(e);
+        setPlafonds(p);
+      })
+      .catch((err) => {
+        console.error(err);
+        if (actif) setMessage({ type: 'erreur', texte: 'Impossible de charger cet EMF.' });
+      });
+    return () => {
+      actif = false;
+    };
+  }, [code, version]);
+
+  async function executer(action: () => Promise<void>, succes: string) {
+    setMessage(null);
+    try {
+      await action();
+      setMessage({ type: 'ok', texte: succes });
+      setVersion((v) => v + 1);
+    } catch (e) {
+      setMessage({ type: 'erreur', texte: messageErreurEcriture(e) });
+    }
+  }
+
+  if (emf === undefined && !message) return <p className="doux">Chargement…</p>;
+  if (emf === null) {
+    return (
+      <section>
+        <Link to=".." relative="path" className="retour">← EMF partenaires</Link>
+        <p className="alerte alerte-erreur">Aucun EMF avec le code « {code} ».</p>
+      </section>
+    );
+  }
+
+  return (
+    <section>
+      <Link to=".." relative="path" className="retour">← EMF partenaires</Link>
+      {emf && (
+        <div className="entete-page">
+          <div>
+            <h1>
+              {emf.sigle} <PastilleStatut statut={emf.statut} />
+            </h1>
+            <p className="sous-titre">
+              {emf.raison_sociale} · <code>{emf.code}</code> · modifié le {formaterDateHeure(emf.updated_at)}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {message && (
+        <p className={`alerte ${message.type === 'ok' ? 'alerte-succes' : 'alerte-erreur'}`} role={message.type === 'ok' ? 'status' : 'alert'}>
+          {message.texte}
+        </p>
+      )}
+      {!peutModifier && <p className="alerte alerte-info">Consultation seule : seuls les administrateurs NTÊMO modifient un EMF.</p>}
+
+      <div className="onglets" role="tablist">
+        {ONGLETS.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            role="tab"
+            aria-selected={onglet === o.id}
+            className={onglet === o.id ? 'actif' : ''}
+            onClick={() => setOnglet(o.id)}
+          >
+            {o.libelle}
+          </button>
+        ))}
+      </div>
+
+      {emf && (
+        <div className="carte" role="tabpanel">
+          {onglet === 'fiche' && (
+            <FicheEmfForm
+              key={version}
+              mode="edition"
+              initiale={{
+                code: emf.code,
+                raison_sociale: emf.raison_sociale,
+                sigle: emf.sigle,
+                numero_agrement_cobac: emf.numero_agrement_cobac,
+                ville: emf.ville,
+                adresse: emf.adresse,
+                telephone: emf.telephone,
+                email: emf.email,
+                statut: emf.statut,
+              }}
+              lectureSeule={!peutModifier}
+              onEnregistrer={(fiche) => executer(() => modifierFiche(emf, fiche), 'Fiche enregistrée.')}
+            />
+          )}
+          {onglet === 'parametres' && (
+            <ParametresEmfForm
+              key={version}
+              initiaux={emf.parametres}
+              lectureSeule={!peutModifier}
+              onEnregistrer={(p) => executer(() => modifierParametres(emf, p), 'Paramètres enregistrés.')}
+            />
+          )}
+          {onglet === 'plafonds' && plafonds && (
+            <PlafondsKycForm
+              key={version}
+              initiaux={plafonds}
+              lectureSeule={!peutModifier}
+              onEnregistrer={(p) => executer(() => enregistrerPlafonds(emf.code, plafonds, p), 'Plafonds enregistrés.')}
+            />
+          )}
+          {onglet === 'suite' && (
+            <p>
+              Les <strong>grilles de frais</strong>, les <strong>agences</strong>, les <strong>comptes marchands</strong> MTN et
+              Airtel et la <strong>convention</strong> NTÊMO–EMF arrivent dans la partie suivante de l’étape 2.
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
