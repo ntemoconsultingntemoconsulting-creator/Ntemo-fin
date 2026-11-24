@@ -48,6 +48,16 @@ service cloud.firestore {
         && request.resource.data.updated_by == request.auth.uid;
     }
 
+    function entierOuNul(v) {
+      return v == null || entierPositif(v);
+    }
+    function date(v) {
+      return v is string && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+    function pourcentage(v) {
+      return v is number && v >= 0 && v <= 100;
+    }
+
     // Vérifie l'entrée de journal jointe au lot (voir l'en-tête).
     function auditJoint(objetId) {
       let id = request.resource.data.audit_id;
@@ -79,7 +89,9 @@ service cloud.firestore {
         && request.resource.data.acteur_id == request.auth.uid
         && request.resource.data.horodatage == request.time
         && texte(request.resource.data.action, 3, 60)
-        && request.resource.data.objet_type in ['EMF', 'EMF_PLAFONDS_KYC']
+        && request.resource.data.objet_type in [
+             'EMF', 'EMF_PLAFONDS_KYC', 'EMF_FRAIS', 'EMF_AGENCE',
+             'EMF_COMPTE_MARCHAND', 'EMF_COMPTE_BANCAIRE', 'EMF_CONVENTION']
         && texte(request.resource.data.objet_id, 1, 60);
       allow update, delete: if false;
     }
@@ -155,6 +167,116 @@ service cloud.firestore {
           && auditJoint(emfId);
         allow delete: if false;
       }
+
+      // ----- Référentiel de l'EMF (étape 2, partie 2) -----
+      // Même principe partout : lecture par NTÊMO, l'EMF concerné et les auditeurs ;
+      // écriture par l'admin NTÊMO avec journal d'audit ; jamais de suppression (on désactive).
+
+      // Grilles de frais par tranche [CPT-04] : une ligne = une tranche pour un type d'opération.
+      match /grilles_frais/{ligneId} {
+        allow read: if lectureEmf(emfId);
+        allow create, update: if ecritureReferentiel(emfId) && grilleFraisValide(request.resource.data);
+        allow delete: if false;
+      }
+
+      match /agences/{agenceId} {
+        allow read: if lectureEmf(emfId);
+        allow create, update: if ecritureReferentiel(emfId) && agenceValide(request.resource.data);
+        allow delete: if false;
+      }
+
+      // Comptes marchands ouverts AU NOM DE L'EMF [7.2, SFD-03, SFD-07] : un par opérateur.
+      match /comptes_marchands/{operateur} {
+        allow read: if lectureEmf(emfId);
+        allow create, update: if ecritureReferentiel(emfId)
+          && operateur in ['MTN', 'AIRTEL']
+          && compteMarchandValide(request.resource.data, operateur);
+        allow delete: if false;
+      }
+
+      match /comptes_bancaires/{compteId} {
+        allow read: if lectureEmf(emfId);
+        allow create, update: if ecritureReferentiel(emfId) && compteBancaireValide(request.resource.data);
+        allow delete: if false;
+      }
+
+      // Conventions NTÊMO–EMF [7.5, FAC-04] : partage des commissions, licence.
+      match /conventions/{conventionId} {
+        allow read: if lectureEmf(emfId);
+        allow create, update: if ecritureReferentiel(emfId) && conventionValide(request.resource.data);
+        allow delete: if false;
+      }
+    }
+
+    function lectureEmf(emfId) {
+      return personnelNtemo() || membreEmf(emfId) || aRole('AUDITEUR');
+    }
+    function ecritureReferentiel(emfId) {
+      return adminNtemo() && signatureEcriture() && auditJoint(emfId);
+    }
+    function meta() {
+      return ['updated_at', 'updated_by', 'audit_id'];
+    }
+
+    function grilleFraisValide(d) {
+      return d.keys().hasOnly(['type_operation', 'operateur', 'mode', 'valeur', 'minimum', 'maximum',
+                               'tranche_min', 'tranche_max', 'payeur', 'actif'].concat(meta()))
+        && d.type_operation in ['DEPOT_MM', 'RETRAIT_MM', 'DEPOT_ESPECES', 'TRANSFERT_INTERNE']
+        && d.operateur in ['MTN', 'AIRTEL', 'TOUS']
+        && d.payeur in ['CLIENT', 'NTEMO', 'EMF']
+        && d.actif is bool
+        && ((d.mode == 'FIXE' && entierPositif(d.valeur))
+            || (d.mode == 'POURCENTAGE' && pourcentage(d.valeur)))
+        && entierOuNul(d.minimum) && entierOuNul(d.maximum)
+        && (d.minimum == null || d.maximum == null || d.minimum <= d.maximum)
+        && entierPositif(d.tranche_min)
+        && (d.tranche_max == null || (d.tranche_max is int && d.tranche_max > d.tranche_min));
+    }
+
+    function agenceValide(d) {
+      return d.keys().hasOnly(['nom', 'ville', 'adresse', 'telephone', 'actif'].concat(meta()))
+        && texte(d.nom, 2, 120)
+        && texte(d.ville, 1, 80)
+        && texteOptionnel(d, 'adresse', 300)
+        && texteOptionnel(d, 'telephone', 30)
+        && d.actif is bool;
+    }
+
+    function compteMarchandValide(d, operateur) {
+      return d.keys().hasOnly(['operateur', 'numero_marchand', 'nom_titulaire', 'ref_secret_coffre',
+                               'seuil_liquidite_bas', 'seuil_liquidite_haut', 'statut'].concat(meta()))
+        && d.operateur == operateur
+        && texte(d.numero_marchand, 3, 40)
+        && texte(d.nom_titulaire, 2, 200)
+        && texteOptionnel(d, 'ref_secret_coffre', 200)
+        && entierPositif(d.seuil_liquidite_bas)
+        && entierPositif(d.seuil_liquidite_haut)
+        && d.seuil_liquidite_bas < d.seuil_liquidite_haut
+        && d.statut in ['EN_ATTENTE_CONTRAT', 'ACTIF', 'SUSPENDU'];
+    }
+
+    function compteBancaireValide(d) {
+      return d.keys().hasOnly(['banque', 'intitule', 'numero_compte', 'actif'].concat(meta()))
+        && texte(d.banque, 2, 120)
+        && texte(d.intitule, 2, 200)
+        && texte(d.numero_compte, 5, 60)
+        && d.actif is bool;
+    }
+
+    function conventionValide(d) {
+      return d.keys().hasOnly(['reference', 'date_debut', 'date_fin', 'part_ntemo_commission_pct',
+                               'licence_mode', 'licence_forfait_mensuel', 'licence_prix_par_client',
+                               'statut', 'document_reference', 'notes'].concat(meta()))
+        && texte(d.reference, 1, 60)
+        && date(d.date_debut)
+        && (d.date_fin == null || (date(d.date_fin) && d.date_fin > d.date_debut))
+        && pourcentage(d.part_ntemo_commission_pct)
+        && d.licence_mode in ['AUCUNE', 'FORFAIT', 'VOLUME', 'MIXTE']
+        && entierPositif(d.licence_forfait_mensuel)
+        && entierPositif(d.licence_prix_par_client)
+        && d.statut in ['BROUILLON', 'SIGNEE', 'RESILIEE']
+        && texteOptionnel(d, 'document_reference', 200)
+        && texteOptionnel(d, 'notes', 1000);
     }
 
     // Tout le reste est fermé tant que le module correspondant n'est pas construit.

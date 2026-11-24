@@ -11,7 +11,7 @@ Le plan général (12 étapes pour l'interface web) se trouve dans [analyse-mode
 | Étape | Contenu | État |
 |---|---|---|
 | 1 | Socle : connexion du personnel, rôles, espaces, journal d'audit | ✅ Terminée (sauf modification des rôles depuis le web) |
-| 2 | EMF partenaires | 🟡 Partie 1 terminée : fiche, paramètres, plafonds KYC |
+| 2 | EMF partenaires : fiche, paramètres, plafonds KYC, frais, agences, comptes, convention | ✅ Terminée |
 | 3 à 12 | Offres, clients et KYC, opérations, tontines, validations, réclamations, rapprochement, conformité, facturation, tableaux de bord | À venir |
 
 ---
@@ -107,9 +107,65 @@ Personne, pas même le super administrateur, ne peut modifier ou supprimer une e
 
    Le parcours s'est terminé sans aucune erreur.
 
-### Ce qui reste pour l'étape 2
+---
 
-La partie 2 : les **grilles de frais** (avec la question « qui paie les frais des opérateurs ? »), les **agences**, les **comptes marchands** MTN MoMo et Airtel Money ouverts au nom de l'EMF, et la **convention** NTÊMO–EMF (part de commission de chacun).
+## Étape 2, partie 2 : le référentiel de l'EMF (24/11/2026)
+
+### Ce qu'on a fait
+
+Quatre nouveaux onglets dans la fiche d'un EMF.
+
+**Frais (CPT-04).** La grille des frais affichés au client avant chaque opération : dépôt et retrait mobile money, dépôt en espèces, transfert.
+- Chaque ligne couvre une **tranche de montant**. Exemple : 100 FCFA fixes jusqu'à 10 000 FCFA, puis 1,5 % au-delà, avec un minimum de 200 et un maximum de 5 000 FCFA.
+- Une ligne peut viser **un opérateur** (MTN ou Airtel) ou **tous les opérateurs**. La ligne propre à un opérateur l'emporte.
+- Chaque ligne indique **qui paie les frais** : le client, NTÊMO ou l'EMF. Cela répond au point « à trancher » de la présentation (diapo 16) : la réponse devient un simple réglage, modifiable pendant le pilote.
+- Un **simulateur** calcule les frais d'une opération donnée. Il sert à valider la grille avec l'EMF.
+- L'écran **signale les problèmes** : deux tranches qui se chevauchent, ou une opération sans frais définis. Une opération sans frais définis sera refusée, puisqu'on ne pourrait pas annoncer ses frais à l'avance.
+
+**Agences.** Les agences de l'EMF. Elles serviront au rattachement des agents collecteurs (lot 2) et au retrait de l'épargne en agence si la plateforme s'arrête (§ 7.5). Une agence ne se supprime pas : on la ferme.
+
+**Comptes.**
+- Les **comptes marchands** MTN MoMo et Airtel Money, ouverts **au nom de l'EMF**. On y règle deux seuils :
+  - en dessous du **seuil bas**, une alerte de réapprovisionnement se déclenche ;
+  - au-dessus du **seuil haut**, l'excédent remonte chaque matin vers la banque (SFD-07).
+- Les **comptes bancaires** de l'EMF.
+
+**Les clés d'accès aux API ne sont jamais saisies** (SFD-03). Seule la *référence* du secret dans le coffre-fort est enregistrée, et l'écran refuse tout ce qui ressemble à une clé.
+
+**Convention.**
+- La convention NTÊMO–EMF : période, **part des commissions** qui revient à NTÊMO (le reste va à l'EMF, FAC-04) et **licence** facturée à l'EMF (forfait, prix par client ou les deux, FAC-05).
+- L'écran affiche la **convention en vigueur** avec une barre de partage.
+- Il **alerte** si aucune convention n'est signée, ou si deux conventions signées se chevauchent : le partage des commissions doit être sans ambiguïté.
+
+### Les principes, identiques à la partie 1
+
+- **Pas de modification sans trace** : chaque ajout ou modification est écrit avec son entrée dans le journal d'audit, et la base refuse le reste.
+- **Rien ne se supprime** : on désactive, on ferme ou on résilie, pour que l'historique reste lisible par un auditeur.
+- **Les droits** : l'admin NTÊMO modifie ; le support, les commerciaux et les auditeurs consultent ; le personnel d'un EMF ne lit que son propre référentiel.
+
+### Comment c'est vérifié
+
+1. **29 tests des règles de sécurité** (21 + 8 nouveaux). Ils vérifient par exemple :
+   - qu'un taux de frais supérieur à 100 % est refusé ;
+   - qu'un compte marchand avec des seuils inversés est refusé ;
+   - qu'une convention dont la fin précède le début est refusée ;
+   - qu'aucune suppression n'est possible.
+2. **9 tests du calcul des frais** (`cd web && npm test`) : bornes de tranche, arrondi au franc, minimum et maximum, priorité de l'opérateur, refus quand aucune règle ne s'applique.
+3. **Un parcours complet dans le navigateur.**
+   - Frais : 3 lignes saisies, puis le simulateur vérifié sur 5 montants (5 000 → 100 ; 10 001 → 200, minimum appliqué ; 25 000 → 375 ; 1 000 000 → 5 000, maximum appliqué).
+   - Agences : ajout et fermeture.
+   - Comptes : un compte marchand d'abord refusé (clé secrète saisie, seuils inversés), puis accepté ; ajout d'un compte bancaire.
+   - Convention : convention signée à 60 / 40.
+   - Contrôles : journal d'audit, lecture seule pour le support, affichage sur téléphone.
+
+   Aucune erreur. Le parcours de la partie 1 a aussi été rejoué sans régression.
+
+### Points à valider avec l'EMF
+
+- Les **montants de la grille de frais** et **qui les paie**.
+- Les **seuils de liquidité** des comptes marchands.
+- La **part des commissions** et la **licence** de la convention.
+- Si les frais d'un retrait sont **déduits du montant** ou **ajoutés** à celui-ci : ce n'est pas encore décidé, et le simulateur ne le suppose pas.
 
 ---
 
@@ -134,6 +190,12 @@ cd web && npm run dev:emulateurs
 Comptes de démonstration : `superadmin@`, `admin@`, `support@`, `gestionnaire@` (EMF `emf-demo`) et `auditeur@demo.local`. L'interface des émulateurs (http://127.0.0.1:4000) permet de voir les données.
 
 > En mode émulateur, évitez d'ouvrir plus de 2 ou 3 onglets de l'application en même temps. L'émulateur fonctionne en HTTP/1.1, et Chrome limite à 6 les connexions simultanées vers un même serveur : au-delà, les lectures restent bloquées. Ce problème n'existe pas en production, où Firestore utilise HTTP/2.
+
+### Tester le calcul des frais
+
+```bash
+cd web && npm test
+```
 
 ### Tester les règles de sécurité
 

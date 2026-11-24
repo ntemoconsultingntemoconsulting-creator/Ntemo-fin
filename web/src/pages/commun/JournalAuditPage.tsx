@@ -33,6 +33,16 @@ const LIBELLES_ACTIONS: Record<string, string> = {
   EMF_MODIFIE: 'Fiche EMF modifiée',
   EMF_PARAMETRES_MODIFIES: 'Paramètres EMF modifiés',
   EMF_PLAFONDS_MODIFIES: 'Plafonds KYC modifiés',
+  EMF_FRAIS_AJOUTE: 'Ligne de frais ajoutée',
+  EMF_FRAIS_MODIFIE: 'Ligne de frais modifiée',
+  EMF_AGENCE_AJOUTEE: 'Agence ajoutée',
+  EMF_AGENCE_MODIFIEE: 'Agence modifiée',
+  EMF_COMPTE_MARCHAND_AJOUTE: 'Compte marchand ajouté',
+  EMF_COMPTE_MARCHAND_MODIFIE: 'Compte marchand modifié',
+  EMF_COMPTE_BANCAIRE_AJOUTE: 'Compte bancaire ajouté',
+  EMF_COMPTE_BANCAIRE_MODIFIE: 'Compte bancaire modifié',
+  EMF_CONVENTION_AJOUTEE: 'Convention ajoutée',
+  EMF_CONVENTION_MODIFIEE: 'Convention modifiée',
 };
 
 const TAILLE_PAGE = 25;

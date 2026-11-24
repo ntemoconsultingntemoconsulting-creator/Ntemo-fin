@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "dev:emulateurs": "VITE_EMULATEURS=true vite"
+    "dev:emulateurs": "VITE_EMULATEURS=true vite",
+    "test": "node --experimental-strip-types --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "firebase": "^13.4.0",

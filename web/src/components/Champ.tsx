@@ -64,3 +64,46 @@ export function ChampNombre({ libelle, valeur, onChange, erreur, aide, suffixe, 
     />
   );
 }
+
+interface ChampSelectProps<V extends string> {
+  libelle: string;
+  valeur: V;
+  options: readonly V[];
+  libelles: Record<V, string>;
+  onChange: (valeur: V) => void;
+  aide?: ReactNode;
+  disabled?: boolean;
+}
+
+export function ChampSelect<V extends string>({ libelle, valeur, options, libelles, onChange, aide, disabled }: ChampSelectProps<V>) {
+  const id = useId();
+  return (
+    <div className="champ">
+      <label htmlFor={id}>{libelle}</label>
+      <select id={id} value={valeur} onChange={(e) => onChange(e.target.value as V)} disabled={disabled} aria-describedby={aide ? `${id}-info` : undefined}>
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {libelles[o]}
+          </option>
+        ))}
+      </select>
+      {aide && (
+        <span id={`${id}-info`} className="champ-message">
+          {aide}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function ChampCase({ libelle, coche, onChange, aide }: { libelle: string; coche: boolean; onChange: (v: boolean) => void; aide?: ReactNode }) {
+  return (
+    <div className="champ champ-case">
+      <label className="case">
+        <input type="checkbox" checked={coche} onChange={(e) => onChange(e.target.checked)} />
+        {libelle}
+      </label>
+      {aide && <span className="champ-message">{aide}</span>}
+    </div>
+  );
+}

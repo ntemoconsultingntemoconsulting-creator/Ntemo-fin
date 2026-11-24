@@ -714,3 +714,137 @@ a {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ---------- Référentiel EMF (frais, agences, comptes, convention) ---------- */
+.pile {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.pile h3,
+.carte-edition h3,
+.carte-simulateur h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.pile > p {
+  margin: 0;
+}
+.entete-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.carte-edition,
+.carte-simulateur {
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+  padding: 1rem;
+  background: var(--fond);
+}
+.carte-edition {
+  border-left: 4px solid var(--vert);
+}
+.carte-edition fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.carte-simulateur {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.resultat-simulation {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px dashed var(--bordure);
+}
+.champ select {
+  font: inherit;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--texte);
+}
+.champ-case {
+  justify-content: flex-end;
+  padding-bottom: 0.55rem;
+}
+.ligne-inactive td {
+  color: var(--texte-doux);
+}
+.actions-ligne {
+  white-space: nowrap;
+  text-align: right;
+}
+.grille-cartes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 1rem;
+}
+.carte-compte {
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+.carte-compte .entete-section {
+  width: 100%;
+}
+.carte-compte > p {
+  margin: 0;
+}
+.details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.3rem 1rem;
+  margin: 0;
+  font-size: 0.9rem;
+}
+.details dt {
+  color: var(--texte-doux);
+}
+.details dd {
+  margin: 0;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.carte-resume {
+  border: 1px solid var(--vert);
+  background: var(--vert-clair);
+  border-radius: var(--rayon);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.partage {
+  display: flex;
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #fff;
+}
+.partage > div {
+  padding: 0.4rem 0.6rem;
+  white-space: nowrap;
+  min-width: max-content;
+}
+.part-ntemo {
+  background: #0b3d9c;
+}
+.part-emf {
+  background: #2e9e3a;
+}

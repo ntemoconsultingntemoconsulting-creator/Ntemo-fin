@@ -8,7 +8,14 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
 
-export type TypeObjetAudit = 'EMF' | 'EMF_PLAFONDS_KYC';
+export type TypeObjetAudit =
+  | 'EMF'
+  | 'EMF_PLAFONDS_KYC'
+  | 'EMF_FRAIS'
+  | 'EMF_AGENCE'
+  | 'EMF_COMPTE_MARCHAND'
+  | 'EMF_COMPTE_BANCAIRE'
+  | 'EMF_CONVENTION';
 
 export interface EcritureAuditee {
   ref: DocumentReference;

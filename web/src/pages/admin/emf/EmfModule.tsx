@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../../../auth/AuthProvider';
 import { aUnRole, ROLES } from '../../../auth/roles';
@@ -22,6 +22,10 @@ import {
 import { FicheEmfForm } from './FicheEmfForm';
 import { ParametresEmfForm } from './ParametresEmfForm';
 import { PlafondsKycForm } from './PlafondsKycForm';
+import { FraisOnglet } from './referentiel/FraisOnglet';
+import { AgencesOnglet } from './referentiel/AgencesOnglet';
+import { ComptesOnglet } from './referentiel/ComptesOnglet';
+import { ConventionOnglet } from './referentiel/ConventionOnglet';
 
 const CLASSES_STATUT: Record<StatutEmf, string> = {
   EN_ONBOARDING: 'pastille-info',
@@ -202,13 +206,16 @@ function NouvelEmf() {
 
 // ---------- Détail ----------
 
-type Onglet = 'fiche' | 'parametres' | 'plafonds' | 'suite';
+type Onglet = 'fiche' | 'parametres' | 'plafonds' | 'frais' | 'agences' | 'comptes' | 'convention';
 
 const ONGLETS: { id: Onglet; libelle: string }[] = [
   { id: 'fiche', libelle: 'Fiche' },
   { id: 'parametres', libelle: 'Paramètres' },
   { id: 'plafonds', libelle: 'Plafonds KYC' },
-  { id: 'suite', libelle: 'Frais, agences, comptes…' },
+  { id: 'frais', libelle: 'Frais' },
+  { id: 'agences', libelle: 'Agences' },
+  { id: 'comptes', libelle: 'Comptes' },
+  { id: 'convention', libelle: 'Convention' },
 ];
 
 function DetailEmf() {
@@ -241,6 +248,9 @@ function DetailEmf() {
       actif = false;
     };
   }, [code, version]);
+
+  // Stable : les onglets du référentiel l'utilisent dans leurs effets.
+  const signaler = useCallback((type: 'ok' | 'erreur', texte: string) => setMessage({ type, texte }), []);
 
   async function executer(action: () => Promise<void>, succes: string) {
     setMessage(null);
@@ -294,7 +304,10 @@ function DetailEmf() {
             role="tab"
             aria-selected={onglet === o.id}
             className={onglet === o.id ? 'actif' : ''}
-            onClick={() => setOnglet(o.id)}
+            onClick={() => {
+              setOnglet(o.id);
+              setMessage(null);
+            }}
           >
             {o.libelle}
           </button>
@@ -338,12 +351,12 @@ function DetailEmf() {
               onEnregistrer={(p) => executer(() => enregistrerPlafonds(emf.code, plafonds, p), 'Plafonds enregistrés.')}
             />
           )}
-          {onglet === 'suite' && (
-            <p>
-              Les <strong>grilles de frais</strong>, les <strong>agences</strong>, les <strong>comptes marchands</strong> MTN et
-              Airtel et la <strong>convention</strong> NTÊMO–EMF arrivent dans la partie suivante de l’étape 2.
-            </p>
+          {onglet === 'frais' && <FraisOnglet code={emf.code} peutModifier={peutModifier} onMessage={signaler} />}
+          {onglet === 'agences' && <AgencesOnglet code={emf.code} peutModifier={peutModifier} onMessage={signaler} />}
+          {onglet === 'comptes' && (
+            <ComptesOnglet code={emf.code} peutModifier={peutModifier} onMessage={signaler} nomEmf={emf.raison_sociale} />
           )}
+          {onglet === 'convention' && <ConventionOnglet code={emf.code} peutModifier={peutModifier} onMessage={signaler} />}
         </div>
       )}
     </section>
