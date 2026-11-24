@@ -15,7 +15,13 @@ export type TypeObjetAudit =
   | 'EMF_AGENCE'
   | 'EMF_COMPTE_MARCHAND'
   | 'EMF_COMPTE_BANCAIRE'
-  | 'EMF_CONVENTION';
+  | 'EMF_CONVENTION'
+  | 'OFFRE'
+  | 'REGLE_COMMISSION'
+  | 'PARAMETRES_PLATEFORME'
+  | 'DOCUMENT_LEGAL'
+  | 'FAQ'
+  | 'ANNONCE';
 
 export interface EcritureAuditee {
   ref: DocumentReference;

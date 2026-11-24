@@ -383,3 +383,126 @@ describe('Référentiel EMF : frais, agences, comptes, conventions', () => {
     await assertFails(lot.commit());
   });
 });
+
+describe('Paramétrage de la plateforme : offres, commissions, TVA, contenus', () => {
+  const meta = (u) => ({ updated_at: serverTimestamp(), updated_by: u.uid });
+  const ecrire = (u, chemin, donnees, objetId, objetType) =>
+    ecrireAvecAudit(db(u), u, chemin, { ...donnees, ...meta(u) }, { objetId, objetType });
+
+  const offre = (extra = {}) => ({
+    code: 'STANDARD',
+    nom: 'Standard',
+    description: 'Pour organiser ses propres tontines',
+    prix_mensuel_ht: 1000,
+    cible: 'PARTICULIER',
+    actif: true,
+    ordre: 2,
+    droits: { COFFRES_MAX: 10, CREER_TONTINE_MAX: 3, RAPPELS_AUTO_MEMBRES: true },
+    ...extra,
+  });
+  const regle = (extra = {}) => ({
+    emf_id: null,
+    type: 'TOUR_TONTINE',
+    taux: 1,
+    minimum: null,
+    maximum: null,
+    date_effet: '2026-12-01',
+    date_fin: null,
+    actif: true,
+    ...extra,
+  });
+  const document = (extra = {}) => ({
+    type: 'CGU',
+    version: '1.0',
+    titre: 'Conditions générales d’utilisation',
+    contenu: 'Article 1. Objet. Les présentes conditions…',
+    statut: 'BROUILLON',
+    date_effet: null,
+    ...extra,
+  });
+
+  test('un admin crée une offre, une règle de commission, la TVA, une FAQ et une annonce', async () => {
+    await assertSucceeds(ecrire(ADMIN, 'offres/STANDARD', offre(), 'STANDARD', 'OFFRE'));
+    await assertSucceeds(ecrire(ADMIN, 'regles_commission/r1', regle(), 'r1', 'REGLE_COMMISSION'));
+    await assertSucceeds(ecrire(ADMIN, 'parametres_plateforme/fiscalite', { taux_tva: 0.189 }, 'fiscalite', 'PARAMETRES_PLATEFORME'));
+    await assertSucceeds(
+      ecrire(ADMIN, 'faq/f1', { categorie: 'FRAIS', question: 'Combien coûte un retrait ?', reponse: 'Les frais sont affichés avant validation.', langue: 'fr', ordre: 1, publie: true }, 'f1', 'FAQ'),
+    );
+    await assertSucceeds(
+      ecrire(ADMIN, 'annonces/a1', { titre: 'Maintenance', contenu: 'Maintenance dimanche de 2 h à 4 h.', cible: 'TOUS', debut: '2026-12-01', fin: '2026-12-02', publiee: true }, 'a1', 'ANNONCE'),
+    );
+  });
+
+  test('valeurs invalides refusées : prix décimal, taux > 100 %, TVA ≥ 100 %, offre au code minuscule', async () => {
+    await assertFails(ecrire(ADMIN, 'offres/STANDARD', offre({ prix_mensuel_ht: 999.5 }), 'STANDARD', 'OFFRE'));
+    await assertFails(ecrire(ADMIN, 'offres/standard', offre({ code: 'standard' }), 'standard', 'OFFRE'));
+    await assertFails(ecrire(ADMIN, 'regles_commission/r1', regle({ taux: 120 }), 'r1', 'REGLE_COMMISSION'));
+    await assertFails(ecrire(ADMIN, 'regles_commission/r1', regle({ date_fin: '2026-01-01' }), 'r1', 'REGLE_COMMISSION'));
+    await assertFails(ecrire(ADMIN, 'parametres_plateforme/fiscalite', { taux_tva: 18.9 }, 'fiscalite', 'PARAMETRES_PLATEFORME'));
+  });
+
+  test('le support NTÊMO ne modifie pas les offres', async () => {
+    await assertFails(ecrire(SUPPORT, 'offres/STANDARD', offre(), 'STANDARD', 'OFFRE'));
+  });
+
+  test('un visiteur non connecté lit une offre active et une FAQ publiée, pas une offre inactive', async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), 'offres/STANDARD'), offre());
+      await setDoc(doc(c.firestore(), 'offres/COMMUNAUTES'), offre({ code: 'COMMUNAUTES', actif: false }));
+      await setDoc(doc(c.firestore(), 'faq/f1'), { publie: true, question: 'Q ?' });
+      await setDoc(doc(c.firestore(), 'faq/f2'), { publie: false, question: 'Brouillon ?' });
+    });
+    await assertSucceeds(getDoc(doc(db(null), 'offres/STANDARD')));
+    await assertFails(getDoc(doc(db(null), 'offres/COMMUNAUTES')));
+    await assertSucceeds(getDoc(doc(db(null), 'faq/f1')));
+    await assertFails(getDoc(doc(db(null), 'faq/f2')));
+  });
+
+  test('documents légaux : un brouillon se crée puis se publie', async () => {
+    await assertSucceeds(ecrire(ADMIN, 'documents_legaux/d1', document(), 'CGU', 'DOCUMENT_LEGAL'));
+    await assertSucceeds(
+      ecrire(ADMIN, 'documents_legaux/d1', document({ statut: 'PUBLIE', date_effet: '2026-12-01' }), 'CGU', 'DOCUMENT_LEGAL'),
+    );
+  });
+
+  test('documents légaux : impossible de créer directement une version publiée', async () => {
+    await assertFails(ecrire(ADMIN, 'documents_legaux/d1', document({ statut: 'PUBLIE', date_effet: '2026-12-01' }), 'CGU', 'DOCUMENT_LEGAL'));
+  });
+
+  test('documents légaux : une version publiée est figée, on peut seulement l’archiver telle quelle', async () => {
+    const publie = document({ statut: 'PUBLIE', date_effet: '2026-12-01' });
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'documents_legaux/d1'), publie));
+    await assertFails(ecrire(ADMIN, 'documents_legaux/d1', { ...publie, contenu: 'Texte modifié en douce…………' }, 'CGU', 'DOCUMENT_LEGAL'));
+    await assertFails(ecrire(ADMIN, 'documents_legaux/d1', { ...publie, statut: 'BROUILLON' }, 'CGU', 'DOCUMENT_LEGAL'));
+    await assertFails(ecrire(ADMIN, 'documents_legaux/d1', { ...publie, statut: 'ARCHIVE', contenu: 'Autre texte pour l’archive' }, 'CGU', 'DOCUMENT_LEGAL'));
+    await assertSucceeds(ecrire(ADMIN, 'documents_legaux/d1', { ...publie, statut: 'ARCHIVE' }, 'CGU', 'DOCUMENT_LEGAL'));
+  });
+
+  test('documents légaux : publier la v2 et archiver la v1 dans le même lot', async () => {
+    const v1 = document({ statut: 'PUBLIE', date_effet: '2026-12-01' });
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), 'documents_legaux/v1'), v1);
+      await setDoc(doc(c.firestore(), 'documents_legaux/v2'), document({ version: '2.0', contenu: 'Nouvelle version des conditions générales.' }));
+    });
+    const fs = db(ADMIN);
+    const lot = writeBatch(fs);
+    const audit = doc(collection(fs, 'journal_audit'));
+    lot.set(audit, { horodatage: serverTimestamp(), acteur_type: 'PERSONNEL', acteur_id: ADMIN.uid, action: 'DOCUMENT_PUBLIE', objet_type: 'DOCUMENT_LEGAL', objet_id: 'CGU' });
+    lot.set(doc(fs, 'documents_legaux/v1'), { ...v1, statut: 'ARCHIVE', ...meta(ADMIN), audit_id: audit.id });
+    lot.set(doc(fs, 'documents_legaux/v2'), {
+      ...document({ version: '2.0', contenu: 'Nouvelle version des conditions générales.', statut: 'PUBLIE', date_effet: '2027-01-01' }),
+      ...meta(ADMIN),
+      audit_id: audit.id,
+    });
+    await assertSucceeds(lot.commit());
+  });
+
+  test('documents légaux : un brouillon n’est pas lisible publiquement, une version publiée oui', async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), 'documents_legaux/b'), document());
+      await setDoc(doc(c.firestore(), 'documents_legaux/p'), document({ statut: 'PUBLIE', date_effet: '2026-12-01' }));
+    });
+    await assertFails(getDoc(doc(db(null), 'documents_legaux/b')));
+    await assertSucceeds(getDoc(doc(db(null), 'documents_legaux/p')));
+  });
+});

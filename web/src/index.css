@@ -848,3 +848,165 @@ a {
 .part-emf {
   background: #2e9e3a;
 }
+
+/* ---------- Offres ---------- */
+.grille-offres {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 1rem;
+}
+.carte-offre {
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+.carte-offre.inactive {
+  opacity: 0.7;
+}
+.carte-offre header {
+  padding: 0.8rem 1rem;
+  color: #fff;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.carte-offre header h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.carte-offre .prix {
+  font-weight: 700;
+}
+.carte-offre .prix-ttc {
+  font-size: 0.8rem;
+  opacity: 0.9;
+}
+.offre-gratuit header {
+  background: #548235;
+}
+.offre-standard header {
+  background: #c55a11;
+}
+.offre-premium header {
+  background: #843c0c;
+}
+.offre-communautes header {
+  background: #4472c4;
+}
+.corps-offre {
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  flex: 1;
+}
+.corps-offre > p {
+  margin: 0;
+}
+.liste-droits {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+  flex: 1;
+}
+.pied-offre {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.pied-offre .btn-lien {
+  margin-left: auto;
+}
+.tableau-compact td,
+.tableau-compact th {
+  padding: 0.5rem 0.8rem;
+}
+.groupe-droits {
+  border-top: 1px solid var(--bordure) !important;
+  padding-top: 0.8rem !important;
+  margin-top: 0.8rem !important;
+}
+.champ-limite {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+.champ-limite > .champ:first-child {
+  flex: 1;
+}
+.champ-limite .champ-case {
+  padding-top: 1.9rem;
+  justify-content: flex-start;
+}
+
+/* ---------- Contenus ---------- */
+.champ textarea {
+  font: inherit;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--texte);
+  resize: vertical;
+}
+.carte-edition > .champ,
+.carte-edition fieldset > .champ {
+  margin-top: 0.9rem;
+}
+.bloc-document {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--bordure);
+}
+.carte-lecture {
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+  padding: 1rem;
+  background: var(--fond);
+}
+pre.texte-document,
+.carte .texte-document {
+  white-space: pre-wrap;
+  font-family: var(--sans);
+  font-size: 0.92rem;
+  max-height: 420px;
+  overflow: auto;
+  margin: 0.6rem 0 0;
+}
+.liste-faq {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.liste-faq details {
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  padding: 0.7rem 0.9rem;
+}
+.liste-faq details.non-publiee {
+  border-style: dashed;
+}
+.liste-faq summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.reponse-faq {
+  white-space: pre-wrap;
+  margin: 0.6rem 0 0;
+}
+.actions-faq {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}

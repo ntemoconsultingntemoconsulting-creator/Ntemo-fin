@@ -63,7 +63,7 @@ service cloud.firestore {
       let id = request.resource.data.audit_id;
       let chemin = /databases/$(database)/documents/journal_audit/$(id);
       return id is string
-        && (resource == null || resource.data.audit_id != id)
+        && (resource == null || resource.data.get('audit_id', null) != id)
         && existsAfter(chemin)
         && getAfter(chemin).data.objet_id == objetId
         && getAfter(chemin).data.acteur_id == request.auth.uid
@@ -91,7 +91,9 @@ service cloud.firestore {
         && texte(request.resource.data.action, 3, 60)
         && request.resource.data.objet_type in [
              'EMF', 'EMF_PLAFONDS_KYC', 'EMF_FRAIS', 'EMF_AGENCE',
-             'EMF_COMPTE_MARCHAND', 'EMF_COMPTE_BANCAIRE', 'EMF_CONVENTION']
+             'EMF_COMPTE_MARCHAND', 'EMF_COMPTE_BANCAIRE', 'EMF_CONVENTION',
+             'OFFRE', 'REGLE_COMMISSION', 'PARAMETRES_PLATEFORME',
+             'DOCUMENT_LEGAL', 'FAQ', 'ANNONCE']
         && texte(request.resource.data.objet_id, 1, 60);
       allow update, delete: if false;
     }
@@ -277,6 +279,127 @@ service cloud.firestore {
         && d.statut in ['BROUILLON', 'SIGNEE', 'RESILIEE']
         && texteOptionnel(d, 'document_reference', 200)
         && texteOptionnel(d, 'notes', 1000);
+    }
+
+    // ---------- Paramétrage de la plateforme (étape 3) [ADM-03, ADM-07, FAC-01] ----------
+    // Écriture : admin NTÊMO, avec journal d'audit. Les éléments publiés sont lisibles par tous
+    // (y compris avant inscription : un futur client doit pouvoir lire les CGU et les offres).
+
+    function ecriturePlateforme(objetId) {
+      return adminNtemo() && signatureEcriture() && auditJoint(objetId);
+    }
+    function lecturePersonnel() {
+      return personnelNtemo() || aRole('AUDITEUR');
+    }
+
+    // Offres d'abonnement : le code est l'identifiant (GRATUIT, STANDARD…).
+    match /offres/{code} {
+      allow read: if resource.data.actif == true || lecturePersonnel();
+      allow create, update: if ecriturePlateforme(code) && offreValide(code, request.resource.data);
+      allow delete: if false;
+    }
+    function offreValide(code, d) {
+      return code.matches('^[A-Z][A-Z0-9_]{1,30}$')
+        && d.keys().hasOnly(['code', 'nom', 'description', 'prix_mensuel_ht', 'cible', 'actif', 'ordre', 'droits'].concat(meta()))
+        && d.code == code
+        && texte(d.nom, 2, 60)
+        && texte(d.description, 0, 500)
+        && entierPositif(d.prix_mensuel_ht)
+        && d.cible in ['PARTICULIER', 'COMMUNAUTE']
+        && d.actif is bool
+        && entierPositif(d.ordre)
+        && d.droits is map && d.droits.size() <= 40;
+    }
+
+    // Règles de commission [RG-05] : globales (emf_id null) ou propres à un EMF, datées.
+    match /regles_commission/{id} {
+      allow read: if lecturePersonnel()
+        || (connecte() && (resource.data.emf_id == null || membreEmf(resource.data.emf_id)));
+      allow create, update: if ecriturePlateforme(id) && regleCommissionValide(request.resource.data);
+      allow delete: if false;
+    }
+    function regleCommissionValide(d) {
+      return d.keys().hasOnly(['emf_id', 'type', 'taux', 'minimum', 'maximum', 'date_effet', 'date_fin', 'actif'].concat(meta()))
+        && (d.emf_id == null || texte(d.emf_id, 2, 31))
+        && d.type in ['TOUR_TONTINE', 'RETRAIT_COLLECTE']
+        && pourcentage(d.taux)
+        && entierOuNul(d.minimum) && entierOuNul(d.maximum)
+        && (d.minimum == null || d.maximum == null || d.minimum <= d.maximum)
+        && date(d.date_effet)
+        && (d.date_fin == null || (date(d.date_fin) && d.date_fin > d.date_effet))
+        && d.actif is bool;
+    }
+
+    // Paramètres globaux : pour l'instant la fiscalité (TVA 18 % + centimes additionnels).
+    match /parametres_plateforme/{cle} {
+      allow read: if connecte();
+      allow create, update: if ecriturePlateforme(cle)
+        && cle == 'fiscalite'
+        && request.resource.data.keys().hasOnly(['taux_tva'].concat(meta()))
+        && request.resource.data.taux_tva is number
+        && request.resource.data.taux_tva >= 0 && request.resource.data.taux_tva < 1;
+      allow delete: if false;
+    }
+
+    // Documents légaux versionnés [KYC-08, TON-09] : une version PUBLIÉE est figée.
+    // Le journal vise le TYPE de document, pour pouvoir publier une version et archiver
+    // la précédente dans le même lot.
+    match /documents_legaux/{id} {
+      allow read: if resource.data.statut == 'PUBLIE' || lecturePersonnel();
+      allow create: if ecriturePlateforme(request.resource.data.type)
+        && documentLegalValide(request.resource.data)
+        && request.resource.data.statut == 'BROUILLON';
+      allow update: if ecriturePlateforme(request.resource.data.type)
+        && documentLegalValide(request.resource.data)
+        && request.resource.data.type == resource.data.type
+        && (resource.data.statut == 'BROUILLON'
+            || (resource.data.statut == 'PUBLIE'
+                && request.resource.data.statut == 'ARCHIVE'
+                && request.resource.data.contenu == resource.data.contenu
+                && request.resource.data.version == resource.data.version
+                && request.resource.data.titre == resource.data.titre
+                && request.resource.data.date_effet == resource.data.date_effet));
+      allow delete: if false;
+    }
+    function documentLegalValide(d) {
+      return d.keys().hasOnly(['type', 'version', 'titre', 'contenu', 'statut', 'date_effet'].concat(meta()))
+        && d.type in ['CGU', 'CONFIDENTIALITE', 'REGLEMENT_TONTINE', 'REGLEMENT_COLLECTE']
+        && texte(d.version, 1, 20)
+        && texte(d.titre, 2, 150)
+        && texte(d.contenu, 0, 200000)
+        && d.statut in ['BROUILLON', 'PUBLIE', 'ARCHIVE']
+        && (d.date_effet == null || date(d.date_effet))
+        && (d.statut != 'PUBLIE' || date(d.date_effet))
+        && (d.statut != 'PUBLIE' || d.contenu.size() >= 20);
+    }
+
+    // FAQ [SUP-01] : les questions publiées sont publiques.
+    match /faq/{id} {
+      allow read: if resource.data.publie == true || lecturePersonnel();
+      allow create, update: if ecriturePlateforme(id)
+        && request.resource.data.keys().hasOnly(['categorie', 'question', 'reponse', 'langue', 'ordre', 'publie'].concat(meta()))
+        && request.resource.data.categorie in ['COMPTE', 'EPARGNE', 'TONTINES', 'COLLECTES', 'SECURITE', 'FRAIS', 'AUTRE']
+        && texte(request.resource.data.question, 5, 300)
+        && texte(request.resource.data.reponse, 5, 5000)
+        && request.resource.data.langue in ['fr', 'ln', 'kg']
+        && entierPositif(request.resource.data.ordre)
+        && request.resource.data.publie is bool;
+      allow delete: if false;
+    }
+
+    // Annonces de la plateforme : réservées aux utilisateurs connectés.
+    match /annonces/{id} {
+      allow read: if lecturePersonnel() || (connecte() && resource.data.publiee == true);
+      allow create, update: if ecriturePlateforme(id)
+        && request.resource.data.keys().hasOnly(['titre', 'contenu', 'cible', 'debut', 'fin', 'publiee'].concat(meta()))
+        && texte(request.resource.data.titre, 3, 120)
+        && texte(request.resource.data.contenu, 3, 2000)
+        && request.resource.data.cible in ['TOUS', 'CLIENTS', 'PERSONNEL_EMF']
+        && date(request.resource.data.debut)
+        && (request.resource.data.fin == null
+            || (date(request.resource.data.fin) && request.resource.data.fin >= request.resource.data.debut))
+        && request.resource.data.publiee is bool;
+      allow delete: if false;
     }
 
     // Tout le reste est fermé tant que le module correspondant n'est pas construit.

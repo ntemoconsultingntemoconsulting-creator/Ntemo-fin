@@ -43,6 +43,19 @@ const LIBELLES_ACTIONS: Record<string, string> = {
   EMF_COMPTE_BANCAIRE_MODIFIE: 'Compte bancaire modifié',
   EMF_CONVENTION_AJOUTEE: 'Convention ajoutée',
   EMF_CONVENTION_MODIFIEE: 'Convention modifiée',
+  OFFRE_CREEE: 'Offre créée',
+  OFFRE_MODIFIEE: 'Offre modifiée',
+  COMMISSION_REGLE_AJOUTEE: 'Règle de commission ajoutée',
+  COMMISSION_REGLE_MODIFIEE: 'Règle de commission modifiée',
+  PARAMETRES_DEFINIS: 'Paramètres définis',
+  PARAMETRES_MODIFIES: 'Paramètres modifiés',
+  DOCUMENT_BROUILLON_CREE: 'Document : brouillon créé',
+  DOCUMENT_BROUILLON_MODIFIE: 'Document : brouillon modifié',
+  DOCUMENT_PUBLIE: 'Document publié',
+  FAQ_AJOUTEE: 'Question FAQ ajoutée',
+  FAQ_MODIFIEE: 'Question FAQ modifiée',
+  ANNONCE_AJOUTEE: 'Annonce ajoutée',
+  ANNONCE_MODIFIEE: 'Annonce modifiée',
 };
 
 const TAILLE_PAGE = 25;

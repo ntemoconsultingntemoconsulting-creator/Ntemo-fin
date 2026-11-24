@@ -12,12 +12,16 @@ import { ModuleAVenir } from './pages/ModuleAVenir';
 import { JournalAuditPage } from './pages/commun/JournalAuditPage';
 import { PersonnelPage } from './pages/admin/PersonnelPage';
 import { EmfModule } from './pages/admin/emf/EmfModule';
+import { OffresModule } from './pages/admin/offres/OffresModule';
+import { ContenusModule } from './pages/admin/contenus/ContenusModule';
 import type { ReactElement } from 'react';
 
 /** Modules déjà construits, par espace et par chemin. Les autres affichent leur étape du plan. */
 const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
   admin: {
     emf: <EmfModule />,
+    offres: <OffresModule />,
+    contenus: <ContenusModule />,
     personnel: <PersonnelPage />,
     journal: <JournalAuditPage />,
   },

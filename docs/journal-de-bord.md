@@ -12,7 +12,8 @@ Le plan général (12 étapes pour l'interface web) se trouve dans [analyse-mode
 |---|---|---|
 | 1 | Socle : connexion du personnel, rôles, espaces, journal d'audit | ✅ Terminée (sauf modification des rôles depuis le web) |
 | 2 | EMF partenaires : fiche, paramètres, plafonds KYC, frais, agences, comptes, convention | ✅ Terminée |
-| 3 à 12 | Offres, clients et KYC, opérations, tontines, validations, réclamations, rapprochement, conformité, facturation, tableaux de bord | À venir |
+| 3 | Offres et commissions, TVA, documents légaux, FAQ, annonces | ✅ Terminée |
+| 4 à 12 | Clients et KYC, opérations, tontines, validations, réclamations, rapprochement, conformité, facturation, tableaux de bord | À venir |
 
 ---
 
@@ -166,6 +167,69 @@ Quatre nouveaux onglets dans la fiche d'un EMF.
 - Les **seuils de liquidité** des comptes marchands.
 - La **part des commissions** et la **licence** de la convention.
 - Si les frais d'un retrait sont **déduits du montant** ou **ajoutés** à celui-ci : ce n'est pas encore décidé, et le simulateur ne le suppose pas.
+
+---
+
+## Étape 3 : offres, commissions et contenus (24/11/2026)
+
+### Ce qu'on a fait
+
+**Offres et commissions** (menu du même nom) :
+
+1. **Offres d'abonnement (FAC-01).**
+   - Un bouton crée les 4 offres de la présentation (diapo 15) : Gratuit, Standard, Premium, Communautés.
+   - Chaque offre a un prix **hors taxes**, et le prix TTC est calculé automatiquement : 1 000 FCFA HT = 1 189 FCFA TTC.
+   - Ce que chaque offre autorise est décrit par des **droits** : nombre de coffres, nombre de tontines qu'on peut créer, rappels automatiques, relevés, statistiques, support prioritaire, fonctions Communautés. Ce sont des **réglages**, modifiables pendant le pilote sans redéveloppement.
+   - Un tableau compare les offres.
+2. **Commissions (RG-05).**
+   - Un bouton crée les règles de la présentation : **1 % sur chaque tour de tontine versé** et **1 % sur chaque retrait de collecte**.
+   - On peut ajouter une règle **propre à un EMF**, qui remplace la règle générale pour cet EMF. On peut aussi dater une règle (date d'effet, date de fin) pour préparer un changement de taux.
+   - Un simulateur montre la commission et ce que reçoit le bénéficiaire.
+3. **TVA.** Le taux de 18,9 % (18 % + centimes additionnels), utilisé pour les prix TTC et, plus tard, pour les factures (FAC-06).
+
+**FAQ et documents légaux** (menu du même nom) :
+
+1. **Documents légaux versionnés** : conditions générales, politique de confidentialité, règlement type des tontines, règlement des collectes (KYC-08, TON-09).
+   - On rédige un **brouillon**, puis on le **publie** à une date d'effet, après une confirmation explicite.
+   - **Une version publiée est figée.** Personne ne peut plus la modifier, pas même un administrateur : la base le refuse. Pour changer un texte, on crée une nouvelle version, préremplie avec la précédente. À sa publication, l'ancienne est **archivée automatiquement, dans la même opération**. Il n'y a donc jamais deux versions en vigueur.
+   - **Pourquoi c'est important :** chaque client accepte une version précise des conditions. En cas de litige, il faut pouvoir produire exactement le texte qu'il a accepté.
+2. **FAQ (SUP-01).** Questions classées par catégorie, avec un ordre d'affichage et une langue (français ; lingala et kituba prévus). Seules les questions publiées sont visibles.
+3. **Annonces.** Messages courts (maintenance, nouveauté), avec une période d'affichage et un public : tous, clients ou personnel des EMF.
+
+### Qui voit quoi
+
+- **Visiteurs non connectés** (futurs clients) : les offres actives, la FAQ publiée et les versions publiées des documents légaux. Un client doit pouvoir lire les conditions *avant* de s'inscrire.
+- **Personnel NTÊMO et auditeurs** : tout, y compris les brouillons.
+- **Modifications** : super administrateur et administrateurs NTÊMO, toujours avec une entrée dans le journal d'audit.
+
+### Comment c'est vérifié
+
+1. **38 tests des règles de sécurité** (9 nouveaux). Ils vérifient en particulier :
+   - qu'une version publiée ne peut être ni modifiée, ni repassée en brouillon, ni archivée avec un texte différent ;
+   - qu'un document ne peut pas être créé directement à l'état « publié » ;
+   - qu'un visiteur ne voit ni les brouillons ni les offres inactives.
+2. **17 tests de calcul** (8 nouveaux) :
+   - choix de la règle de commission (règle propre à l'EMF ou règle générale, dates d'effet) ;
+   - arrondi au franc ;
+   - partage NTÊMO / EMF sans perte d'un franc ;
+   - prix TTC.
+3. **Un parcours complet dans le navigateur** :
+   - offres : création des 4 offres, puis modification du Standard ;
+   - commissions : 1 % général, 0,8 % pour un EMF, un taux de 150 % refusé ;
+   - TVA enregistrée ;
+   - CGU : publication de la v1, puis de la v2, avec vérification que la v1 archivée garde exactement son texte ;
+   - FAQ et annonce ;
+   - contrôles : journal d'audit, lecture seule pour le support, affichage sur téléphone.
+
+   Aucune erreur. Les parcours des étapes 1 et 2 ont été rejoués sans régression.
+
+### Décisions à prendre (pendant le pilote)
+
+- **Les prix de 1 000 et 2 000 FCFA sont-ils hors taxes ou TTC ?** Ils ont été saisis hors taxes (1 189 et 2 378 FCFA TTC). S'ils doivent être TTC, il suffit de saisir 841 et 1 682 FCFA HT. La présentation (diapo 17) montre que ce choix change le seuil de rentabilité : environ 4 800 ou 5 700 abonnés.
+- **Les limites de coffres et de tontines** des offres Gratuit (3 coffres) et Standard (10 coffres, 3 tontines) sont des **propositions** : la présentation dit seulement que Premium est « illimité ».
+- **Le prix de l'offre Communautés** (« forfait à tester ») : l'offre est inactive tant qu'il n'est pas fixé.
+- **Le taux de TVA** et son application aux abonnements, à confirmer avec le fiscaliste.
+- **Le texte des documents légaux**, à faire rédiger par le juriste avant la première publication.
 
 ---
 
