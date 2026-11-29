@@ -20,6 +20,7 @@ import { ReclamationsEmf } from './pages/emf/reclamations/ReclamationsEmf';
 import { GroupesModule } from './pages/emf/groupes/GroupesModule';
 import { ValidationsModule } from './pages/emf/validations/ValidationsModule';
 import { ConformiteModule } from './pages/emf/conformite/ConformiteModule';
+import { AmbassadeursModule } from './pages/admin/commercial/AmbassadeursModule';
 import type { ReactElement, ReactNode } from 'react';
 import { useAuth } from './auth/AuthProvider';
 import { aUnRole, type Role } from './auth/roles';
@@ -46,6 +47,7 @@ const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
     offres: <OffresModule />,
     contenus: <ContenusModule />,
     reclamations: <ReclamationsModule />,
+    commercial: <AmbassadeursModule />,
     personnel: <PersonnelPage />,
     journal: <JournalAuditPage />,
   },

@@ -92,6 +92,21 @@ const CLIENTS = [
     dossier: { niveau: 2, piece: 'CNI', numero: 'CG-1985-000001', delivrance: jour(-100), expiration: jour(3000), heures: 10 } },
 ];
 
+// Parrainage (KYC-09) : code de l'ambassadeur et ancienneté de l'inscription (jours).
+const PARRAINAGES = {
+  'client-jean': { code: 'GRAC10', jours: 60 },
+  'client-sarah': { code: 'GRAC10', jours: 90 },
+  'client-mireille': { code: 'GRAC10', jours: 5 },
+  'client-paul': { code: 'PATR10', jours: 20 },
+};
+for (const [code, a] of Object.entries({
+  GRAC10: { nom: 'MBEMBA', prenoms: 'Grâce', telephone: '+242 06 444 55 66', zone: 'Brazzaville Nord, paroisse Saint-Pierre', statut: 'ACTIF', prime_par_client: 500 },
+  PATR10: { nom: 'OKEMBA', prenoms: 'Patrick', telephone: '+242 05 321 00 12', zone: 'Pointe-Noire, marché Tié-Tié', statut: 'ACTIF', prime_par_client: 500 },
+  ALIN10: { nom: 'NZABA', prenoms: 'Aline', telephone: '+242 06 777 10 10', zone: 'Dolisie', statut: 'SUSPENDU', prime_par_client: 300 },
+})) {
+  await db.doc(`ambassadeurs/${code}`).set({ code, ...a, created_at: ilYa(24 * 120), ...meta });
+}
+
 for (const c of CLIENTS) {
   const dossierId = c.dossier ? `dossier-${c.uid}` : null;
   await db.doc(`utilisateurs/${c.uid}`).set({
@@ -99,7 +114,8 @@ for (const c of CLIENTS) {
     adresse: null, ville: c.ville, quartier: c.quartier, profession: c.profession, langue: 'fr',
     niveau_kyc: c.niveau, statut: c.compte ? 'ACTIF' : 'EN_INSCRIPTION',
     compte_epargne: c.compte ? { numero: c.compte, ouvert_le: ilYa(24 * 60), ouvert_par: 'seed' } : null,
-    dernier_dossier_kyc: null, created_at: ilYa(24 * 90), ...meta,
+    dernier_dossier_kyc: null, created_at: ilYa(24 * (PARRAINAGES[c.uid]?.jours ?? 90)),
+    parrainage: PARRAINAGES[c.uid] ? { type: 'AMBASSADEUR', code: PARRAINAGES[c.uid].code } : null, ...meta,
   });
   if (!c.dossier) continue;
   const d = c.dossier;

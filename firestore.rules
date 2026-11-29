@@ -91,13 +91,16 @@ service cloud.firestore {
         && request.resource.data.horodatage == request.time
         && texte(request.resource.data.action, 3, 60)
         && texte(request.resource.data.objet_id, 1, 128)
-        && ((adminNtemo()
+        && ((aRole('COMMERCIAL_NTEMO')
+             && request.resource.data.get('emf_id', null) == null
+             && request.resource.data.objet_type == 'AMBASSADEUR')
+            || (adminNtemo()
              && request.resource.data.get('emf_id', null) == null
              && request.resource.data.objet_type in [
                   'EMF', 'EMF_PLAFONDS_KYC', 'EMF_FRAIS', 'EMF_AGENCE',
                   'EMF_COMPTE_MARCHAND', 'EMF_COMPTE_BANCAIRE', 'EMF_CONVENTION',
                   'OFFRE', 'REGLE_COMMISSION', 'PARAMETRES_PLATEFORME',
-                  'DOCUMENT_LEGAL', 'FAQ', 'ANNONCE'])
+                  'DOCUMENT_LEGAL', 'FAQ', 'ANNONCE', 'AMBASSADEUR'])
             || (decideurKyc(request.resource.data.get('emf_id', ''))
                 && request.resource.data.objet_type == 'CLIENT_KYC')
             || (validateurEmf(request.resource.data.get('emf_id', ''))
@@ -680,6 +683,29 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'reponse_emf', 'updated_at', 'updated_by'])
         && request.resource.data.statut == 'EN_COURS'
         && texte(request.resource.data.reponse_emf, 5, 2000);
+    }
+
+    // ---------- Ambassadeurs et parrainage [KYC-09, ADM-05] ----------
+    // Le code de parrainage est l'identifiant : unique par construction et définitif.
+    match /ambassadeurs/{code} {
+      allow read: if personnelNtemo() || aRole('AUDITEUR');
+      allow create, update: if (adminNtemo() || aRole('COMMERCIAL_NTEMO'))
+        && code.matches('^[A-Z0-9]{4,12}$')
+        && request.resource.data.keys().hasOnly([
+             'code', 'nom', 'prenoms', 'telephone', 'zone', 'statut', 'prime_par_client', 'created_at'].concat(meta()))
+        && request.resource.data.code == code
+        && texte(request.resource.data.nom, 1, 80)
+        && texte(request.resource.data.prenoms, 1, 80)
+        && texte(request.resource.data.telephone, 8, 30)
+        && texte(request.resource.data.zone, 2, 80)
+        && request.resource.data.statut in ['ACTIF', 'SUSPENDU']
+        && entierPositif(request.resource.data.prime_par_client)
+        && (resource == null
+            ? request.resource.data.created_at == request.time
+            : request.resource.data.created_at == resource.data.created_at)
+        && signatureEcriture()
+        && auditJoint(code);
+      allow delete: if false;
     }
 
     // ---------- Paramétrage de la plateforme (étape 3) [ADM-03, ADM-07, FAC-01] ----------

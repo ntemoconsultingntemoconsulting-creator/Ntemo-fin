@@ -1067,3 +1067,48 @@ describe('Conformité anti-blanchiment (étape 10)', () => {
     await assertFails(getDoc(doc(db(GESTIONNAIRE_A), 'emf/emf-a/regles_lbc/parametres')));
   });
 });
+
+describe('Ambassadeurs et parrainage', () => {
+  const COMMERCIAL = { uid: 'commercial', claims: { roles: ['COMMERCIAL_NTEMO'], emf_id: null } };
+  const amb = (u, extra = {}) => ({
+    code: 'GRACE24', nom: 'MBEMBA', prenoms: 'Grâce', telephone: '+242 06 444 55 66', zone: 'Brazzaville Nord',
+    statut: 'ACTIF', prime_par_client: 500, created_at: serverTimestamp(), updated_at: serverTimestamp(), updated_by: u.uid, ...extra,
+  });
+  const ecrire = (u, d, code = 'GRACE24') => {
+    const fs = db(u);
+    const lot = writeBatch(fs);
+    const audit = doc(collection(fs, 'journal_audit'));
+    lot.set(audit, { horodatage: serverTimestamp(), acteur_type: 'PERSONNEL', acteur_id: u.uid, action: 'AMBASSADEUR_AJOUTE', objet_type: 'AMBASSADEUR', objet_id: code });
+    lot.set(doc(fs, `ambassadeurs/${code}`), { ...d, audit_id: audit.id });
+    return lot.commit();
+  };
+
+  test('le commercial NTÊMO ajoute un ambassadeur, avec journal', async () => {
+    await assertSucceeds(ecrire(COMMERCIAL, amb(COMMERCIAL)));
+  });
+
+  test('refus : code mal formé, code différent de l’identifiant, prime négative, support NTÊMO, gestionnaire EMF', async () => {
+    await assertFails(ecrire(COMMERCIAL, amb(COMMERCIAL, { code: 'grace' }), 'grace'));
+    await assertFails(ecrire(COMMERCIAL, amb(COMMERCIAL, { code: 'AUTRE1' })));
+    await assertFails(ecrire(COMMERCIAL, amb(COMMERCIAL, { prime_par_client: -1 })));
+    await assertFails(ecrire(SUPPORT, amb(SUPPORT)));
+    await assertFails(ecrire(GESTIONNAIRE_A, amb(GESTIONNAIRE_A)));
+  });
+
+  test('modification : la date de création ne change pas ; aucune suppression', async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'ambassadeurs/GRACE24'), { ...amb(COMMERCIAL), created_at: new Date('2026-01-01'), updated_at: new Date() }));
+    await assertFails(ecrire(COMMERCIAL, amb(COMMERCIAL, { statut: 'SUSPENDU' })));
+    await assertSucceeds(ecrire(COMMERCIAL, amb(COMMERCIAL, { statut: 'SUSPENDU', created_at: new Date('2026-01-01') })));
+    const fs = db(SUPER_ADMIN);
+    const lot = writeBatch(fs);
+    lot.delete(doc(fs, 'ambassadeurs/GRACE24'));
+    await assertFails(lot.commit());
+  });
+
+  test('lecture : personnel NTÊMO et auditeur ; pas les EMF', async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'ambassadeurs/GRACE24'), { code: 'GRACE24' }));
+    await assertSucceeds(getDoc(doc(db(SUPPORT), 'ambassadeurs/GRACE24')));
+    await assertSucceeds(getDoc(doc(db(AUDITEUR), 'ambassadeurs/GRACE24')));
+    await assertFails(getDoc(doc(db(GESTIONNAIRE_A), 'ambassadeurs/GRACE24')));
+  });
+});

@@ -64,6 +64,8 @@ const LIBELLES_ACTIONS: Record<string, string> = {
   VALIDATION_APPROUVEE: 'Validation approuvée',
   VALIDATION_REJETEE: 'Validation refusée',
   REGLES_LBC_MODIFIEES: 'Règles anti-blanchiment modifiées',
+  AMBASSADEUR_AJOUTE: 'Ambassadeur ajouté',
+  AMBASSADEUR_MODIFIE: 'Ambassadeur modifié',
 };
 
 const TAILLE_PAGE = 25;

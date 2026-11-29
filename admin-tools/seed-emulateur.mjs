@@ -28,6 +28,7 @@ const COMPTES = [
   { email: 'superadmin@demo.local', prenoms: 'Sophie', nom: 'SUPER', roles: ['SUPER_ADMIN'] },
   { email: 'admin@demo.local', prenoms: 'Alain', nom: 'ADMIN', roles: ['ADMIN_NTEMO'] },
   { email: 'support@demo.local', prenoms: 'Sarah', nom: 'SUPPORT', roles: ['SUPPORT_NTEMO'] },
+  { email: 'commercial@demo.local', prenoms: 'Cédric', nom: 'COMMERCIAL', roles: ['COMMERCIAL_NTEMO'] },
   { email: 'gestionnaire@demo.local', prenoms: 'Grâce', nom: 'GESTION', roles: ['GESTIONNAIRE_EMF', 'VALIDEUR_EMF'], emf: 'emf-demo' },
   { email: 'valideur@demo.local', prenoms: 'Victor', nom: 'VALIDEUR', roles: ['VALIDEUR_EMF'], emf: 'emf-demo' },
   { email: 'conformite@demo.local', prenoms: 'Carine', nom: 'CONFORMITE', roles: ['CONFORMITE_EMF'], emf: 'emf-demo' },

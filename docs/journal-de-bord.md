@@ -568,6 +568,30 @@ Les cinq parcours du dépôt ont été rejoués : 47 vérifications, aucune erre
 
 ---
 
+## Ambassadeurs et parrainage (29/11/2026)
+
+### Le principe
+
+Les ambassadeurs font venir les clients : dans un quartier, une paroisse, une association. Chaque ambassadeur reçoit un **code de parrainage** (ex. `GRAC10`), que le client saisit à l'inscription dans l'application (KYC-09). Un client parrainé ne **compte pour la prime que lorsque son identité est vérifiée** (niveau 2) : on ne rémunère pas des inscriptions sans suite.
+
+### Ce qu'on a construit
+
+- **Un module « Ambassadeurs et parrainage »** dans l'administration NTÊMO, ouvert au rôle commercial et aux administrateurs. On y crée un ambassadeur, on le modifie ou on le suspend. Le code est proposé à partir du prénom ; il devient définitif une fois enregistré, car les clients l'ont déjà utilisé.
+- **Des indicateurs par ambassadeur** : clients parrainés, part dont l'identité est vérifiée, inscriptions des 30 derniers jours, prime acquise. Le classement met en tête ceux qui amènent des clients vérifiés.
+- **Chaque modification est inscrite au journal d'audit**, comme partout ailleurs.
+
+### Comment c'est vérifié
+
+- Des tests de calcul (statistiques, proposition de code sans doublon).
+- Des tests des règles de sécurité : seuls le commercial et les administrateurs écrivent ; un code ne peut pas être modifié.
+- Un parcours complet de 8 vérifications (`parcours-ambassadeurs.mjs`).
+
+### Ce qui reste
+
+- **Le versement des primes** relève de la comptabilité de NTÊMO ; l'écran affiche les primes acquises, pas les paiements.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -589,7 +613,7 @@ cd web && npm run dev:emulateurs
 ```
 
 Comptes de démonstration (`@demo.local`) :
-- `superadmin`, `admin`, `support` (NTÊMO) ;
+- `superadmin`, `admin`, `support`, `commercial` (NTÊMO) ;
 - `gestionnaire`, `valideur` et `conformite` (EMF `emf-demo`) ;
 - `gestionnaire-autre` (EMF `emf-autre`) ;
 - `auditeur`. L'interface des émulateurs (http://127.0.0.1:4000) permet de voir les données.
@@ -606,6 +630,7 @@ node parcours-kyc.mjs
 node parcours-tontines.mjs
 node parcours-validations.mjs
 node parcours-conformite.mjs
+node parcours-ambassadeurs.mjs
 ```
 Les captures d'écran sont enregistrées dans `tests-e2e/captures/`.
 
