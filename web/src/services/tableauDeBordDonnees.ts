@@ -1,0 +1,64 @@
+import { collection, getDocs, type Timestamp } from 'firebase/firestore';
+import { db } from '../firebase/config';
+import { listerEmf, type Emf } from './emf';
+import { paiementsTontine, type Tontine } from './groupes';
+import { etatCycle, type EtatCycle } from './moteurTontine';
+import { listerReclamations, type Reclamation } from './reclamations';
+import type { StatutValidation } from './validationsRegles';
+
+/**
+ * Données du tableau de bord NTÊMO. Chaque source est chargée séparément : une personne ne voit
+ * que ce que son rôle permet de lire (un commercial ne lit pas les réclamations, par exemple).
+ * Une source refusée vaut null, et la section correspondante n'est pas affichée.
+ */
+
+export interface ClientResume {
+  emf_id: string;
+  niveau_kyc: number;
+  statut: string;
+  inscrit_le: string | null;
+}
+
+export interface DonneesTableau {
+  clients: ClientResume[] | null;
+  emfs: Emf[] | null;
+  reclamations: Reclamation[] | null;
+  tontines: { tontine: Tontine; etat: EtatCycle | null }[] | null;
+  validations: { emf_id: string; statut: StatutValidation; expire_le: Date }[] | null;
+}
+
+function base() {
+  if (!db) throw new Error('Firebase non configuré');
+  return db;
+}
+
+const valeur = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === 'fulfilled' ? r.value : null);
+
+export async function chargerTableau(aujourdhui: string): Promise<DonneesTableau> {
+  const [clients, emfs, reclamations, tontines, validations] = await Promise.allSettled([
+    getDocs(collection(base(), 'utilisateurs')).then((s) =>
+      s.docs.map((d) => {
+        const x = d.data();
+        const cree = x.created_at as Timestamp | undefined;
+        return { emf_id: x.emf_id, niveau_kyc: x.niveau_kyc ?? 0, statut: x.statut, inscrit_le: cree ? cree.toDate().toISOString().slice(0, 10) : null };
+      }),
+    ),
+    listerEmf(),
+    listerReclamations(),
+    getDocs(collection(base(), 'tontines')).then((s) =>
+      Promise.all(
+        s.docs.map(async (d) => {
+          const tontine = { ...(d.data() as Omit<Tontine, 'id'>), id: d.id };
+          return { tontine, etat: tontine.statut === 'RECRUTEMENT' ? null : etatCycle(tontine, await paiementsTontine(d.id), aujourdhui) };
+        }),
+      ),
+    ),
+    getDocs(collection(base(), 'validations')).then((s) =>
+      s.docs.map((d) => {
+        const x = d.data();
+        return { emf_id: x.emf_id, statut: x.statut, expire_le: (x.expire_le as Timestamp).toDate() };
+      }),
+    ),
+  ]);
+  return { clients: valeur(clients), emfs: valeur(emfs), reclamations: valeur(reclamations), tontines: valeur(tontines), validations: valeur(validations) };
+}

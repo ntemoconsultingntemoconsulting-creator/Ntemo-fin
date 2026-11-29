@@ -592,6 +592,32 @@ Les ambassadeurs font venir les clients : dans un quartier, une paroisse, une as
 
 ---
 
+## Le tableau de bord NTÊMO (29/11/2026)
+
+### Le principe
+
+C'est la **page d'accueil de l'administration** : l'état de la plateforme en un coup d'œil, et ce qui demande une action aujourd'hui.
+
+### Ce qu'on a construit
+
+- **Un encadré « À surveiller aujourd'hui »** : réclamations en retard sur le délai de 48 h, tontines à risque (un membre déjà servi ne paie plus), demandes en attente de signature dans les EMF. Il n'apparaît que s'il y a quelque chose à signaler.
+- **Cinq indicateurs clés** : clients inscrits (et nouveaux sur 30 jours), part dont l'identité est vérifiée, EMF partenaires actifs, réclamations résolues sous 48 h, taux de défaut des tontines.
+- **Deux graphiques** : les inscriptions par semaine sur 12 semaines, et la répartition des clients par niveau de vérification. Le détail s'affiche au survol et au clavier, et chaque graphique a son **tableau de données** équivalent (accessibilité). La couleur a été vérifiée par un outil de contrôle (lisibilité en mode clair et sombre, daltonisme).
+- **Un tableau par EMF partenaire** : clients, identité vérifiée, tontines, réclamations, validations en attente.
+- **Un emplacement réservé aux indicateurs financiers** (encours, volumes, revenus, utilisateurs actifs). Ils seront calculés à partir du registre financier dès qu'il sera branché, jamais estimés.
+
+### Ce que chacun voit
+
+Chaque source de données est chargée séparément : **une personne ne voit que ce que son rôle permet de lire**. Un commercial, par exemple, ne voit ni les réclamations ni les validations ; ces sections disparaissent simplement de sa page. Les dossiers d'identité et les alertes anti-blanchiment n'y figurent jamais : NTÊMO n'y a pas accès, par conception.
+
+### Comment c'est vérifié
+
+- 3 nouveaux tests de calcul (regroupement par semaine, par niveau, pourcentages) : 53 au total.
+- Un parcours de 6 vérifications (`parcours-tableau.mjs`) : contenu pour le super admin, sections masquées pour le commercial, détail au clavier, affichage sur téléphone sans débordement, captures en mode clair et sombre.
+- **Corrigé en regardant les captures** : les colonnes portant une étiquette paraissaient plus courtes à valeur égale, l'axe affichait « 1, 1, 0 », et la tuile des réclamations passait au rouge sans dire pourquoi (elle indique maintenant « dont 1 en retard »).
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -631,6 +657,7 @@ node parcours-tontines.mjs
 node parcours-validations.mjs
 node parcours-conformite.mjs
 node parcours-ambassadeurs.mjs
+node parcours-tableau.mjs
 ```
 Les captures d'écran sont enregistrées dans `tests-e2e/captures/`.
 

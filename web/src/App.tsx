@@ -21,6 +21,7 @@ import { GroupesModule } from './pages/emf/groupes/GroupesModule';
 import { ValidationsModule } from './pages/emf/validations/ValidationsModule';
 import { ConformiteModule } from './pages/emf/conformite/ConformiteModule';
 import { AmbassadeursModule } from './pages/admin/commercial/AmbassadeursModule';
+import { TableauDeBordNtemo } from './pages/admin/tableau/TableauDeBordNtemo';
 import type { ReactElement, ReactNode } from 'react';
 import { useAuth } from './auth/AuthProvider';
 import { aUnRole, type Role } from './auth/roles';
@@ -75,7 +76,7 @@ function routesEspace(espace: Espace) {
         </RequireEspace>
       }
     >
-      <Route index element={<AccueilEspace espace={espace} />} />
+      <Route index element={espace === 'admin' ? <TableauDeBordNtemo /> : <AccueilEspace espace={espace} />} />
       {MENUS[espace]
         .filter((e) => e.chemin !== '')
         .map((e) => (
