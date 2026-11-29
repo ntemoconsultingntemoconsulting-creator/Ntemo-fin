@@ -11,6 +11,7 @@
  * Refuse de s'exécuter ailleurs que sur une base locale.
  */
 import { creerPool, enTransaction, migrer } from '../src/base.ts';
+import { cloturerJournee, importerReleve, justifierEcart, etatJournee, type LigneReleve } from '../src/rapprochement.ts';
 import {
   alimenterCoffre,
   demanderDepotMobileMoney,
@@ -132,6 +133,78 @@ await enTransaction(pool, async (c) => {
   await c.query(`UPDATE callbacks_operateur SET recu_le = now() - interval '2 days' WHERE ref_externe = 'MP-FAUX-0001'`);
   await c.query(`UPDATE comptes SET ouvert_le = now() - interval '60 days'`);
 });
+
+// ---------------------------------------------------------------- Rapprochements passés (démonstration)
+// Journées déjà rapprochées et clôturées (relevés conformes), une clôturée avec un écart justifié,
+// une restée ouverte avec un écart (le dépôt dont l'opérateur a annoncé un montant faux).
+const GESTIONNAIRE = { uid: 'seed', nom: 'Grâce GESTION' };
+const jourIlYa = (j: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Brazzaville' }).format(new Date(maintenant - j * 86_400_000));
+
+/** Relevé conforme d'une journée : exactement les opérations réussies de l'opérateur. */
+async function releveConforme(journee: string, operateur: Operateur): Promise<LigneReleve[]> {
+  const r = await pool.query<{ ref_operateur: string; type: string; montant: number; horodatage: string }>(
+    `SELECT ref_operateur, type, montant, to_char(terminee_le AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS horodatage FROM operations
+      WHERE emf_id = $1 AND operateur = $2 AND statut = 'REUSSIE' AND type IN ('DEPOT_MM', 'RETRAIT_MM')
+        AND (terminee_le AT TIME ZONE 'Africa/Brazzaville')::date = $3::date ORDER BY terminee_le`,
+    [EMF, operateur, journee],
+  );
+  return r.rows.map((o) => ({ ref_operateur: o.ref_operateur, sens: o.type === 'RETRAIT_MM' ? 'SORTIE' : 'ENTREE', montant: o.montant, horodatage: o.horodatage }));
+}
+
+/** Solde d'un compte marchand selon le registre à la fin d'une journée (pour des soldes constatés plausibles). */
+async function soldeFinDeJournee(type: string, journee: string): Promise<number> {
+  const r = await pool.query<{ s: number }>(
+    `SELECT coalesce(sum(CASE WHEN e.sens = 'DEBIT' THEN e.montant ELSE -e.montant END), 0)::bigint AS s
+       FROM ecritures e JOIN comptes c ON c.id = e.compte_id
+      WHERE c.emf_id = $1 AND c.type = $2 AND e.cree_le < (($3::date) + 1)::timestamp AT TIME ZONE 'Africa/Brazzaville'`,
+    [EMF, type, journee],
+  );
+  return r.rows[0].s;
+}
+
+async function rapprocher(j: number, options: { cloturer: boolean; omettreUneLigneMtn?: boolean; ligneEnPlusMtn?: LigneReleve }) {
+  const journee = jourIlYa(j);
+  for (const op of ['MTN', 'AIRTEL'] as const) {
+    let lignes = await releveConforme(journee, op);
+    if (op === 'MTN' && options.omettreUneLigneMtn) lignes = lignes.slice(1);
+    if (op === 'MTN' && options.ligneEnPlusMtn) lignes = [...lignes, options.ligneEnPlusMtn];
+    const etat = await etatJournee(pool, EMF, journee);
+    if (lignes.length || etat.operateurs[op].plateforme.nombre) await importerReleve(pool, EMF, journee, op, lignes, GESTIONNAIRE);
+  }
+  if (options.omettreUneLigneMtn) {
+    for (const e of (await etatJournee(pool, EMF, journee)).ecarts) {
+      await justifierEcart(pool, EMF, e.id, 'Mouvement passé chez MTN à 23 h 58, présent sur le relevé du lendemain (vérifié).', GESTIONNAIRE);
+    }
+  }
+  if (options.cloturer) {
+    const [mtn, airtel] = await Promise.all([soldeFinDeJournee('MARCHAND_MTN', journee), soldeFinDeJournee('MARCHAND_AIRTEL', journee)]);
+    await cloturerJournee(pool, EMF, journee, { mtn, airtel, banque: 150_000 }, GESTIONNAIRE);
+  }
+  return journee;
+}
+
+const clotures = [];
+for (const j of [15, 14, 13, 12, 11, 10, 9, 7, 6]) clotures.push(await rapprocher(j, { cloturer: true }));
+clotures.push(await rapprocher(5, { cloturer: true, omettreUneLigneMtn: true }));
+// Jour 8 : l'opérateur a bien encaissé 80 000 FCFA, mais le registre n'a jamais reçu de confirmation valable.
+const j8 = jourIlYa(8);
+const op8 = (await pool.query<{ initiee_le: string }>(
+  `SELECT to_char(initiee_le AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS initiee_le FROM operations
+    WHERE emf_id = $1 AND statut = 'EN_ATTENTE_OPERATEUR' AND montant = 80000`,
+  [EMF],
+)).rows[0];
+await rapprocher(8, { cloturer: false, ligneEnPlusMtn: { ref_operateur: `MP${j8.slice(2).replace(/-/g, '')}.R080`, sens: 'ENTREE', montant: 80_000, horodatage: op8.initiee_le } });
+
+// Dates des rapprochements : importés et clôturés le lendemain matin.
+await enTransaction(pool, async (c) => {
+  await c.query('SET LOCAL session_replication_role = replica');
+  await c.query(`UPDATE rapprochements SET cree_le = ((journee + 1) + time '08:30') AT TIME ZONE 'Africa/Brazzaville',
+                   releve_mtn_importe_le = CASE WHEN releve_mtn_importe_le IS NULL THEN NULL ELSE ((journee + 1) + time '08:30') AT TIME ZONE 'Africa/Brazzaville' END,
+                   releve_airtel_importe_le = CASE WHEN releve_airtel_importe_le IS NULL THEN NULL ELSE ((journee + 1) + time '08:35') AT TIME ZONE 'Africa/Brazzaville' END,
+                   cloture_le = CASE WHEN cloture_le IS NULL THEN NULL ELSE ((journee + 1) + time '09:10') AT TIME ZONE 'Africa/Brazzaville' END`);
+  await c.query(`UPDATE ecarts_rapprochement e SET resolu_le = r.cloture_le - interval '5 minutes' FROM rapprochements r WHERE r.id = e.rapprochement_id AND e.resolu_le IS NOT NULL`);
+});
+console.log(`✔ Rapprochements : ${clotures.length} journées clôturées (dont une avec un écart justifié), le ${j8} ouverte avec un écart.`);
 
 const totaux = await pool.query(
   `SELECT count(*) FILTER (WHERE statut = 'REUSSIE')::int AS reussies, count(*) FILTER (WHERE statut IN ('ECHOUEE','ANNULEE'))::int AS echouees,

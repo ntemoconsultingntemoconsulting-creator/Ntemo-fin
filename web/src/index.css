@@ -1615,6 +1615,7 @@ td.cel-beneficiaire {
   filter: brightness(1.12);
 }
 .colonne-valeur {
+  white-space: nowrap;
   position: absolute;
   bottom: 100%;
   left: 50%;
@@ -1863,4 +1864,83 @@ td.cel-beneficiaire {
 .chiffres span {
   font-size: 0.85rem;
   color: var(--texte-doux);
+}
+
+/* ---------- Rapprochement ---------- */
+.premiere-majuscule::first-letter {
+  text-transform: uppercase;
+}
+.import-releve {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+.import-releve label.btn {
+  cursor: pointer;
+}
+.import-releve label.btn:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.apercu-releve {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px dashed var(--bordure);
+  border-radius: 8px;
+}
+.apercu-releve p {
+  margin: 0 0 0.5rem;
+}
+.aide-import {
+  margin: 0;
+  font-size: 0.8rem;
+}
+.ecart {
+  border: 1px solid var(--bordure);
+  border-left: 4px solid var(--erreur);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+}
+.ecart-justifie {
+  border-left-color: var(--vert);
+}
+.ecart p {
+  margin: 0.4rem 0 0;
+}
+.ecart-entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.ecart-justification {
+  color: var(--texte-doux);
+  font-size: 0.9rem;
+}
+.ecart-formulaire {
+  margin-top: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+.ecart-formulaire label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.ecart-formulaire textarea {
+  width: 100%;
+  font: inherit;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--texte);
+}
+.pastille-neutre {
+  background: var(--fond);
+  color: var(--texte-doux);
+  border: 1px solid var(--bordure);
 }

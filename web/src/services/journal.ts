@@ -56,6 +56,9 @@ export const LIBELLES_ACTIONS: Record<string, string> = {
   REGLES_LBC_MODIFIEES: 'Règles anti-blanchiment modifiées',
   AMBASSADEUR_AJOUTE: 'Ambassadeur ajouté',
   AMBASSADEUR_MODIFIE: 'Ambassadeur modifié',
+  RELEVE_IMPORTE: 'Rapprochement : relevé importé',
+  ECART_JUSTIFIE: 'Rapprochement : écart justifié',
+  JOURNEE_CLOTUREE: 'Rapprochement : journée clôturée',
 };
 
 /** Entrées du journal sur une période [debut, fin[, de la plus ancienne à la plus récente. */

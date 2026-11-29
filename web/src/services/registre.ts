@@ -158,7 +158,7 @@ export function messageErreurRegistre(e: unknown): string {
   const message = (e as { message?: string }).message ?? '';
   if (code.endsWith('permission-denied') || code.endsWith('unauthenticated')) return message || 'Accès refusé.';
   if (code.endsWith('not-found')) return 'Opération introuvable.';
-  if (code.endsWith('invalid-argument')) return message || 'Demande invalide.';
+  if (code.endsWith('invalid-argument') || code.endsWith('failed-precondition')) return message || 'Demande invalide.';
   return 'Le registre financier ne répond pas. Réessayez dans un instant.';
 }
 
@@ -167,3 +167,84 @@ export function dateHeureRegistre(s: string | null): string {
   if (!s) return '—';
   return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)} ${s.slice(11, 16)}`;
 }
+
+// ---------------------------------------------------------------- Rapprochement et trésorerie [EMF-04, EMF-10, RG-04]
+
+export type StatutRapprochement = 'EN_COURS' | 'ECARTS' | 'JUSTIFIE' | 'CLOTURE';
+export type TypeEcart = 'MANQUANT_PLATEFORME' | 'MANQUANT_OPERATEUR' | 'MONTANT_DIFFERENT' | 'DOUBLON';
+
+export const LIBELLES_TYPE_ECART: Record<TypeEcart, string> = {
+  MANQUANT_PLATEFORME: 'Absent du registre',
+  MANQUANT_OPERATEUR: 'Absent du relevé',
+  MONTANT_DIFFERENT: 'Montant différent',
+  DOUBLON: 'Doublon au relevé',
+};
+
+export interface JourneeResume {
+  journee: string;
+  operations: number;
+  statut: StatutRapprochement | null;
+  ecarts_ouverts: number;
+}
+
+export interface EcartRapprochement {
+  id: number;
+  operateur: 'MTN' | 'AIRTEL';
+  type_ecart: TypeEcart;
+  operation_id: string | null;
+  ref_operateur: string | null;
+  montant_plateforme: number | null;
+  montant_operateur: number | null;
+  detail: string;
+  justification: string | null;
+  resolu_par_nom: string | null;
+  resolu_le: string | null;
+}
+
+export interface TotauxOperateur {
+  plateforme: { nombre: number; entrees: number; sorties: number };
+  releve: { nombre: number; entrees: number; sorties: number } | null;
+}
+
+export interface EtatJournee {
+  journee: string;
+  rapprochement: {
+    statut: StatutRapprochement;
+    releve_mtn_importe_le: string | null;
+    releve_airtel_importe_le: string | null;
+    solde_constate_mtn: number | null;
+    solde_constate_airtel: number | null;
+    solde_constate_banque: number | null;
+    encours_clients: number | null;
+    cloture_par_nom: string | null;
+    cloture_le: string | null;
+  } | null;
+  operateurs: Record<'MTN' | 'AIRTEL', TotauxOperateur>;
+  ecarts: EcartRapprochement[];
+  enAttente: number;
+  blocages: string[];
+}
+
+export interface Tresorerie {
+  registre: { mtn: number; airtel: number; banque: number; encours_clients: number };
+  clotures: {
+    journee: string;
+    solde_constate_mtn: number;
+    solde_constate_airtel: number;
+    solde_constate_banque: number | null;
+    encours_clients: number;
+    taux_couverture: number | null;
+  }[];
+}
+
+export const lireJournees = (du: string, au: string, emfId?: string) =>
+  appeler<{ du: string; au: string; emfId?: string }, JourneeResume[]>('rapprochementJournees', { du, au, emfId });
+export const lireJournee = (journee: string, emfId?: string) =>
+  appeler<{ journee: string; emfId?: string }, EtatJournee>('rapprochementJournee', { journee, emfId });
+export const importerReleve = (journee: string, operateur: 'MTN' | 'AIRTEL', lignes: { ref_operateur: string; sens: string; montant: number; horodatage: string }[]) =>
+  appeler<unknown, { lignes: number; ecarts: number; statut: StatutRapprochement }>('rapprochementImporter', { journee, operateur, lignes });
+export const justifierEcart = (ecartId: number, justification: string) =>
+  appeler<unknown, { journee: string; statut: StatutRapprochement }>('rapprochementJustifier', { ecartId, justification });
+export const cloturerJournee = (journee: string, soldes: { mtn: number; airtel: number; banque: number | null }) =>
+  appeler<unknown, { encours_clients: number; taux_couverture: number | null }>('rapprochementCloturer', { journee, soldes });
+export const lireTresorerie = (emfId?: string) => appeler<{ emfId?: string }, Tresorerie>('tresorerieEmf', { emfId });

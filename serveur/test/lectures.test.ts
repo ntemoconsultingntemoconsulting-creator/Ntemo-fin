@@ -1,7 +1,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { AccesRefuse, lireJeton, masquerNumero, perimetreRegistre, peutSuperviser } from '../src/acces.ts';
+import { AccesRefuse, emfDuGestionnaire, lireJeton, masquerNumero, perimetreRegistre, peutSuperviser } from '../src/acces.ts';
 import { creerPool, enTransaction, migrer, type Pool } from '../src/base.ts';
 import { comptesEmf, detailOperation, operations, supervision } from '../src/lectures.ts';
 import { demanderDepotMobileMoney, demanderRetraitMobileMoney, ouvrirCompte, traiterConfirmation, type Compte } from '../src/registre.ts';
@@ -26,6 +26,13 @@ describe('Accès au registre (pur)', () => {
     }
     assert.equal(peutSuperviser(j(['ADMIN_NTEMO'])), true);
     assert.equal(peutSuperviser(j(['GESTIONNAIRE_EMF'], 'emf-a')), false);
+  });
+
+  test('rapprochement : écriture réservée au gestionnaire de l’EMF', () => {
+    assert.equal(emfDuGestionnaire(j(['GESTIONNAIRE_EMF'], 'emf-a')), 'emf-a');
+    for (const r of ['ADMIN_NTEMO', 'SUPER_ADMIN', 'AUDITEUR', 'VALIDEUR_EMF', 'CONFORMITE_EMF']) {
+      assert.throws(() => emfDuGestionnaire(j([r], 'emf-a')), AccesRefuse, r);
+    }
   });
 
   test('jeton absent ou mal formé', () => {

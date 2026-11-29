@@ -7,11 +7,26 @@
  * - Émulateur : serveur/.env.local (écrit par outils/pg-dev.ts).
  * - En ligne : secret Secret Manager (Cloud SQL), à brancher avec le passage au forfait Blaze.
  */
+import { initializeApp } from 'firebase-admin/app';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { setGlobalOptions } from 'firebase-functions/v2/options';
-import { AccesRefuse, lireJeton, perimetreRegistre, peutSuperviser } from './acces.ts';
+import { AccesRefuse, emfDuGestionnaire, lireJeton, perimetreRegistre, peutSuperviser, type Jeton } from './acces.ts';
 import { creerPool, type Pool } from './base.ts';
 import { comptesEmf, detailOperation, operations, supervision, type FiltresOperations } from './lectures.ts';
+import {
+  cloturerJournee,
+  etatJournee,
+  importerReleve,
+  justifierEcart,
+  listeJournees,
+  tresorerie,
+  type LigneReleve,
+  type Personne,
+} from './rapprochement.ts';
+import { ErreurRegistre } from './registre.ts';
+
+initializeApp();
 
 // Même région que Firestore : les données financières restent en Afrique.
 setGlobalOptions({ region: 'africa-south1', maxInstances: 10 });
@@ -43,6 +58,8 @@ function appel<T>(fn: (req: CallableRequest<Record<string, unknown>>) => Promise
     } catch (e) {
       if (e instanceof HttpsError) throw e;
       if (e instanceof AccesRefuse) throw new HttpsError('permission-denied', e.message);
+      // Règle métier refusée (écart non justifié, journée clôturée…) : le message est fait pour l'utilisateur.
+      if (e instanceof ErreurRegistre) throw new HttpsError('failed-precondition', e.message);
       console.error(e);
       throw new HttpsError('internal', 'Erreur du registre financier. Réessayez plus tard.');
     }
@@ -96,3 +113,100 @@ export const registreSupervision = appel(async (req) => {
   if ((Date.parse(au) - Date.parse(du)) / 86_400_000 > 366) throw new HttpsError('invalid-argument', 'Période limitée à un an.');
   return supervision(registre(), p, du, au);
 });
+
+// ---------------------------------------------------------------- Rapprochement et trésorerie [EMF-04, EMF-10, RG-04]
+
+/** Nom de la personne (fiche du personnel), pour l'historique des justifications et des clôtures. */
+async function personne(j: Jeton): Promise<Personne> {
+  const fiche = (await getFirestore().doc(`personnel/${j.uid}`).get()).data();
+  return { uid: j.uid, nom: fiche ? `${fiche.prenoms ?? ''} ${fiche.nom ?? ''}`.trim() : j.uid };
+}
+
+/**
+ * Journal d'audit (Firestore), écrit par le serveur après chaque action de rapprochement.
+ * Échec d'écriture du journal : signalé dans les journaux techniques, sans annuler l'action déjà validée en base.
+ */
+async function journaliser(j: Jeton, emfId: string, action: string, objetId: string, apres: unknown) {
+  try {
+    await getFirestore().collection('journal_audit').add({
+      horodatage: FieldValue.serverTimestamp(),
+      acteur_type: 'PERSONNEL',
+      acteur_id: j.uid,
+      action,
+      objet_type: 'RAPPROCHEMENT',
+      objet_id: objetId,
+      valeur_avant: null,
+      valeur_apres: apres,
+      emf_id: emfId,
+    });
+  } catch (e) {
+    console.error('Journal d’audit non écrit', action, objetId, e);
+  }
+}
+
+/** Lecture : le gestionnaire pour son EMF ; NTÊMO et l'auditeur pour l'EMF demandé. */
+function emfLisible(req: CallableRequest<Record<string, unknown>>): string {
+  const p = perimetreRegistre(lireJeton(req.auth), texte(req.data?.emfId, 64));
+  if (!p.emfId) throw new HttpsError('invalid-argument', 'Précisez l’EMF.');
+  return p.emfId;
+}
+
+export const rapprochementJournees = appel(async (req) => {
+  const emfId = emfLisible(req);
+  const du = jour(req.data?.du);
+  const au = jour(req.data?.au);
+  if (!du || !au || du > au || (Date.parse(au) - Date.parse(du)) / 86_400_000 > 92) throw new HttpsError('invalid-argument', 'Période invalide (3 mois au plus).');
+  return listeJournees(registre(), emfId, du, au);
+});
+
+export const rapprochementJournee = appel(async (req) => {
+  const emfId = emfLisible(req);
+  const j = jour(req.data?.journee);
+  if (!j) throw new HttpsError('invalid-argument', 'Journée invalide.');
+  return etatJournee(registre(), emfId, j);
+});
+
+export const rapprochementImporter = appel(async (req) => {
+  const jeton = lireJeton(req.auth);
+  const emfId = emfDuGestionnaire(jeton);
+  const j = jour(req.data?.journee);
+  const operateur = parmi(req.data?.operateur, ['MTN', 'AIRTEL'] as const);
+  const brutes = req.data?.lignes;
+  if (!j || !operateur || !Array.isArray(brutes)) throw new HttpsError('invalid-argument', 'Demande invalide.');
+  const lignes: LigneReleve[] = brutes.map((l: Record<string, unknown>) => ({
+    ref_operateur: String(l?.ref_operateur ?? '').trim(),
+    sens: l?.sens === 'SORTIE' ? 'SORTIE' : l?.sens === 'ENTREE' ? 'ENTREE' : ('?' as never),
+    montant: Number(l?.montant),
+    horodatage: String(l?.horodatage ?? ''),
+  }));
+  const r = await importerReleve(registre(), emfId, j, operateur, lignes, await personne(jeton));
+  await journaliser(jeton, emfId, 'RELEVE_IMPORTE', `${emfId}:${j}`, { operateur, ...r });
+  return r;
+});
+
+export const rapprochementJustifier = appel(async (req) => {
+  const jeton = lireJeton(req.auth);
+  const emfId = emfDuGestionnaire(jeton);
+  const id = Number(req.data?.ecartId);
+  const justification = typeof req.data?.justification === 'string' ? req.data.justification : '';
+  if (!Number.isSafeInteger(id) || id <= 0) throw new HttpsError('invalid-argument', 'Écart invalide.');
+  const r = await justifierEcart(registre(), emfId, id, justification, await personne(jeton));
+  await journaliser(jeton, emfId, 'ECART_JUSTIFIE', `${emfId}:${r.journee}`, { ecart: id, justification: justification.trim() });
+  return r;
+});
+
+export const rapprochementCloturer = appel(async (req) => {
+  const jeton = lireJeton(req.auth);
+  const emfId = emfDuGestionnaire(jeton);
+  const j = jour(req.data?.journee);
+  const s = (req.data?.soldes ?? {}) as Record<string, unknown>;
+  const montant = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) ? v : null);
+  const mtn = montant(s.mtn);
+  const airtel = montant(s.airtel);
+  if (!j || mtn === null || airtel === null) throw new HttpsError('invalid-argument', 'Soldes constatés MTN et Airtel obligatoires.');
+  const r = await cloturerJournee(registre(), emfId, j, { mtn, airtel, banque: montant(s.banque) }, await personne(jeton));
+  await journaliser(jeton, emfId, 'JOURNEE_CLOTUREE', `${emfId}:${j}`, { soldes: { mtn, airtel, banque: montant(s.banque) }, ...r });
+  return r;
+});
+
+export const tresorerieEmf = appel(async (req) => tresorerie(registre(), emfLisible(req)));

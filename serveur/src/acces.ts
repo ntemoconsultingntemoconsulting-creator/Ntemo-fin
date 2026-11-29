@@ -62,3 +62,9 @@ export function masquerNumero(numero: string | null): string | null {
   const chiffres = numero.replace(/\D/g, '');
   return chiffres.length <= 4 ? '••••' : `•••• ${chiffres.slice(-4, -2)} ${chiffres.slice(-2)}`;
 }
+
+/** Importer un relevé, justifier un écart, clôturer une journée : le gestionnaire de l'EMF, et lui seul. */
+export function emfDuGestionnaire(j: Jeton): string {
+  if (!a(j, 'GESTIONNAIRE_EMF') || !j.emf_id) throw new AccesRefuse('Seul le gestionnaire de l’EMF peut effectuer le rapprochement.');
+  return j.emf_id;
+}

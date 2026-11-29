@@ -25,6 +25,7 @@ import { TableauDeBordEmf } from './pages/emf/tableau/TableauDeBordEmf';
 import { AccueilAudit } from './pages/audit/AccueilAudit';
 import { SupervisionModule } from './pages/admin/operations/SupervisionModule';
 import { ComptesModule } from './pages/emf/comptes/ComptesModule';
+import { RapprochementModule } from './pages/emf/rapprochement/RapprochementModule';
 import { RapportsAudit } from './pages/audit/RapportsAudit';
 import type { ReactElement, ReactNode } from 'react';
 import { useAuth } from './auth/AuthProvider';
@@ -60,6 +61,7 @@ const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
   emf: {
     clients: <ClientsModule />,
     comptes: <ComptesModule />,
+    rapprochement: <RapprochementModule />,
     reclamations: <ReclamationsEmf />,
     groupes: <GroupesModule />,
     validations: <ValidationsModule />,

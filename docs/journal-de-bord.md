@@ -718,6 +718,58 @@ Sur la fiche d'un retrait, le client n'apparaissait pas, et le filtre « opérat
 
 ---
 
+## Étape 9 : le rapprochement quotidien et la trésorerie (29/11/2026)
+
+### Le principe
+
+Chaque soir, l'argent doit « tomber juste » : ce que le registre de NTÊMO a enregistré doit correspondre exactement à ce qui s'est passé sur les comptes marchands MTN et Airtel de l'EMF. C'est le **rapprochement**.
+
+1. **Le gestionnaire importe les relevés** de la journée : le fichier CSV exporté du portail MTN, puis celui d'Airtel. Le site lit le fichier **avant tout envoi** et montre un aperçu (nombre de lignes, total des entrées et des sorties). Une seule ligne illisible, et le fichier est refusé avec son numéro de ligne.
+2. **Le serveur compare** chaque ligne aux opérations du registre, grâce à la référence de l'opérateur. Il en tire quatre sortes d'écarts :
+   - **absent du registre :** l'opérateur a bougé de l'argent, mais la plateforme n'a jamais reçu de confirmation valable ;
+   - **absent du relevé :** le registre a enregistré une opération que l'opérateur ne montre pas ;
+   - **montant différent,** ou sens inversé ;
+   - **doublon** au relevé.
+3. **Chaque écart doit être justifié** par écrit (20 caractères au moins). La justification garde le nom de son auteur et l'heure, et **ne peut plus être modifiée**.
+4. **La clôture de la journée** demande trois conditions : les relevés importés, tous les écarts justifiés, et aucune opération encore en attente de l'opérateur. Le gestionnaire saisit alors les **soldes réels** (MTN, Airtel, banque).
+5. **Le taux de couverture** est calculé : la trésorerie réelle divisée par ce que l'EMF doit à ses clients en fin de journée. Il doit rester au-dessus de 100 %. En dessous, l'écran demande de réapprovisionner les comptes.
+
+### Les garanties, imposées par la base
+
+Comme pour le registre, ces règles ne dépendent pas seulement de l'écran : **PostgreSQL les impose**. Les tests essaient de les contourner directement en SQL, et la base refuse :
+- **pas de clôture tant qu'un écart reste sans justification** (règle RG-04 du cahier des charges) ;
+- **une journée clôturée est figée :** ni relevé, ni écart, ni solde ne changent ;
+- **une justification ne se modifie pas et ne s'efface pas ;**
+- **un relevé dont un écart est déjà justifié ne peut plus être remplacé,** pour ne jamais faire disparaître une explication.
+
+### Qui fait quoi
+
+- **Le gestionnaire de l'EMF,** et lui seul, importe les relevés, justifie les écarts et clôture.
+- **L'administration NTÊMO et l'auditeur** peuvent consulter, côté serveur. Leurs écrans de consultation restent à ajouter.
+- **Chaque action est inscrite au journal d'audit** par le serveur : relevé importé, écart justifié, journée clôturée.
+
+### Comment c'est vérifié
+
+- **41 tests du serveur,** dont 12 nouveaux. Ils couvrent la comparaison (les quatre types d'écarts, le sens inversé), les blocages de clôture, les refus de la base en SQL direct, l'encours recalculé en fin de journée et le taux de couverture.
+- **4 tests sur la lecture des relevés :** formats MTN et Airtel, séparateurs, dates, montants « 92 000 », erreurs explicites. 63 tests de calcul au total.
+- **Un parcours de 11 vérifications** (`parcours-rapprochement.mjs`) avec de vrais fichiers CSV fabriqués à partir du registre de démonstration (`node outils/releve-demo.ts AAAA-MM-JJ MTN --ecarts`). Il couvre :
+  - un fichier illisible, refusé ;
+  - deux écarts détectés ;
+  - une justification trop courte, refusée ;
+  - les justifications, puis la clôture ;
+  - la journée ensuite figée ;
+  - la journée bloquée par un dépôt en attente ;
+  - l'onglet trésorerie, l'accès refusé à la conformité, le journal d'audit et l'affichage sur téléphone.
+- **Les onze parcours rejoués** sur des données neuves : 98 vérifications, aucune erreur.
+
+### Ce qui reste
+
+- **L'import automatique des relevés** par les API de MTN et d'Airtel, à la place du fichier CSV, quand les contrats seront signés.
+- **Le core banking de l'EMF** comme troisième source de comparaison, quand son interface sera connue.
+- **Une vue NTÊMO** de l'état des rapprochements de tous les EMF (le serveur le permet déjà), et le rappel des journées à rapprocher sur le tableau de bord de l'EMF.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -760,6 +812,7 @@ node parcours-tableau.mjs
 node parcours-tableau-emf.mjs
 node parcours-audit.mjs
 node parcours-registre.mjs
+node parcours-rapprochement.mjs
 # Puis ceux qui modifient les données (dossiers validés, réclamations traitées…) :
 node parcours-reclamations.mjs
 node parcours-kyc.mjs
