@@ -1439,3 +1439,48 @@ td.cel-beneficiaire {
   font-weight: 700;
   color: var(--texte);
 }
+
+/* ---------- Validations ---------- */
+.carte-validation {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+.carte-validation.en-attente {
+  border-left: 4px solid #c55a11;
+}
+.montant-validation {
+  margin: 0.1rem 0 0;
+  font-size: 1.5rem;
+}
+.statut-validation {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+.decision-validation {
+  border-top: 1px solid var(--bordure);
+  padding-top: 0.8rem;
+}
+.decision-validation .actions-formulaire {
+  border-top: none;
+  padding-top: 0;
+}
+
+/* Les cases à cocher et boutons radio gardent leur taille naturelle dans les formulaires. */
+.champ input[type='checkbox'],
+.champ input[type='radio'] {
+  width: auto;
+  padding: 0;
+  flex: none;
+}
+.champ-case .case {
+  font-weight: 600;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.champ-case .case input {
+  margin-top: 0.2rem;
+}

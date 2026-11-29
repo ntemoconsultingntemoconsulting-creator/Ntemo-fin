@@ -99,7 +99,9 @@ service cloud.firestore {
                   'OFFRE', 'REGLE_COMMISSION', 'PARAMETRES_PLATEFORME',
                   'DOCUMENT_LEGAL', 'FAQ', 'ANNONCE'])
             || (decideurKyc(request.resource.data.get('emf_id', ''))
-                && request.resource.data.objet_type == 'CLIENT_KYC'));
+                && request.resource.data.objet_type == 'CLIENT_KYC')
+            || (validateurEmf(request.resource.data.get('emf_id', ''))
+                && request.resource.data.objet_type == 'VALIDATION'));
       allow update, delete: if false;
     }
 
@@ -352,6 +354,80 @@ service cloud.firestore {
         && signatureEcriture()
         && auditJoint(resource.data.utilisateur_id);
       allow create, delete: if false;
+    }
+
+    // ---------- Validations à deux personnes (étape 7) [EMF-11, SFD-05, RG-07] ----------
+    // Aucun mouvement important ne part sur la décision d'une seule personne. Le personnel NTÊMO
+    // ne valide rien (SFD-04). Chaque signature est horodatée par le serveur et ne se retire pas.
+
+    function validateurEmf(emfId) {
+      return membreEmf(emfId) && (aRole('VALIDEUR_EMF') || aRole('GESTIONNAIRE_EMF'));
+    }
+
+    match /validations/{id} {
+      allow read: if membreEmf(resource.data.emf_id) || aRole('AUDITEUR') || adminNtemo();
+
+      // Seul le réapprovisionnement d'un compte marchand est demandé depuis le portail ; les
+      // retraits au-delà du seuil sont créés par le serveur.
+      allow create: if request.resource.data.type == 'REAPPRO_MARCHAND'
+        && membreEmf(request.resource.data.emf_id) && aRole('GESTIONNAIRE_EMF')
+        && request.resource.data.keys().hasOnly([
+             'emf_id', 'type', 'statut', 'montant', 'objet', 'demandeur', 'signatures_requises',
+             'approbateurs', 'signatures', 'created_at', 'expire_le', 'updated_at', 'updated_by', 'audit_id'])
+        && request.resource.data.statut == 'EN_ATTENTE'
+        && entierPositif(request.resource.data.montant) && request.resource.data.montant > 0
+        && request.resource.data.objet.keys().hasOnly(['compte', 'motif'])
+        && request.resource.data.objet.compte in ['MTN', 'AIRTEL']
+        && texte(request.resource.data.objet.motif, 5, 500)
+        && request.resource.data.demandeur.type == 'PERSONNEL'
+        && request.resource.data.demandeur.uid == request.auth.uid
+        && texte(request.resource.data.demandeur.nom, 1, 120)
+        && request.resource.data.signatures_requises == 1
+        && request.resource.data.approbateurs == []
+        && request.resource.data.signatures == {}
+        && request.resource.data.created_at == request.time
+        && request.resource.data.expire_le > request.time
+        && request.resource.data.expire_le <= request.time + duration.value(49, 'h')
+        && signatureEcriture()
+        && auditJoint(id);
+
+      allow update: if validateurEmf(resource.data.emf_id)
+        && resource.data.statut == 'EN_ATTENTE'
+        && request.time < resource.data.expire_le
+        && signatureEcriture()
+        && auditJoint(id)
+        && (approbationValide() || rejetValide());
+      allow delete: if false;
+    }
+
+    // Une signature de plus, par une personne qui n'a ni demandé ni déjà signé.
+    // `signatures` est un dictionnaire indexé par personne : une même personne ne peut y figurer qu'une fois.
+    function approbationValide() {
+      let avant = resource.data;
+      let apres = request.resource.data;
+      let moi = request.auth.uid;
+      let n = avant.approbateurs.size();
+      return apres.diff(avant).affectedKeys().hasOnly(['approbateurs', 'signatures', 'statut', 'updated_at', 'updated_by', 'audit_id'])
+        && moi != avant.demandeur.uid
+        && !(moi in avant.approbateurs)
+        && apres.approbateurs == avant.approbateurs.concat([moi])
+        && apres.signatures.diff(avant.signatures).affectedKeys() == [moi].toSet()
+        && apres.signatures[moi].keys().hasOnly(['nom', 'le'])
+        && apres.signatures[moi].le == request.time
+        && texte(apres.signatures[moi].nom, 1, 120)
+        && apres.statut == (n + 1 >= avant.signatures_requises ? 'APPROUVEE' : 'EN_ATTENTE');
+    }
+
+    // Refus (ou annulation par le demandeur), motivé.
+    function rejetValide() {
+      let apres = request.resource.data;
+      return apres.diff(resource.data).affectedKeys().hasOnly(
+               ['statut', 'rejete_par', 'rejete_nom', 'motif_rejet', 'rejete_le', 'updated_at', 'updated_by', 'audit_id'])
+        && apres.statut == 'REJETEE'
+        && apres.rejete_par == request.auth.uid
+        && texte(apres.rejete_nom, 1, 120)
+        && texte(apres.motif_rejet, 5, 500)
+        && apres.rejete_le == request.time;
     }
 
     // ---------- Tontines et collectes (étape 6) [TON-08, COT-03, EMF-12] ----------

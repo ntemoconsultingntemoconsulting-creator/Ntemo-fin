@@ -59,6 +59,10 @@ const LIBELLES_ACTIONS: Record<string, string> = {
   KYC_VALIDE: 'KYC validé',
   KYC_REFUSE: 'KYC refusé',
   KYC_A_COMPLETER: 'KYC : complément demandé',
+  VALIDATION_DEMANDEE: 'Validation demandée',
+  VALIDATION_SIGNEE: 'Validation : 1re signature',
+  VALIDATION_APPROUVEE: 'Validation approuvée',
+  VALIDATION_REJETEE: 'Validation refusée',
 };
 
 const TAILLE_PAGE = 25;

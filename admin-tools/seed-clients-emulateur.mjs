@@ -37,7 +37,7 @@ for (const [code, sigle, nom] of [
     await ref.set({
       code, raison_sociale: nom, sigle, numero_agrement_cobac: `COBAC-${code}`, ville: 'Brazzaville',
       adresse: null, telephone: null, email: null, statut: 'ACTIF',
-      parametres: { seuil_retrait_double_validation: 500000, delai_retrait_anticipe_jours: 7, frais_retrait_anticipe_pct: 0, heure_cloture_journee: '18:00' },
+      parametres: { seuil_retrait_double_validation: 100000, delai_retrait_anticipe_jours: 7, frais_retrait_anticipe_pct: 0, heure_cloture_journee: '18:00' },
       created_at: FieldValue.serverTimestamp(), created_by: 'seed', ...meta,
     });
   }
@@ -266,4 +266,44 @@ await creerCollecte('collecte-deuil', {
   membres_uids: ['client-sarah', 'client-jean'],
 }, [{ contributeur_uid: 'client-jean', nom: 'Jean MOUKALA', montant: 20000, date: jour(-2), anonyme: false }], []);
 
-console.log(`✔ ${CLIENTS.length} clients, ${CLIENTS.filter((c) => c.dossier).length} dossiers à traiter, pièces déposées dans Storage, ${RECLAMATIONS.length} réclamations, 4 tontines, 2 collectes.`);
+// ---------- Comptes marchands et validations de démonstration (étape 7) ----------
+await db.doc('emf/emf-demo/comptes_marchands/MTN').set({
+  operateur: 'MTN', numero_marchand: '0650001122', nom_titulaire: 'Mutuelle de Démonstration', ref_secret_coffre: 'projects/ntemo/secrets/emf-demo-mtn',
+  seuil_liquidite_bas: 1000000, seuil_liquidite_haut: 10000000, statut: 'ACTIF', ...meta,
+});
+const dansH = (h) => Timestamp.fromMillis(Date.now() + h * 3_600_000);
+const VALIDATIONS = {
+  'val-retrait-paul': {
+    emf_id: 'emf-demo', type: 'RETRAIT_SEUIL', statut: 'EN_ATTENTE', montant: 750000,
+    objet: { client_nom: 'Paul MAKAYA', client_uid: 'client-paul', operateur: 'MTN', numero_mobile_money: '+242 06 555 00 11' },
+    demandeur: { type: 'CLIENT', uid: 'client-paul', nom: 'Paul MAKAYA' }, signatures_requises: 2, approbateurs: [], signatures: {},
+    created_at: ilYa(3), expire_le: dansH(45),
+  },
+  'val-collecte-mariage': {
+    emf_id: 'emf-demo', type: 'RETRAIT_COLLECTE', statut: 'EN_ATTENTE', montant: 150000,
+    objet: { collecte_titre: 'Mariage de Jean et Sarah', collecte_id: 'collecte-mariage', beneficiaire: 'Orchestre Les Bantous', validations_groupe: ['Paul MAKAYA (trésorier)', 'Pierre NGOMA (validateur)'], motif: 'Animation musicale' },
+    demandeur: { type: 'SYSTEME', uid: 'plateforme', nom: 'Plateforme NTÊMO Fin' }, signatures_requises: 1, approbateurs: [], signatures: {},
+    created_at: ilYa(20), expire_le: dansH(28),
+  },
+  'val-expiree': {
+    emf_id: 'emf-demo', type: 'RETRAIT_SEUIL', statut: 'EN_ATTENTE', montant: 300000,
+    objet: { client_nom: 'Sarah LOEMBA', client_uid: 'client-sarah', operateur: 'AIRTEL', numero_mobile_money: '+242 05 444 12 12' },
+    demandeur: { type: 'CLIENT', uid: 'client-sarah', nom: 'Sarah LOEMBA' }, signatures_requises: 2, approbateurs: [], signatures: {},
+    created_at: ilYa(50), expire_le: ilYa(2),
+  },
+  'val-approuvee': {
+    emf_id: 'emf-demo', type: 'REAPPRO_MARCHAND', statut: 'APPROUVEE', montant: 1500000, objet: { compte: 'MTN', motif: 'Solde sous le seuil bas' },
+    demandeur: { type: 'PERSONNEL', uid: 'gestionnaire-demo', nom: 'Grâce GESTION' }, signatures_requises: 1,
+    approbateurs: ['valideur-demo'], signatures: { 'valideur-demo': { nom: 'Victor VALIDEUR', le: ilYa(70) } },
+    created_at: ilYa(72), expire_le: ilYa(24),
+  },
+  'val-autre-emf': {
+    emf_id: 'emf-autre', type: 'RETRAIT_SEUIL', statut: 'EN_ATTENTE', montant: 900000,
+    objet: { client_nom: 'Albert AUTRE-EMF', client_uid: 'client-autre', operateur: 'MTN', numero_mobile_money: '+242 06 000 99 88' },
+    demandeur: { type: 'CLIENT', uid: 'client-autre', nom: 'Albert AUTRE-EMF' }, signatures_requises: 2, approbateurs: [], signatures: {},
+    created_at: ilYa(1), expire_le: dansH(47),
+  },
+};
+for (const [id, v] of Object.entries(VALIDATIONS)) await db.doc(`validations/${id}`).set({ ...v, ...meta });
+
+console.log(`✔ ${CLIENTS.length} clients, ${CLIENTS.filter((c) => c.dossier).length} dossiers à traiter, pièces déposées dans Storage, ${RECLAMATIONS.length} réclamations, 4 tontines, 2 collectes, ${Object.keys(VALIDATIONS).length} validations.`);

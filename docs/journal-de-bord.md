@@ -16,8 +16,9 @@ Le plan général (12 étapes pour l'interface web) se trouve dans [analyse-mode
 | 4 | Clients et KYC dans le portail EMF | ✅ Terminée |
 | 5 | Registre financier (cœur, PostgreSQL) | 🟡 Partie 1 terminée : le registre et ses garanties |
 | 6 | Tontines et collectes : moteur, supervision EMF, litiges | ✅ Terminée (lecture ; création depuis l'application mobile) |
+| 7 | Validations à deux personnes dans le portail EMF | ✅ Terminée (signature et refus ; exécution par le serveur) |
 | 8 | Réclamations : support NTÊMO et escalade à l'EMF | ✅ Terminée |
-| 5 (suite), 7, 9 à 12 | Mise en ligne du registre, écrans des opérations, validations, rapprochement, conformité, facturation, tableaux de bord | À venir |
+| 5 (suite), 9 à 12 | Mise en ligne du registre, écrans des opérations, rapprochement, conformité, facturation, tableaux de bord | À venir |
 
 ---
 
@@ -451,6 +452,62 @@ Les trois parcours du dépôt (réclamations, KYC, tontines) ont été rejoués 
 
 ---
 
+## Étape 7 : les validations à deux personnes (29/11/2026)
+
+### Le principe
+
+C'est le principe des « quatre yeux » du cahier des charges (EMF-11, SFD-05, RG-07) : **aucun mouvement d'argent important ne part sur la décision d'une seule personne.**
+
+| Demande | Créée par | Signatures de l'EMF exigées |
+|---|---|---|
+| Retrait d'un client au-delà du seuil de l'EMF | le serveur, quand le client demande le retrait | 2 personnes distinctes |
+| Retrait d'une collecte au-delà du seuil | le serveur, après la double validation trésorier + validateur du groupe | 1 contrôle de l'EMF en plus |
+| Réapprovisionnement d'un compte marchand | un gestionnaire de l'EMF, depuis le portail | 1 autre personne que le demandeur |
+
+### Ce qu'on a construit
+
+**Portail EMF > Validations en attente** :
+- **les demandes à traiter**, les plus proches de l'expiration en premier, avec un rappel du nombre de demandes qui attendent **votre** signature ;
+- **pour chaque demande** : le montant, le client ou la collecte, le bénéficiaire, ce que le groupe a déjà validé, le demandeur, les signatures déjà apportées (nom et heure), le nombre de signatures restantes et le temps avant expiration ;
+- **la signature** : il faut cocher « J'ai vérifié le montant, le bénéficiaire et la cohérence de la demande ». Quand le compte de signatures est atteint, la demande est approuvée ;
+- **le refus**, avec un motif obligatoire. Le demandeur peut aussi annuler sa propre demande ;
+- **l'écran explique pourquoi on ne peut pas signer** : votre propre demande, signature déjà apportée, demande expirée ;
+- **le gestionnaire peut demander un réapprovisionnement** d'un compte marchand ;
+- **l'historique** : demandes approuvées, refusées ou expirées, avec toutes les signatures.
+
+### Les garanties, imposées par la base
+
+- **Personne ne valide sa propre demande, et personne ne signe deux fois.** Les signatures sont rangées par personne : une même personne ne peut pas y figurer deux fois.
+- **Chaque signature est horodatée par le serveur** et ne peut plus être retirée ni modifiée.
+- **Une demande expire après 48 h** : plus aucune signature n'est acceptée ensuite.
+- **On ne peut pas modifier le montant en signant**, ni approuver avec une seule signature quand deux sont exigées.
+- **Le personnel NTÊMO ne valide rien** (SFD-04 : NTÊMO n'a aucun droit sur les fonds). Le responsable conformité non plus : il ne fait pas partie des valideurs.
+- **Chaque décision est inscrite au journal d'audit**, rattachée à l'EMF.
+
+### Comment c'est vérifié
+
+1. **74 tests des règles de sécurité** (9 nouveaux) : double signature, auto-validation, expiration, refus sans motif, modification du montant, signature sans journal, autre EMF, NTÊMO.
+2. **38 tests de calcul** (3 nouveaux).
+3. **Un parcours avec deux personnes** (10 vérifications) :
+   - la gestionnaire signe en premier, et la demande reste en attente ;
+   - elle demande un réapprovisionnement, qu'elle ne peut pas valider elle-même ;
+   - le valideur apporte la seconde signature et approuve ;
+   - un retrait de collecte est refusé avec un motif ;
+   - l'autre EMF ne voit que ses propres demandes ;
+   - le journal d'audit est à jour.
+
+**Un défaut corrigé en relisant les captures.** Dans **tous** les formulaires, les cases à cocher prenaient toute la largeur et s'écartaient de leur libellé, à cause d'une règle de style trop générale. Le défaut existait depuis l'étape 2 (frais, agences, offres, FAQ). Il est corrigé partout et vérifié sur le formulaire des offres.
+
+Les quatre parcours du dépôt ont été rejoués : 38 vérifications, aucune erreur.
+
+### Ce qui reste
+
+- **L'exécution des demandes approuvées** (ordre de paiement à l'opérateur, virement vers le compte marchand) : avec le serveur et le registre financier (étape 5).
+- **La création automatique des demandes de retrait** au-delà du seuil : par le serveur, dans le flux de retrait du registre.
+- **À valider avec l'EMF** : le seuil de double validation, la durée de 48 h et la liste des personnes habilitées à signer.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -473,7 +530,7 @@ cd web && npm run dev:emulateurs
 
 Comptes de démonstration (`@demo.local`) :
 - `superadmin`, `admin`, `support` (NTÊMO) ;
-- `gestionnaire` et `conformite` (EMF `emf-demo`) ;
+- `gestionnaire`, `valideur` et `conformite` (EMF `emf-demo`) ;
 - `gestionnaire-autre` (EMF `emf-autre`) ;
 - `auditeur`. L'interface des émulateurs (http://127.0.0.1:4000) permet de voir les données.
 
@@ -487,6 +544,7 @@ cd tests-e2e && npm install
 node parcours-reclamations.mjs   # puis, sur les mêmes données :
 node parcours-kyc.mjs
 node parcours-tontines.mjs
+node parcours-validations.mjs
 ```
 Les captures d'écran sont enregistrées dans `tests-e2e/captures/`.
 

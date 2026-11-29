@@ -18,6 +18,7 @@ import { ClientsModule } from './pages/emf/clients/ClientsModule';
 import { ReclamationsModule } from './pages/admin/reclamations/ReclamationsModule';
 import { ReclamationsEmf } from './pages/emf/reclamations/ReclamationsEmf';
 import { GroupesModule } from './pages/emf/groupes/GroupesModule';
+import { ValidationsModule } from './pages/emf/validations/ValidationsModule';
 import type { ReactElement } from 'react';
 
 /** Modules déjà construits, par espace et par chemin. Les autres affichent leur étape du plan. */
@@ -34,6 +35,7 @@ const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
     clients: <ClientsModule />,
     reclamations: <ReclamationsEmf />,
     groupes: <GroupesModule />,
+    validations: <ValidationsModule />,
   },
   audit: {
     journal: <JournalAuditPage />,

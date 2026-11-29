@@ -864,3 +864,108 @@ describe('Tontines et collectes (étape 6)', () => {
     await assertSucceeds(setDoc(doc(db(SUPPORT), 'reclamations/r-t1'), rec('t1')));
   });
 });
+
+describe('Validations à deux personnes (étape 7)', () => {
+  const VAL_A = { uid: 'val-a', claims: { roles: ['VALIDEUR_EMF'], emf_id: 'emf-a' } };
+  const VAL_A2 = { uid: 'val-a2', claims: { roles: ['VALIDEUR_EMF'], emf_id: 'emf-a' } };
+  const CONF_A = { uid: 'conf-a', claims: { roles: ['CONFORMITE_EMF'], emf_id: 'emf-a' } };
+  const VAL_B = { uid: 'val-b', claims: { roles: ['VALIDEUR_EMF'], emf_id: 'emf-b' } };
+  const dans = (h) => new Date(Date.now() + h * 3_600_000);
+
+  const demande = (extra = {}) => ({
+    emf_id: 'emf-a', type: 'RETRAIT_SEUIL', statut: 'EN_ATTENTE', montant: 750000,
+    objet: { client_nom: 'Paul MAKAYA' }, demandeur: { type: 'CLIENT', uid: 'client-paul', nom: 'Paul MAKAYA' },
+    signatures_requises: 2, approbateurs: [], signatures: {}, created_at: new Date(), expire_le: dans(24), ...extra,
+  });
+  const seed = (d = demande()) => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'validations/v1'), d));
+
+  /** Écrit la modification avec son entrée de journal, comme le portail. */
+  function ecrire(u, maj, { emf = 'emf-a', creation = false } = {}) {
+    const fs = db(u);
+    const lot = writeBatch(fs);
+    const audit = doc(collection(fs, 'journal_audit'));
+    lot.set(audit, { horodatage: serverTimestamp(), acteur_type: 'PERSONNEL', acteur_id: u.uid, action: 'VALIDATION_DECISION', objet_type: 'VALIDATION', objet_id: 'v1', emf_id: emf });
+    const donnees = { ...maj, updated_at: serverTimestamp(), updated_by: u.uid, audit_id: audit.id };
+    if (creation) lot.set(doc(fs, 'validations/v1'), donnees);
+    else lot.update(doc(fs, 'validations/v1'), donnees);
+    return lot.commit();
+  }
+  // avant : signatures déjà présentes, { uid: { nom, le } }.
+  const signer = (u, avant = {}, statut = 'EN_ATTENTE') =>
+    ecrire(u, {
+      approbateurs: [...Object.keys(avant), u.uid],
+      [`signatures.${u.uid}`]: { nom: u.uid, le: serverTimestamp() },
+      statut,
+    });
+  const une = (u) => ({ [u.uid]: { nom: u.uid, le: new Date() } });
+
+  test('deux signatures distinctes : la première laisse la demande en attente, la seconde l’approuve', async () => {
+    await seed();
+    await assertSucceeds(signer(VAL_A));
+    await assertSucceeds(signer(VAL_A2, une(VAL_A), 'APPROUVEE'));
+  });
+
+  test('on ne signe pas deux fois, on n’approuve pas avec une seule signature sur deux', async () => {
+    await seed();
+    await assertFails(signer(VAL_A, {}, 'APPROUVEE'));
+    await seed(demande({ approbateurs: [VAL_A.uid], signatures: une(VAL_A) }));
+    await assertFails(signer(VAL_A, une(VAL_A), 'APPROUVEE'));
+  });
+
+  test('on ne valide pas sa propre demande de réapprovisionnement', async () => {
+    const reappro = {
+      emf_id: 'emf-a', type: 'REAPPRO_MARCHAND', statut: 'EN_ATTENTE', montant: 2000000, objet: { compte: 'MTN', motif: 'Seuil bas atteint' },
+      demandeur: { type: 'PERSONNEL', uid: GESTIONNAIRE_A.uid, nom: 'Grâce' }, signatures_requises: 1, approbateurs: [], signatures: {},
+      created_at: serverTimestamp(), expire_le: dans(48),
+    };
+    await assertSucceeds(ecrire(GESTIONNAIRE_A, reappro, { creation: true }));
+    await assertFails(signer(GESTIONNAIRE_A, {}, 'APPROUVEE'));
+    await assertSucceeds(signer(VAL_A, {}, 'APPROUVEE'));
+  });
+
+  test('création depuis le portail : seulement un réapprovisionnement, par un gestionnaire, sans signature d’avance', async () => {
+    const base = {
+      emf_id: 'emf-a', type: 'REAPPRO_MARCHAND', statut: 'EN_ATTENTE', montant: 1000000, objet: { compte: 'MTN', motif: 'Seuil bas atteint' },
+      demandeur: { type: 'PERSONNEL', uid: GESTIONNAIRE_A.uid, nom: 'Grâce' }, signatures_requises: 1, approbateurs: [], signatures: {},
+      created_at: serverTimestamp(), expire_le: dans(48),
+    };
+    await assertFails(ecrire(GESTIONNAIRE_A, { ...base, type: 'RETRAIT_SEUIL' }, { creation: true }));
+    await assertFails(ecrire(GESTIONNAIRE_A, { ...base, statut: 'APPROUVEE' }, { creation: true }));
+    await assertFails(ecrire(GESTIONNAIRE_A, { ...base, expire_le: dans(24 * 30) }, { creation: true }));
+    await assertFails(ecrire(VAL_A, { ...base, demandeur: { type: 'PERSONNEL', uid: VAL_A.uid, nom: 'V' } }, { creation: true }));
+  });
+
+  test('demande expirée : plus aucune signature', async () => {
+    await seed(demande({ expire_le: dans(-1) }));
+    await assertFails(signer(VAL_A));
+  });
+
+  test('refus : motif obligatoire ; une demande refusée est figée', async () => {
+    await seed();
+    const rejet = (motif) => ecrire(VAL_A, { statut: 'REJETEE', rejete_par: VAL_A.uid, rejete_nom: 'Val', motif_rejet: motif, rejete_le: serverTimestamp() });
+    await assertFails(rejet(''));
+    await assertSucceeds(rejet('Opération inhabituelle, client à rappeler.'));
+    await assertFails(signer(VAL_A2, {}, 'EN_ATTENTE'));
+  });
+
+  test('le montant ou le bénéficiaire ne se modifient pas en signant', async () => {
+    await seed();
+    await assertFails(ecrire(VAL_A, { approbateurs: [VAL_A.uid], [`signatures.${VAL_A.uid}`]: { nom: 'V', le: serverTimestamp() }, statut: 'EN_ATTENTE', montant: 75 }));
+  });
+
+  test('ni la conformité, ni un autre EMF, ni NTÊMO ne signent ; signature sans journal refusée', async () => {
+    await seed();
+    await assertFails(signer(CONF_A));
+    await assertFails(ecrire(VAL_B, { approbateurs: [VAL_B.uid], [`signatures.${VAL_B.uid}`]: { nom: 'B', le: serverTimestamp() }, statut: 'EN_ATTENTE' }, { emf: 'emf-b' }));
+    await assertFails(signer(SUPER_ADMIN));
+    await assertFails(updateDoc(doc(db(VAL_A), 'validations/v1'), { approbateurs: [VAL_A.uid], [`signatures.${VAL_A.uid}`]: { nom: 'V', le: serverTimestamp() }, updated_at: serverTimestamp(), updated_by: VAL_A.uid }));
+  });
+
+  test('lecture : l’EMF concerné, l’auditeur et l’administration NTÊMO ; pas un autre EMF', async () => {
+    await seed();
+    await assertSucceeds(getDoc(doc(db(VAL_A), 'validations/v1')));
+    await assertSucceeds(getDoc(doc(db(AUDITEUR), 'validations/v1')));
+    await assertSucceeds(getDoc(doc(db(ADMIN), 'validations/v1')));
+    await assertFails(getDoc(doc(db(VAL_B), 'validations/v1')));
+  });
+});
