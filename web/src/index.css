@@ -85,12 +85,41 @@ a {
 
 /* ---------- Logo ---------- */
 .logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
   font-weight: 800;
   letter-spacing: -0.02em;
   font-size: 1.25rem;
 }
 .logo-grand {
+  flex-direction: column;
+  gap: 0.5rem;
   font-size: 2rem;
+}
+.logo-embleme {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 2px rgb(46 158 58 / 35%);
+  overflow: hidden;
+}
+.logo-embleme img {
+  display: block;
+  width: 86%;
+  height: 86%;
+  object-fit: contain;
+}
+.logo-normal .logo-embleme {
+  width: 40px;
+  height: 40px;
+}
+.logo-grand .logo-embleme {
+  width: 104px;
+  height: 104px;
+  box-shadow: 0 0 0 3px var(--vert), 0 4px 14px rgb(11 61 156 / 18%);
 }
 .logo-ntemo {
   color: var(--bleu);
