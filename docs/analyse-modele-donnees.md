@@ -766,6 +766,8 @@ Le projet utilise aujourd'hui **Firebase (Auth + Firestore)**. Le cahier recomma
 | **Registre financier** (comptes, opérations, écritures, rapprochements, factures) | **PostgreSQL**, par exemple via **Firebase Data Connect / Cloud SQL** : transactions ACID, contraintes, rapports COBAC en SQL |
 | Données « vivantes » à faible enjeu (notifications in-app, annonces, préférences) | Firestore possible |
 
+> **Décision prise le 24/11/2026 :** registre financier dans PostgreSQL, voir [decisions/001-registre-financier.md](decisions/001-registre-financier.md).
+
 **Ma recommandation :** ne pas mettre le registre financier dans Firestore. Les contraintes d'unicité, l'équilibre débit/crédit, les jointures pour le rapprochement et l'exigence d'audit sur 10 ans se traitent bien plus sûrement en SQL. Si l'on garde Firestore pour tout, il faut au minimum que **seules les Cloud Functions** écrivent dans les collections financières (le client et le web n'ont que la lecture), et que chaque mouvement passe par une transaction Firestore.
 
 > La décision vous appartient. Elle change la façon dont on écrira la couche de données côté web, mais **pas** le modèle ci-dessus, qui reste valable dans les deux cas.

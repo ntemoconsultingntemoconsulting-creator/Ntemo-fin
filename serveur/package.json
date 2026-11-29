@@ -1,0 +1,22 @@
+{
+  "name": "ntemo-serveur",
+  "private": true,
+  "type": "module",
+  "description": "Serveur NTÊMO Fin : registre financier (PostgreSQL) et, plus tard, Cloud Functions.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test \"test/**/*.test.ts\"",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.0.2"
+  }
+}
