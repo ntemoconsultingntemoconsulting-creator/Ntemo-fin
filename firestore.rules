@@ -354,6 +354,119 @@ service cloud.firestore {
       allow create, delete: if false;
     }
 
+    // ---------- Réclamations (étape 8) [SUP-02..05] ----------
+    // Le support NTÊMO traite ; l'EMF ne voit que les réclamations qu'on lui a escaladées (et de ses
+    // clients) ; le client voit les siennes et les seuls messages publics.
+
+    function supportNtemo() {
+      return aRole('SUPPORT_NTEMO') || adminNtemo();
+    }
+    function traitantEmf(emfId) {
+      return membreEmf(emfId) && (aRole('GESTIONNAIRE_EMF') || aRole('CONFORMITE_EMF'));
+    }
+
+    function reclamationValide(d) {
+      return d.keys().hasOnly([
+               'numero', 'utilisateur_id', 'emf_id', 'client_nom', 'client_telephone', 'categorie', 'priorite',
+               'objet', 'description', 'reference_operation', 'canal', 'statut', 'assigne_a', 'assigne_nom',
+               'escaladee_le', 'motif_escalade', 'reponse_emf', 'resolue_le', 'resolution', 'cree_par',
+               'created_at', 'updated_at', 'updated_by'])
+        && texte(d.numero, 8, 30)
+        && texte(d.utilisateur_id, 1, 128)
+        && texte(d.emf_id, 2, 31)
+        && texte(d.client_nom, 1, 120)
+        && d.categorie in ['OPERATION', 'TONTINE_LITIGE', 'COLLECTE', 'COMPTE_KYC', 'ABONNEMENT', 'SECURITE_FRAUDE', 'AUTRE']
+        && d.priorite in ['NORMALE', 'HAUTE', 'URGENTE']
+        && texte(d.objet, 3, 150)
+        && texte(d.description, 5, 4000)
+        && texteOptionnel(d, 'reference_operation', 120)
+        && d.canal in ['APP', 'TELEPHONE', 'WHATSAPP', 'AGENCE', 'EMAIL']
+        && d.statut in ['OUVERTE', 'EN_COURS', 'ATTENTE_CLIENT', 'ESCALADEE_EMF', 'RESOLUE', 'REJETEE', 'CLOTUREE'];
+    }
+
+    match /reclamations/{id} {
+      allow read: if supportNtemo() || aRole('AUDITEUR')
+        || (connecte() && resource.data.utilisateur_id == request.auth.uid)
+        || (traitantEmf(resource.data.emf_id) && resource.data.escaladee_le != null);
+
+      // Création : par le support (réclamation reçue par téléphone, WhatsApp, agence, e-mail)
+      // ou par le client lui-même depuis l'application. L'EMF indiqué est celui du client.
+      allow create: if reclamationValide(request.resource.data)
+        && request.resource.data.statut == 'OUVERTE'
+        && request.resource.data.created_at == request.time
+        && request.resource.data.cree_par == request.auth.uid
+        && request.resource.data.get('escaladee_le', null) == null
+        && request.resource.data.get('resolue_le', null) == null
+        && request.resource.data.get('assigne_a', null) == null
+        && get(/databases/$(database)/documents/utilisateurs/$(request.resource.data.utilisateur_id)).data.emf_id
+           == request.resource.data.emf_id
+        && ((supportNtemo() && request.resource.data.canal != 'APP')
+            || (connecte() && request.resource.data.utilisateur_id == request.auth.uid
+                && request.resource.data.canal == 'APP' && request.resource.data.priorite == 'NORMALE'));
+
+      allow update: if request.resource.data.updated_at == request.time
+        && request.resource.data.updated_by == request.auth.uid
+        && resource.data.statut != 'CLOTUREE'
+        && ((supportNtemo() && majReclamationSupport()) || majReclamationEmf());
+      allow delete: if false;
+
+      // Fil de messages (ajout seul). PUBLIC : visible du client. EQUIPE : support et EMF seulement.
+      match /messages/{mid} {
+        function rec() {
+          return get(/databases/$(database)/documents/reclamations/$(id)).data;
+        }
+        function recApres() {
+          return getAfter(/databases/$(database)/documents/reclamations/$(id)).data;
+        }
+        allow read: if supportNtemo() || aRole('AUDITEUR')
+          || (connecte() && rec().utilisateur_id == request.auth.uid && resource.data.visibilite == 'PUBLIC')
+          || (traitantEmf(rec().emf_id) && rec().escaladee_le != null);
+        allow create: if request.resource.data.keys().hasOnly(
+               ['auteur_type', 'auteur_id', 'auteur_nom', 'contenu', 'visibilite', 'evenement', 'cree_le'])
+          && request.resource.data.auteur_id == request.auth.uid
+          && request.resource.data.cree_le == request.time
+          && texte(request.resource.data.auteur_nom, 1, 120)
+          && texte(request.resource.data.contenu, 1, 4000)
+          && request.resource.data.visibilite in ['PUBLIC', 'EQUIPE']
+          && (request.resource.data.evenement == null || texte(request.resource.data.evenement, 2, 40))
+          && ((supportNtemo() && request.resource.data.auteur_type == 'SUPPORT')
+              || (connecte() && recApres().utilisateur_id == request.auth.uid
+                  && request.resource.data.auteur_type == 'CLIENT'
+                  && request.resource.data.visibilite == 'PUBLIC'
+                  && request.resource.data.evenement == null
+                  && recApres().statut != 'CLOTUREE')
+              || (traitantEmf(recApres().emf_id) && recApres().escaladee_le != null
+                  && request.resource.data.auteur_type == 'EMF'));
+        allow update, delete: if false;
+      }
+    }
+
+    // Le support fait avancer la réclamation. L'identité de la réclamation et la description
+    // d'origine du client ne changent jamais.
+    function majReclamationSupport() {
+      let d = request.resource.data;
+      let ancien = resource.data.statut;
+      return d.diff(resource.data).affectedKeys().hasOnly([
+               'statut', 'priorite', 'categorie', 'assigne_a', 'assigne_nom', 'escaladee_le', 'motif_escalade',
+               'resolue_le', 'resolution', 'updated_at', 'updated_by'])
+        && reclamationValide(d)
+        && (d.get('assigne_a', null) == null || texte(d.assigne_a, 1, 128))
+        && (d.statut != 'ESCALADEE_EMF' || ancien == 'ESCALADEE_EMF'
+            || (d.escaladee_le == request.time && texte(d.motif_escalade, 5, 500)))
+        && (!(d.statut in ['RESOLUE', 'REJETEE']) || ancien == d.statut
+            || (d.resolue_le == request.time && texte(d.resolution, 5, 2000)))
+        && (d.statut != 'CLOTUREE' || ancien in ['RESOLUE', 'REJETEE']);
+    }
+
+    // L'EMF répond à une réclamation qu'on lui a escaladée et la renvoie au support.
+    function majReclamationEmf() {
+      return traitantEmf(resource.data.emf_id)
+        && resource.data.statut == 'ESCALADEE_EMF'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'reponse_emf', 'updated_at', 'updated_by'])
+        && request.resource.data.statut == 'EN_COURS'
+        && texte(request.resource.data.reponse_emf, 5, 2000);
+    }
+
     // ---------- Paramétrage de la plateforme (étape 3) [ADM-03, ADM-07, FAC-01] ----------
     // Écriture : admin NTÊMO, avec journal d'audit. Les éléments publiés sont lisibles par tous
     // (y compris avant inscription : un futur client doit pouvoir lire les CGU et les offres).

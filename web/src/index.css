@@ -1117,3 +1117,178 @@ pre.texte-document,
   background: var(--vert-clair);
   color: var(--vert);
 }
+
+/* ---------- Réclamations ---------- */
+.grille-indicateurs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.indicateur {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.9rem 1rem;
+}
+.indicateur strong {
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+.indicateur span {
+  font-size: 0.85rem;
+  color: var(--texte-doux);
+}
+.indicateur-alerte {
+  border-color: var(--erreur);
+}
+.indicateur-alerte strong {
+  color: var(--erreur);
+}
+.filtres-pastilles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.filtres-pastilles .option-statut {
+  font-size: 0.85rem;
+  padding: 0.35rem 0.7rem;
+}
+.filtres-pastilles input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.fil {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.message {
+  border: 1px solid var(--bordure);
+  border-radius: 10px;
+  padding: 0.6rem 0.8rem;
+  background: var(--surface);
+}
+.message p {
+  margin: 0.3rem 0 0;
+  white-space: pre-wrap;
+}
+.message.auteur-client {
+  border-left: 4px solid var(--vert);
+}
+.message.auteur-support {
+  border-left: 4px solid var(--bleu);
+}
+.message.auteur-emf {
+  border-left: 4px solid #c55a11;
+}
+.message.equipe {
+  background: var(--avert-fond);
+}
+.message.evenement p {
+  font-style: italic;
+}
+.message-entete {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.85rem;
+}
+.message-date {
+  margin-left: auto;
+}
+.redaction {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  border-top: 1px solid var(--bordure);
+  padding-top: 0.8rem;
+}
+.redaction label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.redaction textarea,
+.carte-decision textarea {
+  font: inherit;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--texte);
+  resize: vertical;
+}
+.redaction .actions-formulaire {
+  border-top: none;
+  padding-top: 0;
+  justify-content: space-between;
+  align-items: center;
+}
+.texte-client {
+  white-space: pre-wrap;
+  background: var(--fond);
+  border-radius: 8px;
+  padding: 0.7rem 0.9rem;
+  margin: 0 0 0.5rem;
+}
+.boutons-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.carte-avertissement-bord {
+  border-left: 4px solid #c55a11;
+}
+.carte-avertissement-bord h3,
+.carte-info h3 {
+  margin: 0 0 0.4rem;
+}
+.groupe-client {
+  border: none;
+  padding: 0;
+  margin: 0 0 0.9rem;
+}
+.client-choisi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--vert);
+  background: var(--vert-clair);
+  border-radius: 8px;
+}
+.resultats-recherche {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.resultats-recherche button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0.55rem 0.8rem;
+  border: none;
+  border-bottom: 1px solid var(--bordure);
+  background: var(--surface);
+  color: var(--texte);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.resultats-recherche li:last-child button {
+  border-bottom: none;
+}
+.resultats-recherche button:hover {
+  background: var(--fond);
+}

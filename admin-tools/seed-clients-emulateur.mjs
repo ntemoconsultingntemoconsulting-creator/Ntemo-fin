@@ -124,4 +124,40 @@ await db.doc('dossiers_kyc/dossier-sarah-ancien').set({
   motif: 'Pièce illisible ou incomplète', revu_par: 'seed', revu_le: ilYa(24 * 70), soumis_le: ilYa(24 * 71), ...meta,
 });
 
-console.log(`✔ ${CLIENTS.length} clients, ${CLIENTS.filter((c) => c.dossier).length} dossiers à traiter, pièces déposées dans Storage.`);
+// ---------- Réclamations de démonstration (étape 8) ----------
+const RECLAMATIONS = [
+  { id: 'rec-retard', client: 'client-sarah', emf: 'emf-demo', nom: 'Sarah LOEMBA', tel: '+242 05 444 12 12', categorie: 'OPERATION', priorite: 'HAUTE',
+    objet: 'Retrait débité mais argent non reçu', description: 'J’ai retiré 25 000 FCFA vers mon MTN avant-hier, mon solde a baissé mais je n’ai rien reçu.',
+    statut: 'EN_COURS', heures: 60, assigne: true },
+  { id: 'rec-escaladee', client: 'client-jean', emf: 'emf-demo', nom: 'Jean MOUKALA', tel: '+242 06 123 45 67', categorie: 'COMPTE_KYC', priorite: 'NORMALE',
+    objet: 'Compte toujours au niveau 1', description: 'J’ai envoyé ma carte d’identité il y a une semaine et mon compte n’est pas encore validé.',
+    statut: 'ESCALADEE_EMF', heures: 20, assigne: true, motif: 'Merci de vérifier où en est le dossier KYC de ce client.' },
+  { id: 'rec-autre-emf', client: 'client-autre', emf: 'emf-autre', nom: 'Albert AUTRE-EMF', tel: '+242 06 000 99 88', categorie: 'OPERATION', priorite: 'NORMALE',
+    objet: 'Dépôt en double', description: 'Mon dépôt apparaît deux fois.', statut: 'ESCALADEE_EMF', heures: 10, assigne: true, motif: 'Vérifier le doublon.' },
+  { id: 'rec-resolue', client: 'client-pierre', emf: 'emf-demo', nom: 'Pierre NGOMA', tel: '+242 06 999 01 02', categorie: 'ABONNEMENT', priorite: 'NORMALE',
+    objet: 'Comment changer d’offre ?', description: 'Je voudrais passer à l’offre Standard.', statut: 'RESOLUE', heures: 100, resoluApres: 5, assigne: true,
+    resolution: 'Explications données : le changement se fait dans Paramètres > Abonnement.' },
+];
+for (const r of RECLAMATIONS) {
+  const cree = ilYa(r.heures);
+  await db.doc(`reclamations/${r.id}`).set({
+    numero: `REC-DEMO-${r.id.slice(4, 8).toUpperCase()}`, utilisateur_id: r.client, emf_id: r.emf, client_nom: r.nom, client_telephone: r.tel,
+    categorie: r.categorie, priorite: r.priorite, objet: r.objet, description: r.description, reference_operation: null, canal: 'TELEPHONE',
+    statut: r.statut, assigne_a: r.assigne ? 'support-demo' : null, assigne_nom: r.assigne ? 'Sarah SUPPORT' : null,
+    escaladee_le: r.motif ? ilYa(r.heures - 2) : null, motif_escalade: r.motif ?? null, reponse_emf: null,
+    resolue_le: r.resoluApres ? ilYa(r.heures - r.resoluApres) : null, resolution: r.resolution ?? null,
+    cree_par: 'support-demo', created_at: cree, updated_at: FieldValue.serverTimestamp(), updated_by: 'seed',
+  });
+  const fil = [
+    { auteur_type: 'SUPPORT', auteur_nom: 'Sarah SUPPORT', contenu: 'Réclamation enregistrée (téléphone).', visibilite: 'PUBLIC', evenement: 'CREATION', h: r.heures },
+    { auteur_type: 'SUPPORT', auteur_nom: 'Sarah SUPPORT', contenu: 'Prise en charge', visibilite: 'PUBLIC', evenement: 'PRENDRE_EN_CHARGE', h: r.heures - 1 },
+  ];
+  if (r.motif) fil.push({ auteur_type: 'SUPPORT', auteur_nom: 'Sarah SUPPORT', contenu: `Escaladée à l’EMF : ${r.motif}`, visibilite: 'EQUIPE', evenement: 'ESCALADER', h: r.heures - 2 });
+  if (r.resolution) fil.push({ auteur_type: 'SUPPORT', auteur_nom: 'Sarah SUPPORT', contenu: `Résolue : ${r.resolution}`, visibilite: 'PUBLIC', evenement: 'RESOUDRE', h: r.heures - r.resoluApres });
+  for (const [i, m] of fil.entries()) {
+    const { h, ...reste } = m;
+    await db.doc(`reclamations/${r.id}/messages/m${i}`).set({ ...reste, auteur_id: 'support-demo', cree_le: ilYa(h) });
+  }
+}
+
+console.log(`✔ ${CLIENTS.length} clients, ${CLIENTS.filter((c) => c.dossier).length} dossiers à traiter, pièces déposées dans Storage, ${RECLAMATIONS.length} réclamations.`);

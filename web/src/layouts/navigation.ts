@@ -33,6 +33,7 @@ export const MENUS: Record<Espace, EntreeMenu[]> = {
     { chemin: 'groupes', libelle: 'Tontines et collectes', etape: 6, roles: [GESTIONNAIRE_EMF] },
     { chemin: 'validations', libelle: 'Validations en attente', etape: 7, roles: [GESTIONNAIRE_EMF, VALIDEUR_EMF] },
     { chemin: 'rapprochement', libelle: 'Rapprochement et trésorerie', etape: 9, roles: [GESTIONNAIRE_EMF] },
+    { chemin: 'reclamations', libelle: 'Réclamations escaladées', etape: 8, roles: [GESTIONNAIRE_EMF, CONFORMITE_EMF] },
     { chemin: 'conformite', libelle: 'Alertes anti-blanchiment', etape: 10, roles: [CONFORMITE_EMF] },
     { chemin: 'commissions', libelle: 'Relevés de commissions', etape: 11, roles: [GESTIONNAIRE_EMF] },
   ],

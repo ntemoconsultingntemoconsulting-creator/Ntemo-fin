@@ -685,3 +685,131 @@ describe('Clients et KYC (étape 4)', () => {
     });
   });
 });
+
+describe('Réclamations (étape 8)', () => {
+  const GEST_B = { uid: 'gest-b', claims: { roles: ['GESTIONNAIRE_EMF'], emf_id: 'emf-b' } };
+  const CLIENT = { uid: 'client-1', claims: {} };
+  const AUTRE_CLIENT = { uid: 'client-2', claims: {} };
+
+  const reclamation = (u, extra = {}) => ({
+    numero: 'REC-20261129-AB12',
+    utilisateur_id: 'client-1',
+    emf_id: 'emf-a',
+    client_nom: 'Jean MOUKALA',
+    client_telephone: '+242060000001',
+    categorie: 'OPERATION',
+    priorite: 'NORMALE',
+    objet: 'Dépôt non crédité',
+    description: 'J’ai fait un dépôt de 10 000 FCFA hier, il n’apparaît pas.',
+    reference_operation: null,
+    canal: 'TELEPHONE',
+    statut: 'OUVERTE',
+    assigne_a: null,
+    assigne_nom: null,
+    escaladee_le: null,
+    motif_escalade: null,
+    reponse_emf: null,
+    resolue_le: null,
+    resolution: null,
+    cree_par: u.uid,
+    created_at: serverTimestamp(),
+    updated_at: serverTimestamp(),
+    updated_by: u.uid,
+    ...extra,
+  });
+  const existante = (extra = {}) => ({ ...reclamation({ uid: 'support' }), created_at: new Date(), updated_at: new Date(), ...extra });
+  const maj = (u, extra) => ({ ...extra, updated_at: serverTimestamp(), updated_by: u.uid });
+  const message = (u, extra = {}) => ({
+    auteur_type: 'SUPPORT', auteur_id: u.uid, auteur_nom: 'Sarah', contenu: 'Bonjour, nous vérifions.', visibilite: 'PUBLIC', evenement: null, cree_le: serverTimestamp(), ...extra,
+  });
+
+  async function seed(rec = existante(), messages = {}) {
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), 'utilisateurs/client-1'), { emf_id: 'emf-a', nom: 'MOUKALA', prenoms: 'Jean', niveau_kyc: 2, statut: 'ACTIF' });
+      if (rec) await setDoc(doc(c.firestore(), 'reclamations/r1'), rec);
+      for (const [id, m] of Object.entries(messages)) await setDoc(doc(c.firestore(), `reclamations/r1/messages/${id}`), m);
+    });
+  }
+
+  test('le support enregistre une réclamation reçue par téléphone', async () => {
+    await seed(null);
+    await assertSucceeds(setDoc(doc(db(SUPPORT), 'reclamations/r1'), reclamation(SUPPORT)));
+  });
+
+  test('création refusée : EMF qui ne correspond pas au client, réclamation déjà résolue, canal APP par le support', async () => {
+    await seed(null);
+    await assertFails(setDoc(doc(db(SUPPORT), 'reclamations/r1'), reclamation(SUPPORT, { emf_id: 'emf-b' })));
+    await assertFails(setDoc(doc(db(SUPPORT), 'reclamations/r1'), reclamation(SUPPORT, { statut: 'RESOLUE' })));
+    await assertFails(setDoc(doc(db(SUPPORT), 'reclamations/r1'), reclamation(SUPPORT, { canal: 'APP' })));
+  });
+
+  test('le client crée sa réclamation depuis l’application, pas celle d’un autre', async () => {
+    await seed(null);
+    await assertSucceeds(setDoc(doc(db(CLIENT), 'reclamations/r1'), reclamation(CLIENT, { canal: 'APP' })));
+    await assertFails(setDoc(doc(db(AUTRE_CLIENT), 'reclamations/r2'), reclamation(AUTRE_CLIENT, { canal: 'APP' })));
+  });
+
+  test('un gestionnaire EMF ne crée pas de réclamation', async () => {
+    await seed(null);
+    await assertFails(setDoc(doc(db(GESTIONNAIRE_A), 'reclamations/r1'), reclamation(GESTIONNAIRE_A)));
+  });
+
+  test('escalade : motif obligatoire ; l’EMF ne voit la réclamation qu’une fois escaladée', async () => {
+    await seed();
+    await assertFails(getDoc(doc(db(GESTIONNAIRE_A), 'reclamations/r1')));
+    await assertFails(updateDoc(doc(db(SUPPORT), 'reclamations/r1'), maj(SUPPORT, { statut: 'ESCALADEE_EMF', escaladee_le: serverTimestamp() })));
+    await assertSucceeds(
+      updateDoc(doc(db(SUPPORT), 'reclamations/r1'), maj(SUPPORT, { statut: 'ESCALADEE_EMF', escaladee_le: serverTimestamp(), motif_escalade: 'Vérifier le crédit chez l’EMF' })),
+    );
+    await assertSucceeds(getDoc(doc(db(GESTIONNAIRE_A), 'reclamations/r1')));
+    await assertFails(getDoc(doc(db(GEST_B), 'reclamations/r1')));
+  });
+
+  test('l’EMF répond à une réclamation escaladée et la renvoie au support, sans toucher au reste', async () => {
+    await seed(existante({ statut: 'ESCALADEE_EMF', escaladee_le: new Date(), motif_escalade: 'Vérifier' }));
+    await assertFails(updateDoc(doc(db(GESTIONNAIRE_A), 'reclamations/r1'), maj(GESTIONNAIRE_A, { statut: 'RESOLUE' })));
+    await assertFails(
+      updateDoc(doc(db(GESTIONNAIRE_A), 'reclamations/r1'), maj(GESTIONNAIRE_A, { statut: 'EN_COURS', reponse_emf: 'Crédité ce matin.', priorite: 'HAUTE' })),
+    );
+    await assertSucceeds(updateDoc(doc(db(GESTIONNAIRE_A), 'reclamations/r1'), maj(GESTIONNAIRE_A, { statut: 'EN_COURS', reponse_emf: 'Crédité ce matin.' })));
+    await assertFails(updateDoc(doc(db(GEST_B), 'reclamations/r1'), maj(GEST_B, { statut: 'EN_COURS', reponse_emf: 'Rien à voir.' })));
+  });
+
+  test('résolution : motif obligatoire ; clôture seulement après résolution ; une réclamation clôturée est figée', async () => {
+    await seed(existante({ statut: 'EN_COURS' }));
+    await assertFails(updateDoc(doc(db(SUPPORT), 'reclamations/r1'), maj(SUPPORT, { statut: 'CLOTUREE' })));
+    await assertFails(updateDoc(doc(db(SUPPORT), 'reclamations/r1'), maj(SUPPORT, { statut: 'RESOLUE', resolue_le: serverTimestamp() })));
+    await assertSucceeds(
+      updateDoc(doc(db(SUPPORT), 'reclamations/r1'), maj(SUPPORT, { statut: 'RESOLUE', resolue_le: serverTimestamp(), resolution: 'Dépôt crédité après vérification.' })),
+    );
+    await assertSucceeds(updateDoc(doc(db(SUPPORT), 'reclamations/r1'), maj(SUPPORT, { statut: 'CLOTUREE' })));
+    await assertFails(updateDoc(doc(db(SUPPORT), 'reclamations/r1'), maj(SUPPORT, { statut: 'EN_COURS' })));
+  });
+
+  test('la description d’origine du client ne se modifie pas', async () => {
+    await seed();
+    await assertFails(updateDoc(doc(db(SUPPORT), 'reclamations/r1'), maj(SUPPORT, { description: 'Version réécrite par le support.' })));
+  });
+
+  test('messages : le client ne lit que les messages publics ; l’équipe EMF lit tout après escalade', async () => {
+    await seed(existante({ escaladee_le: new Date(), statut: 'ESCALADEE_EMF', motif_escalade: 'Vérifier' }), {
+      pub: { ...message(SUPPORT), cree_le: new Date() },
+      equipe: { ...message(SUPPORT, { visibilite: 'EQUIPE', contenu: 'Note interne' }), cree_le: new Date() },
+    });
+    await assertSucceeds(getDoc(doc(db(CLIENT), 'reclamations/r1/messages/pub')));
+    await assertFails(getDoc(doc(db(CLIENT), 'reclamations/r1/messages/equipe')));
+    await assertSucceeds(getDoc(doc(db(GESTIONNAIRE_A), 'reclamations/r1/messages/equipe')));
+    await assertFails(getDoc(doc(db(GEST_B), 'reclamations/r1/messages/pub')));
+  });
+
+  test('messages : chacun écrit à son nom ; le client seulement en public ; jamais de modification', async () => {
+    await seed(existante({ escaladee_le: new Date(), statut: 'ESCALADEE_EMF', motif_escalade: 'Vérifier' }));
+    await assertSucceeds(setDoc(doc(db(SUPPORT), 'reclamations/r1/messages/m1'), message(SUPPORT)));
+    await assertFails(setDoc(doc(db(SUPPORT), 'reclamations/r1/messages/m2'), message(SUPPORT, { auteur_id: 'quelqu-un' })));
+    await assertSucceeds(setDoc(doc(db(CLIENT), 'reclamations/r1/messages/m3'), message(CLIENT, { auteur_type: 'CLIENT' })));
+    await assertFails(setDoc(doc(db(CLIENT), 'reclamations/r1/messages/m4'), message(CLIENT, { auteur_type: 'CLIENT', visibilite: 'EQUIPE' })));
+    await assertSucceeds(setDoc(doc(db(GESTIONNAIRE_A), 'reclamations/r1/messages/m5'), message(GESTIONNAIRE_A, { auteur_type: 'EMF', visibilite: 'EQUIPE' })));
+    await assertFails(setDoc(doc(db(GEST_B), 'reclamations/r1/messages/m6'), message(GEST_B, { auteur_type: 'EMF' })));
+    await assertFails(updateDoc(doc(db(SUPPORT), 'reclamations/r1/messages/m1'), { contenu: 'modifié' }));
+  });
+});

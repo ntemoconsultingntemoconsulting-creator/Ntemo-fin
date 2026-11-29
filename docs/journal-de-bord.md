@@ -14,7 +14,9 @@ Le plan général (12 étapes pour l'interface web) se trouve dans [analyse-mode
 | 2 | EMF partenaires : fiche, paramètres, plafonds KYC, frais, agences, comptes, convention | ✅ Terminée |
 | 3 | Offres et commissions, TVA, documents légaux, FAQ, annonces | ✅ Terminée |
 | 4 | Clients et KYC dans le portail EMF | ✅ Terminée |
-| 5 à 12 | Opérations, tontines, validations, réclamations, rapprochement, conformité, facturation, tableaux de bord | À venir |
+| 5 | Registre financier (cœur, PostgreSQL) | 🟡 Partie 1 terminée : le registre et ses garanties |
+| 8 | Réclamations : support NTÊMO et escalade à l'EMF | ✅ Terminée (litiges de tontine : avec l'étape 6) |
+| 5 (suite), 6, 7, 9 à 12 | Mise en ligne du registre, écrans des opérations, tontines, validations, rapprochement, conformité, facturation, tableaux de bord | À venir |
 
 ---
 
@@ -291,6 +293,114 @@ Dans **Portail EMF > Clients et KYC** :
 
 ---
 
+## Étape 5, partie 1 : le cœur du registre financier (24/11/2026)
+
+### La décision
+
+L'argent des clients est enregistré dans **PostgreSQL**, pas dans Firestore. La décision et ses raisons sont détaillées dans [decisions/001-registre-financier.md](decisions/001-registre-financier.md). En une phrase : dans PostgreSQL, **c'est la base elle-même qui refuse** une écriture fausse, et pas seulement le code. Même un bogue ne peut pas corrompre les comptes.
+
+### Ce qu'on a construit
+
+Le dossier `serveur/` contient :
+- **le schéma du registre** (`sql/001_registre.sql`) : comptes, opérations, mouvements prévus, écritures, confirmations des opérateurs ;
+- **les opérations métier** (`src/registre.ts`) : dépôt et retrait mobile money, alimentation d'un coffre, traitement des confirmations de MTN et Airtel, relevé de compte, contrôle d'intégrité.
+
+**Comment se passe un dépôt :**
+1. Le client demande un dépôt. Une opération est créée, avec ce qu'elle écrira si elle réussit, puis elle est mise **en attente de l'opérateur**. **Rien n'est crédité.**
+2. MTN ou Airtel envoie une confirmation signée. Si la signature, l'opérateur et le montant sont corrects, les écritures sont passées et le client est crédité (moins les frais, qui vont aux produits de l'EMF).
+
+**Comment se passe un retrait :**
+1. Le montant et les frais sont **réservés immédiatement** : ils quittent le compte du client vers un compte d'attente. Le client ne peut donc pas dépenser deux fois le même argent pendant que l'opérateur traite le paiement.
+2. À la confirmation, l'attente est soldée vers le compte marchand. En cas d'échec, l'argent **revient au client**.
+
+### Les garanties, imposées par la base
+
+| Garantie | Ce qui se passe si on essaie de l'enfreindre |
+|---|---|
+| Partie double : Σ débits = Σ crédits | La transaction entière est annulée |
+| Aucun crédit sans confirmation (RG-02) | Écriture refusée sur une opération non réussie ; dépôt mobile money refusé sans référence de l'opérateur |
+| Une opération enregistrée une seule fois (SFD-02) | Une demande rejouée renvoie l'opération existante ; la même référence pour une autre opération est refusée |
+| Une confirmation traitée une seule fois | Dix confirmations identiques simultanées donnent **un seul** crédit |
+| Fausse confirmation | Signature invalide : sans effet, et elle ne peut pas bloquer la vraie confirmation qui arrive après |
+| Pas de découvert | Cinq retraits simultanés de 30 000 sur 100 000 : trois passent, deux sont refusés, le solde reste à 10 000 |
+| Écritures non modifiables (SFD-10) | Modification, suppression, vidage de table : refusés |
+| Solde modifiable uniquement par des écritures | Une modification directe du solde est refusée |
+| Opération terminée figée | Pas de retour en arrière, pas de changement de montant |
+| Cloisonnement des EMF | Aucun mouvement vers le compte d'un autre EMF |
+
+L'argent des clients et des groupes ne peut jamais être négatif. Les comptes marchands, eux, reflètent des comptes réels chez MTN ou Airtel : s'ils deviennent négatifs, c'est une confirmation en retard, signalée au rapprochement (étape 9), et non une dépense impossible.
+
+### Comment c'est vérifié
+
+**20 tests** (`cd serveur && npm test`) sur un **vrai PostgreSQL** démarré pour l'occasion puis détruit. Certains tests **attaquent la base directement en SQL**, sans passer par le code : écritures déséquilibrées, crédit sans confirmation, modification d'une écriture, solde changé à la main. Tout est refusé.
+
+**Deux problèmes trouvés et corrigés pendant les tests :**
+- **Une faille logique** : une fausse confirmation envoyée en premier aurait pu bloquer la vraie. Seules les confirmations à la signature valide comptent désormais.
+- **Des interblocages** entre retraits simultanés : des retraits légitimes étaient refusés à tort, sans perte d'argent. Le verrou a été corrigé, et une reprise automatique a été ajoutée.
+
+### Ce qui reste pour l'étape 5
+
+1. **Passer à l'offre Blaze**, puis créer l'instance **Cloud SQL** (PostgreSQL, région `africa-south1`, sauvegardes activées).
+2. **Les Cloud Functions** qui exposent le registre au portail et à l'application, avec un contrôle des rôles, et qui reçoivent les confirmations de MTN et Airtel avec **vérification de leur signature**.
+3. **Les écrans** « Comptes et opérations » du portail EMF et « Supervision des opérations » de l'administration.
+4. **L'ouverture automatique** du compte dans le registre à la validation du KYC.
+5. **Les environnements de test (sandbox)** de MTN MoMo et Airtel Money, ouverts au nom de l'EMF.
+
+---
+
+## Étape 8 : les réclamations (29/11/2026)
+
+Nous avons avancé sur l'étape 8 avant la fin de l'étape 5 : elle ne dépend pas du registre financier, dont la mise en ligne attend le passage à l'offre Blaze.
+
+### Ce qu'on a fait
+
+**Côté support NTÊMO** (Administration > Réclamations) :
+1. **Le tableau de bord** : réclamations en cours, en retard (plus de 48 h), escaladées aux EMF, **part traitée sous 48 h** et **délai moyen**. Ce sont les indicateurs du cahier des charges (§ 1.3).
+2. **La liste**, triée par priorité puis par ancienneté. Elle propose des filtres (à traiter, les miennes, en retard, escaladées, terminées) et une recherche par numéro, client, téléphone ou objet.
+3. **L'enregistrement d'une réclamation** reçue par téléphone, WhatsApp, en agence ou par e-mail. Le client est retrouvé par son nom ou son téléphone. La **description du client ne peut plus être modifiée** ensuite.
+4. **Le traitement** : prise en charge, mise en attente d'informations du client, **escalade à l'EMF** (avec un motif), résolution, rejet (motif obligatoire), clôture et réouverture.
+5. **Le fil de la réclamation** : chaque message et chaque changement d'état y est inscrit, avec l'auteur et l'heure. Deux niveaux de visibilité :
+   - **Réponse au client** : il la verra dans l'application ;
+   - **Note interne (équipe)** : visible seulement du support et de l'EMF.
+
+**Côté EMF** (Portail EMF > Réclamations escaladées) :
+- l'EMF voit **uniquement** les réclamations qu'on lui a escaladées, et seulement pour ses clients ;
+- il lit le fil, y compris les notes d'équipe, répond au support, et la réclamation **repart au support**, qui informe le client.
+
+### Les garanties
+
+- **Le client ne voit jamais les notes internes.** Il voit seulement que son dossier a été transmis à son EMF, pas le motif de l'escalade.
+- **L'EMF ne voit que ce qui lui est escaladé**, jamais les réclamations d'un autre EMF, même en tapant leur adresse.
+- **Le fil est en ajout seul** : un message ne se modifie pas et ne se supprime pas.
+- **Les motifs sont obligatoires** pour escalader, résoudre et rejeter.
+- **Une réclamation clôturée est figée.**
+- **Prêt pour l'application mobile** : les règles permettent déjà au client de déposer sa réclamation et de suivre les réponses publiques.
+
+### Comment c'est vérifié
+
+1. **62 tests des règles de sécurité** (10 nouveaux).
+2. **27 tests de calcul** (5 nouveaux) : délai de 48 h, durées, actions possibles selon l'état, indicateurs.
+3. **Un parcours complet dans le navigateur** (10 vérifications) :
+   - tableau de bord sur des données de démonstration ;
+   - réclamation enregistrée par téléphone ;
+   - prise en charge, réponse au client, note interne et escalade ;
+   - réponse de l'EMF ;
+   - cloisonnement entre les deux EMF ;
+   - résolution et clôture ;
+   - affichage sur téléphone.
+
+   Aucune erreur.
+
+**Les parcours sont maintenant enregistrés dans le projet** (`tests-e2e/`), et non plus dans un dossier temporaire : les premiers ont été perdus lors d'un nettoyage. Le parcours KYC de l'étape 4 a été reconstitué et rejoué, sans régression. Les autres seront reconstitués au fil des étapes.
+
+### Ce qui reste
+
+- **Les litiges de tontine** (SUP-05), avec l'historique complet des paiements : ils viendront avec l'étape 6 (tontines).
+- **Les pièces jointes** (SUP-02) : elles nécessitent Firebase Storage, donc l'offre Blaze.
+- **Les notifications** au client (« votre réclamation a reçu une réponse ») : elles viendront avec l'application mobile.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -319,10 +429,27 @@ Comptes de démonstration (`@demo.local`) :
 
 > En mode émulateur, évitez d'ouvrir plus de 2 ou 3 onglets de l'application en même temps. L'émulateur fonctionne en HTTP/1.1, et Chrome limite à 6 les connexions simultanées vers un même serveur : au-delà, les lectures restent bloquées. Ce problème n'existe pas en production, où Firestore utilise HTTP/2.
 
+### Rejouer les parcours dans le navigateur
+
+Avec les émulateurs démarrés, les données de démonstration fraîches et le site lancé (`npm run dev:emulateurs`) :
+```bash
+cd tests-e2e && npm install
+node parcours-reclamations.mjs   # puis, sur les mêmes données :
+node parcours-kyc.mjs
+```
+Les captures d'écran sont enregistrées dans `tests-e2e/captures/`.
+
 ### Tester le calcul des frais
 
 ```bash
 cd web && npm test
+```
+
+### Tester le registre financier
+
+Il faut PostgreSQL installé localement (`initdb` et `pg_ctl`). Une base jetable est créée et détruite à chaque lancement.
+```bash
+cd serveur && npm install && npm test
 ```
 
 ### Tester les règles de sécurité

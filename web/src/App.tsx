@@ -15,6 +15,8 @@ import { EmfModule } from './pages/admin/emf/EmfModule';
 import { OffresModule } from './pages/admin/offres/OffresModule';
 import { ContenusModule } from './pages/admin/contenus/ContenusModule';
 import { ClientsModule } from './pages/emf/clients/ClientsModule';
+import { ReclamationsModule } from './pages/admin/reclamations/ReclamationsModule';
+import { ReclamationsEmf } from './pages/emf/reclamations/ReclamationsEmf';
 import type { ReactElement } from 'react';
 
 /** Modules déjà construits, par espace et par chemin. Les autres affichent leur étape du plan. */
@@ -23,11 +25,13 @@ const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
     emf: <EmfModule />,
     offres: <OffresModule />,
     contenus: <ContenusModule />,
+    reclamations: <ReclamationsModule />,
     personnel: <PersonnelPage />,
     journal: <JournalAuditPage />,
   },
   emf: {
     clients: <ClientsModule />,
+    reclamations: <ReclamationsEmf />,
   },
   audit: {
     journal: <JournalAuditPage />,

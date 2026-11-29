@@ -1,0 +1,13 @@
+{
+  "name": "ntemo-tests-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Parcours complets dans un vrai navigateur, sur les émulateurs locaux (voir docs/journal-de-bord.md).",
+  "scripts": {
+    "reclamations": "node parcours-reclamations.mjs",
+    "kyc": "node parcours-kyc.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.43.1"
+  }
+}
