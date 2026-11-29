@@ -7,7 +7,6 @@ import { ESPACES, type Espace } from './auth/roles';
 import { ConnexionPage } from './pages/ConnexionPage';
 import { AccesRefusePage } from './pages/AccesRefusePage';
 import { RedirectionAccueil } from './pages/RedirectionAccueil';
-import { AccueilEspace } from './pages/AccueilEspace';
 import { ModuleAVenir } from './pages/ModuleAVenir';
 import { JournalAuditPage } from './pages/commun/JournalAuditPage';
 import { PersonnelPage } from './pages/admin/PersonnelPage';
@@ -22,6 +21,9 @@ import { ValidationsModule } from './pages/emf/validations/ValidationsModule';
 import { ConformiteModule } from './pages/emf/conformite/ConformiteModule';
 import { AmbassadeursModule } from './pages/admin/commercial/AmbassadeursModule';
 import { TableauDeBordNtemo } from './pages/admin/tableau/TableauDeBordNtemo';
+import { TableauDeBordEmf } from './pages/emf/tableau/TableauDeBordEmf';
+import { AccueilAudit } from './pages/audit/AccueilAudit';
+import { RapportsAudit } from './pages/audit/RapportsAudit';
 import type { ReactElement, ReactNode } from 'react';
 import { useAuth } from './auth/AuthProvider';
 import { aUnRole, type Role } from './auth/roles';
@@ -61,6 +63,7 @@ const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
   },
   audit: {
     journal: <JournalAuditPage />,
+    rapports: <RapportsAudit />,
   },
 };
 
@@ -76,7 +79,7 @@ function routesEspace(espace: Espace) {
         </RequireEspace>
       }
     >
-      <Route index element={espace === 'admin' ? <TableauDeBordNtemo /> : <AccueilEspace espace={espace} />} />
+      <Route index element={espace === 'admin' ? <TableauDeBordNtemo /> : espace === 'emf' ? <TableauDeBordEmf /> : <AccueilAudit />} />
       {MENUS[espace]
         .filter((e) => e.chemin !== '')
         .map((e) => (

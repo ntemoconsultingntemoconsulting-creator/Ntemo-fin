@@ -1720,3 +1720,35 @@ td.cel-beneficiaire {
   color: var(--erreur);
   font-weight: 600;
 }
+.carte-calme {
+  border-left: 4px solid var(--vert);
+}
+.carte-calme p {
+  margin: 0;
+}
+.grille-rapports {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 1rem;
+}
+.carte-rapport {
+  display: flex;
+  flex-direction: column;
+}
+.carte-rapport p {
+  flex: 1;
+  margin-top: 0;
+}
+.carte-rapport-pied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.texte-ok {
+  color: var(--vert);
+  font-weight: 600;
+}
+.grille-periode {
+  max-width: 520px;
+}

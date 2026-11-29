@@ -618,6 +618,46 @@ Chaque source de données est chargée séparément : **une personne ne voit que
 
 ---
 
+## Le portail EMF et l'espace d'audit : leurs pages d'accueil et les rapports (29/11/2026)
+
+### Le tableau de bord de l'EMF
+
+C'est la page d'accueil du portail EMF. Elle commence par **« À traiter aujourd'hui »** : dossiers d'identité à vérifier (avec l'attente du plus ancien), demandes qui attendent **votre** signature, réclamations escaladées par NTÊMO, alertes anti-blanchiment non prises en charge, tontines à risque. Chaque ligne mène directement au bon écran. Quand rien n'attend, la page le dit.
+
+Viennent ensuite les chiffres de l'EMF (clients, comptes d'épargne, identité vérifiée, signatures, tontines et collectes) et les deux graphiques (inscriptions par semaine, niveaux de vérification).
+
+**Chaque rôle voit sa propre page.** La page ne demande à la base que ce que le rôle peut lire, avec les mêmes règles que le menu :
+- le gestionnaire voit tout son périmètre, **sauf l'anti-blanchiment** ;
+- le valideur ne voit que les signatures ;
+- la conformité voit ses alertes, mais ni les tontines ni la trésorerie ;
+- un autre EMF ne voit que ses propres données.
+
+### L'espace d'audit
+
+- **Une page d'accueil** : actions journalisées sur 30 jours, alertes anti-blanchiment en cours (tous EMF), déclarations de soupçon rédigées mais pas encore transmises, respect du délai de 48 h des réclamations, et un graphique de l'activité du journal par semaine.
+- **Une page « Rapports »** : on choisit une période, puis on télécharge quatre fichiers CSV qui s'ouvrent directement dans Excel. Le journal d'audit est complet, avec les valeurs avant et après chaque modification. Les alertes anti-blanchiment comportent leur traitement et leurs motifs de classement. Les déclarations de soupçon portent leur référence ANIF. Les réclamations indiquent si le délai de 48 h a été respecté.
+
+### Les précautions prises dans les fichiers CSV
+
+- **Séparateur « ; » et marque UTF-8** : Excel en français ouvre le fichier en colonnes, avec les accents corrects.
+- **Protection contre l'injection de formules.** Une valeur qui commence par `=`, `+`, `-` ou `@` serait exécutée par le tableur. Un numéro de téléphone saisi `+242…`, ou un texte piégé, pourrait ainsi lancer une formule à l'ouverture. Ces valeurs sont neutralisées par une apostrophe, comme le recommande l'OWASP. Les vrais nombres (montants négatifs compris) restent des nombres.
+- **Périodes à l'heure de Brazzaville**, la date de fin incluse.
+- Un rappel sur la page : ces fichiers contiennent des données personnelles et doivent être conservés dans un espace protégé.
+
+### Comment c'est vérifié
+
+- 4 nouveaux tests sur le format CSV (57 tests de calcul au total).
+- Deux parcours :
+  - `parcours-tableau-emf.mjs` (7 vérifications) : trois rôles, un autre EMF, le téléphone ;
+  - `parcours-audit.mjs` (7 vérifications) : il lit **le contenu réel des fichiers téléchargés** (marque UTF-8, libellés, nom de l'EMF, exclusion de ce qui est hors période). Il vérifie aussi qu'une période invalide désactive les exports et qu'un gestionnaire d'EMF n'a pas accès aux rapports.
+- **Les données de démonstration** contiennent maintenant un historique de 15 actions sur 12 semaines, pour que l'espace d'audit ait quelque chose à montrer.
+
+### Ce qui reste
+
+- **Journaliser les exports eux-mêmes** (qui a exporté quoi, et quand). Cela demande une écriture côté serveur, car l'auditeur est en lecture seule ; ce sera fait avec les Cloud Functions.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -648,16 +688,22 @@ Comptes de démonstration (`@demo.local`) :
 
 ### Rejouer les parcours dans le navigateur
 
-Avec les émulateurs démarrés, les données de démonstration fraîches et le site lancé (`npm run dev:emulateurs`) :
+Le premier script de démonstration (`seed-emulateur.mjs`) **vide d'abord la base de l'émulateur**. Relancer les deux scripts redonne donc toujours exactement les mêmes données de départ.
+
+Avec les émulateurs démarrés, les données de démonstration rechargées et le site lancé (`npm run dev:emulateurs`), lancez les parcours **dans cet ordre** :
 ```bash
 cd tests-e2e && npm install
-node parcours-reclamations.mjs   # puis, sur les mêmes données :
+# D'abord ceux qui comptent sur les données de départ :
+node parcours-ambassadeurs.mjs
+node parcours-tableau.mjs
+node parcours-tableau-emf.mjs
+node parcours-audit.mjs
+# Puis ceux qui modifient les données (dossiers validés, réclamations traitées…) :
+node parcours-reclamations.mjs
 node parcours-kyc.mjs
 node parcours-tontines.mjs
 node parcours-validations.mjs
 node parcours-conformite.mjs
-node parcours-ambassadeurs.mjs
-node parcours-tableau.mjs
 ```
 Les captures d'écran sont enregistrées dans `tests-e2e/captures/`.
 

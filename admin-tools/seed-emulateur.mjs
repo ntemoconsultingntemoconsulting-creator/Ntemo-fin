@@ -20,9 +20,19 @@ if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_
   process.exit(1);
 }
 
-initializeApp({ projectId: process.env.GOOGLE_CLOUD_PROJECT ?? 'project-11ec6340-9952-4350-aed' });
+const PROJET = process.env.GOOGLE_CLOUD_PROJECT ?? 'project-11ec6340-9952-4350-aed';
+initializeApp({ projectId: PROJET });
 const auth = getAuth();
 const db = getFirestore();
+
+// Repartir de zéro : on vide la base de l'ÉMULATEUR (point d'accès propre à l'émulateur, qui
+// n'existe pas en ligne). Sans cela, ce que les parcours de test ont créé resterait d'une fois sur l'autre.
+const vidage = await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${PROJET}/databases/(default)/documents`, { method: 'DELETE' });
+if (!vidage.ok) {
+  console.error(`Impossible de vider la base de l'émulateur (${vidage.status}).`);
+  process.exit(1);
+}
+console.log('✔ Base de l’émulateur vidée.');
 
 const COMPTES = [
   { email: 'superadmin@demo.local', prenoms: 'Sophie', nom: 'SUPER', roles: ['SUPER_ADMIN'] },

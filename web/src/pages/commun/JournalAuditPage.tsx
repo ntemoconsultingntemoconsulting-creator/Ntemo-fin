@@ -7,66 +7,10 @@ import {
   query,
   startAfter,
   type QueryDocumentSnapshot,
-  type Timestamp,
 } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { formaterDateHeure, idCourt } from '../../lib/format';
-
-/** Entrée du journal d'audit [ADM-06, SFD-10]. Écrite uniquement côté serveur, en ajout seul. */
-interface EntreeJournal {
-  id: string;
-  horodatage: Timestamp | null;
-  acteur_type: string;
-  acteur_id: string;
-  action: string;
-  objet_type?: string;
-  objet_id?: string;
-  valeur_avant?: unknown;
-  valeur_apres?: unknown;
-}
-
-const LIBELLES_ACTIONS: Record<string, string> = {
-  PERSONNEL_CREE: 'Personnel créé',
-  ROLES_MODIFIES: 'Rôles modifiés',
-  PERSONNEL_DESACTIVE: 'Personnel désactivé',
-  EMF_CREE: 'EMF créé',
-  EMF_MODIFIE: 'Fiche EMF modifiée',
-  EMF_PARAMETRES_MODIFIES: 'Paramètres EMF modifiés',
-  EMF_PLAFONDS_MODIFIES: 'Plafonds KYC modifiés',
-  EMF_FRAIS_AJOUTE: 'Ligne de frais ajoutée',
-  EMF_FRAIS_MODIFIE: 'Ligne de frais modifiée',
-  EMF_AGENCE_AJOUTEE: 'Agence ajoutée',
-  EMF_AGENCE_MODIFIEE: 'Agence modifiée',
-  EMF_COMPTE_MARCHAND_AJOUTE: 'Compte marchand ajouté',
-  EMF_COMPTE_MARCHAND_MODIFIE: 'Compte marchand modifié',
-  EMF_COMPTE_BANCAIRE_AJOUTE: 'Compte bancaire ajouté',
-  EMF_COMPTE_BANCAIRE_MODIFIE: 'Compte bancaire modifié',
-  EMF_CONVENTION_AJOUTEE: 'Convention ajoutée',
-  EMF_CONVENTION_MODIFIEE: 'Convention modifiée',
-  OFFRE_CREEE: 'Offre créée',
-  OFFRE_MODIFIEE: 'Offre modifiée',
-  COMMISSION_REGLE_AJOUTEE: 'Règle de commission ajoutée',
-  COMMISSION_REGLE_MODIFIEE: 'Règle de commission modifiée',
-  PARAMETRES_DEFINIS: 'Paramètres définis',
-  PARAMETRES_MODIFIES: 'Paramètres modifiés',
-  DOCUMENT_BROUILLON_CREE: 'Document : brouillon créé',
-  DOCUMENT_BROUILLON_MODIFIE: 'Document : brouillon modifié',
-  DOCUMENT_PUBLIE: 'Document publié',
-  FAQ_AJOUTEE: 'Question FAQ ajoutée',
-  FAQ_MODIFIEE: 'Question FAQ modifiée',
-  ANNONCE_AJOUTEE: 'Annonce ajoutée',
-  ANNONCE_MODIFIEE: 'Annonce modifiée',
-  KYC_VALIDE: 'KYC validé',
-  KYC_REFUSE: 'KYC refusé',
-  KYC_A_COMPLETER: 'KYC : complément demandé',
-  VALIDATION_DEMANDEE: 'Validation demandée',
-  VALIDATION_SIGNEE: 'Validation : 1re signature',
-  VALIDATION_APPROUVEE: 'Validation approuvée',
-  VALIDATION_REJETEE: 'Validation refusée',
-  REGLES_LBC_MODIFIEES: 'Règles anti-blanchiment modifiées',
-  AMBASSADEUR_AJOUTE: 'Ambassadeur ajouté',
-  AMBASSADEUR_MODIFIE: 'Ambassadeur modifié',
-};
+import { LIBELLES_ACTIONS, type EntreeJournal } from '../../services/journal';
 
 const TAILLE_PAGE = 25;
 

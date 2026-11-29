@@ -375,4 +375,34 @@ await db.doc('alertes_lbc/alerte-autre-emf').set({
 });
 console.log(`✔ Moteur anti-blanchiment : ${detectees.length} alertes détectées (${detectees.map((a) => `${a.regle} ${a.client_uid}`).join(', ')}).`);
 
-console.log(`✔ ${CLIENTS.length} clients, ${CLIENTS.filter((c) => c.dossier).length} dossiers à traiter, pièces déposées dans Storage, ${RECLAMATIONS.length} réclamations, 4 tontines, 2 collectes, ${Object.keys(VALIDATIONS).length} validations.`);
+// ---------- Historique du journal d'audit (12 semaines), pour l'espace d'audit et les rapports ----------
+// Les vraies entrées sont écrites par l'application ; celles-ci retracent un historique plausible.
+const uidDe = async (email) => (await db.collection('personnel').where('email', '==', email).limit(1).get()).docs[0]?.id ?? email;
+const [uSuper, uAdmin, uGest, uValid, uConf, uCom] = await Promise.all(
+  ['superadmin', 'admin', 'gestionnaire', 'valideur', 'conformite', 'commercial'].map((x) => uidDe(`${x}@demo.local`)),
+);
+const HISTORIQUE = [
+  [80 * 24, uSuper, 'EMF_CREE', 'EMF', 'emf-demo', null, null, { sigle: 'EMF Démo', statut: 'EN_ONBOARDING' }],
+  [79 * 24, uAdmin, 'EMF_PLAFONDS_MODIFIES', 'PLAFONDS_KYC', 'emf-demo', null, null, { niveau_1: { solde_max: 200000 } }],
+  [75 * 24, uAdmin, 'OFFRE_CREEE', 'OFFRE', 'offre-epargne', null, null, { nom: 'Épargne NTÊMO' }],
+  [70 * 24, uSuper, 'EMF_MODIFIE', 'EMF', 'emf-demo', null, { statut: 'EN_ONBOARDING' }, { statut: 'ACTIF' }],
+  [62 * 24, uAdmin, 'DOCUMENT_PUBLIE', 'DOCUMENT_LEGAL', 'cgu-v1', null, null, { titre: 'Conditions générales', version: 1 }],
+  [55 * 24, uGest, 'KYC_VALIDE', 'CLIENT_KYC', 'dossier-ancien-1', 'emf-demo', { niveau_kyc: 1 }, { niveau_kyc: 2 }],
+  [48 * 24, uCom, 'AMBASSADEUR_AJOUTE', 'AMBASSADEUR', 'GRAC10', null, null, { prenoms: 'Grâce', zone: 'Brazzaville Nord' }],
+  [41 * 24, uGest, 'KYC_REFUSE', 'CLIENT_KYC', 'dossier-ancien-2', 'emf-demo', { niveau_kyc: 1 }, { motif: 'Pièce illisible' }],
+  [34 * 24, uConf, 'REGLES_LBC_MODIFIEES', 'REGLES_LBC', 'emf-demo', 'emf-demo', { MONTANT_ELEVE: 2000000 }, { MONTANT_ELEVE: 2500000 }],
+  [27 * 24, uGest, 'VALIDATION_DEMANDEE', 'VALIDATION', 'valid-ancienne', 'emf-demo', null, { montant: 750000 }],
+  [27 * 24 - 2, uValid, 'VALIDATION_APPROUVEE', 'VALIDATION', 'valid-ancienne', 'emf-demo', { statut: 'EN_ATTENTE' }, { statut: 'APPROUVEE' }],
+  [20 * 24, uAdmin, 'COMMISSION_REGLE_MODIFIEE', 'REGLE_COMMISSION', 'retrait-mtn', null, { taux: 1.5 }, { taux: 1.2 }],
+  [13 * 24, uGest, 'KYC_VALIDE', 'CLIENT_KYC', 'dossier-ancien-3', 'emf-demo', { niveau_kyc: 1 }, { niveau_kyc: 2 }],
+  [6 * 24, uAdmin, 'FAQ_AJOUTEE', 'FAQ', 'faq-retrait', null, null, { question: 'Comment retirer mon épargne ?' }],
+  [2 * 24, uGest, 'KYC_A_COMPLETER', 'CLIENT_KYC', 'dossier-ancien-4', 'emf-demo', null, { demande: 'Verso de la pièce' }],
+];
+for (const [i, [h, acteur, action, objetType, objetId, emfId, avant, apres]] of HISTORIQUE.entries()) {
+  await db.doc(`journal_audit/seed-historique-${String(i).padStart(2, '0')}`).set({
+    horodatage: ilYa(h), acteur_type: 'PERSONNEL', acteur_id: acteur, action, objet_type: objetType, objet_id: objetId,
+    valeur_avant: avant, valeur_apres: apres, ...(emfId ? { emf_id: emfId } : {}),
+  });
+}
+
+console.log(`✔ ${CLIENTS.length} clients, ${CLIENTS.filter((c) => c.dossier).length} dossiers à traiter, pièces déposées dans Storage, ${RECLAMATIONS.length} réclamations, 4 tontines, 2 collectes, ${Object.keys(VALIDATIONS).length} validations, ${HISTORIQUE.length} entrées d’historique du journal.`);
