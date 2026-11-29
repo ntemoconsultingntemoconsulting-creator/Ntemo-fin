@@ -32,6 +32,8 @@ import {
 import { actionsPossibles, formaterDuree, indicateurs, STATUTS_TERMINES, type Action } from '../../../services/reclamationsRegles';
 import { useMessage } from '../plateforme/usePlateforme';
 import { Delai, Fil, PastilleStatutReclamation, Redaction } from '../../commun/reclamations/Fil';
+import { LitigeTontine } from '../../commun/groupes/LitigeTontine';
+import { tontinesDuClient, type Tontine } from '../../../services/groupes';
 
 /** Nom affiché dans le fil pour la personne connectée. */
 function useNomAuteur() {
@@ -236,7 +238,21 @@ function Nouvelle() {
   const [objet, setObjet] = useState('');
   const [description, setDescription] = useState('');
   const [reference, setReference] = useState('');
+  const [tontineId, setTontineId] = useState('');
+  const [tontinesClient, setTontinesClient] = useState<Tontine[]>([]);
   const [tentative, setTentative] = useState(false);
+
+  // Litige de tontine : proposer les tontines dont le client est membre.
+  useEffect(() => {
+    if (!client || categorie !== 'TONTINE_LITIGE') return;
+    let actif = true;
+    tontinesDuClient(client.uid)
+      .then((t) => actif && setTontinesClient(t))
+      .catch(() => actif && setTontinesClient([]));
+    return () => {
+      actif = false;
+    };
+  }, [client, categorie]);
 
   useEffect(() => {
     clientsPourRecherche()
@@ -275,7 +291,7 @@ function Nouvelle() {
             try {
               const id = await creerReclamation(
                 client,
-                { canal, categorie, priorite, objet, description, reference_operation: reference || null },
+                { canal, categorie, priorite, objet, description, reference_operation: reference || null, tontine_id: tontineId || null },
                 auteur,
               );
               navigate(`../${id}`, { relative: 'path', state: { message: 'Réclamation enregistrée.' } });
@@ -341,6 +357,16 @@ function Nouvelle() {
             <ChampSelect libelle="Catégorie" valeur={categorie} options={CATEGORIES_RECLAMATION} libelles={LIBELLES_CATEGORIE} onChange={setCategorie} />
             <ChampSelect libelle="Priorité" valeur={priorite} options={PRIORITES} libelles={LIBELLES_PRIORITE} onChange={setPriorite} />
             <Champ libelle="Référence de l’opération" valeur={reference} onChange={setReference} aide="Facultatif : n° de reçu ou référence mobile money." />
+            {categorie === 'TONTINE_LITIGE' && client && (
+              <ChampSelect
+                libelle="Tontine concernée"
+                valeur={tontineId}
+                options={['', ...tontinesClient.map((t) => t.id)]}
+                libelles={{ '': tontinesClient.length ? '— Choisir —' : 'Aucune tontine pour ce client', ...Object.fromEntries(tontinesClient.map((t) => [t.id, t.nom])) }}
+                onChange={setTontineId}
+                aide="L’historique de ses paiements sera joint à la réclamation (SUP-05)."
+              />
+            )}
           </div>
           <Champ libelle="Objet" required valeur={objet} onChange={setObjet} erreur={visibles.objet} maxLength={150} placeholder="ex. Dépôt de 10 000 FCFA non crédité" />
           <div className="champ">
@@ -451,6 +477,7 @@ function Detail() {
               </p>
             )}
           </div>
+          {rec.tontine_id && <LitigeTontine tontineId={rec.tontine_id} />}
           {rec.reponse_emf && (
             <div className="carte carte-info">
               <h3>Réponse de l’EMF</h3>

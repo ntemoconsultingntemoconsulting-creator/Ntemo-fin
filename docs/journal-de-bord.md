@@ -15,8 +15,9 @@ Le plan général (12 étapes pour l'interface web) se trouve dans [analyse-mode
 | 3 | Offres et commissions, TVA, documents légaux, FAQ, annonces | ✅ Terminée |
 | 4 | Clients et KYC dans le portail EMF | ✅ Terminée |
 | 5 | Registre financier (cœur, PostgreSQL) | 🟡 Partie 1 terminée : le registre et ses garanties |
-| 8 | Réclamations : support NTÊMO et escalade à l'EMF | ✅ Terminée (litiges de tontine : avec l'étape 6) |
-| 5 (suite), 6, 7, 9 à 12 | Mise en ligne du registre, écrans des opérations, tontines, validations, rapprochement, conformité, facturation, tableaux de bord | À venir |
+| 6 | Tontines et collectes : moteur, supervision EMF, litiges | ✅ Terminée (lecture ; création depuis l'application mobile) |
+| 8 | Réclamations : support NTÊMO et escalade à l'EMF | ✅ Terminée |
+| 5 (suite), 7, 9 à 12 | Mise en ligne du registre, écrans des opérations, validations, rapprochement, conformité, facturation, tableaux de bord | À venir |
 
 ---
 
@@ -401,6 +402,55 @@ Nous avons avancé sur l'étape 8 avant la fin de l'étape 5 : elle ne dépend p
 
 ---
 
+## Étape 6 : tontines et collectes (29/11/2026)
+
+### Le moteur des tontines
+
+C'est le cœur de l'étape : le « moteur de gestion des tontines » que le cahier des charges cite parmi les prérequis techniques. À partir des paramètres d'une tontine et des paiements reçus, il calcule :
+
+- **le calendrier des tours** : hebdomadaire, tous les 15 jours ou mensuel. En mensuel, une tontine commencée le 31 janvier passe correctement par le 28 (ou 29) février ;
+- **l'ordre de passage** : fixé par le créateur, ou **tiré au sort de façon vérifiable** (TON-02). Le tirage part d'une « graine » publiée aux membres. N'importe qui peut le refaire et doit obtenir le même ordre, ce qui protège la confiance dans le tirage ;
+- **pour chaque membre et chaque tour** : payé à temps, payé en retard, couvert par la garantie, dans le délai de grâce, en retard ;
+- **pour chaque tour** : la cagnotte, la commission (1 %), le net versé au bénéficiaire et l'état (versé, en défaut…) ;
+- **les garanties** (TON-04, RG-06) : versées, utilisées pour couvrir des retards, restant bloquées. Elles ne sont restituées qu'**en fin de cycle**, déduction faite des pénalités ;
+- **le risque principal** relevé dans la présentation : un membre **déjà servi** qui cesse de payer. L'écran indique si sa garantie peut couvrir le retard, ou si la perte retomberait sur le groupe ;
+- **la fiabilité de chaque membre** (TON-10) et le **taux de défaut** de la tontine, qui est un indicateur du cahier (§ 1.3).
+
+Le moteur est un code sans dépendance, testé seul. Le même servira au serveur pour les vrais versements.
+
+### Les écrans
+
+**Portail EMF > Tontines et collectes** (EMF-12, TON-08) :
+- **la liste des tontines** de ses clients, les tontines à risque en premier, avec le taux de défaut et l'avancement ;
+- **le détail d'une tontine** : un tableau « qui a payé, qui a reçu » (membres × tours, avec un code couleur), les tours, les garanties et la fiabilité, l'ordre de passage ;
+- **les collectes** : montant collecté, progression vers l'objectif, solde du compte de groupe, retraits avec leurs **deux validations** (trésorier et second responsable, RG-07), contributions. **L'anonymat** choisi par un contributeur est respecté.
+
+**Litiges de tontine** (SUP-05) : lorsque le support enregistre une réclamation de catégorie « Litige de tontine », il choisit la tontine concernée parmi celles du client. L'**historique complet des paiements** est alors joint à la réclamation, et l'EMF le voit aussi si la réclamation lui est escaladée.
+
+### Ce qui est garanti
+
+- **Lecture seule depuis le web.** Les tontines et collectes sont créées par l'application mobile ; les paiements sont le reflet du registre financier, écrits par le serveur. Personne ne peut modifier une tontine ou un paiement depuis le portail.
+- **Cloisonnement.** Un EMF ne voit que les groupes de ses clients ; un client, seulement les groupes dont il est membre.
+- **Un litige ne peut viser qu'une tontine dont le client est membre** (vérifié par la base).
+
+### Comment c'est vérifié
+
+1. **65 tests des règles de sécurité** (3 nouveaux).
+2. **35 tests de calcul** (8 nouveaux sur le moteur) : calendrier, tirage reproductible, statuts, commissions, risque, fiabilité, garanties, membre exclu, collecte.
+3. **Un parcours complet dans le navigateur** (9 vérifications). Il vérifie notamment que l'ordre de passage affiché est **exactement** celui recalculé indépendamment à partir de la graine publiée.
+
+**Une erreur relevée à la relecture des captures et corrigée.** L'alerte de risque affirmait que « la garantie couvre ces retards » pour un membre qui n'avait **jamais versé** sa garantie. Elle indique maintenant la couverture réelle : couvert, partiellement couvert, ou perte pour le groupe.
+
+Les trois parcours du dépôt (réclamations, KYC, tontines) ont été rejoués : 28 vérifications, aucune erreur.
+
+### Ce qui reste
+
+- **La création des tontines et collectes, et les paiements réels** : avec l'application mobile et le serveur (étape 5).
+- **La validation des retraits de collecte** (RG-07) par l'EMF au-delà de son seuil : étape 7.
+- **À faire valider avec l'EMF et les futurs utilisateurs** : la règle « tous les membres cotisent à chaque tour, y compris le bénéficiaire », le délai de grâce et le montant des pénalités par défaut, et la proposition de mobiliser la garantie d'un membre en défaut.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -436,6 +486,7 @@ Avec les émulateurs démarrés, les données de démonstration fraîches et le 
 cd tests-e2e && npm install
 node parcours-reclamations.mjs   # puis, sur les mêmes données :
 node parcours-kyc.mjs
+node parcours-tontines.mjs
 ```
 Les captures d'écran sont enregistrées dans `tests-e2e/captures/`.
 

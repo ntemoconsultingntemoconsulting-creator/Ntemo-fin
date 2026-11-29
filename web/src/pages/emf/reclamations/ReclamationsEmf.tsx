@@ -17,6 +17,7 @@ import {
 } from '../../../services/reclamations';
 import { useMessage } from '../../admin/plateforme/usePlateforme';
 import { Delai, Fil, PastilleStatutReclamation, Redaction } from '../../commun/reclamations/Fil';
+import { LitigeTontine } from '../../commun/groupes/LitigeTontine';
 
 /**
  * Réclamations escaladées à l'EMF : il ne voit que celles que le support NTÊMO lui a transmises,
@@ -183,6 +184,7 @@ function Detail() {
               </p>
             )}
           </div>
+          {rec.tontine_id && <LitigeTontine tontineId={rec.tontine_id} />}
           <div className="carte">
             <h3>Historique</h3>
             <Fil messages={fil} />

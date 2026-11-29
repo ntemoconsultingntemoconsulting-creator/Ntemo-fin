@@ -66,6 +66,8 @@ export interface Reclamation {
   objet: string;
   description: string;
   reference_operation: string | null;
+  /** Litige de tontine (SUP-05) : la tontine concernée, dont le client est membre. */
+  tontine_id?: string | null;
   canal: Canal;
   statut: StatutReclamation;
   assigne_a: string | null;
@@ -147,7 +149,15 @@ export const chiffres = (t: string) => t.replace(/\D/g, '');
 /** Enregistre une réclamation reçue par le support (téléphone, WhatsApp, agence, e-mail). */
 export async function creerReclamation(
   client: ClientRecherche,
-  p: { categorie: CategorieReclamation; priorite: Priorite; objet: string; description: string; reference_operation: string | null; canal: Exclude<Canal, 'APP'> },
+  p: {
+    categorie: CategorieReclamation;
+    priorite: Priorite;
+    objet: string;
+    description: string;
+    reference_operation: string | null;
+    canal: Exclude<Canal, 'APP'>;
+    tontine_id?: string | null;
+  },
   auteurNom: string,
 ): Promise<string> {
   const uid = moi();
@@ -164,6 +174,7 @@ export async function creerReclamation(
     objet: p.objet.trim(),
     description: p.description.trim(),
     reference_operation: p.reference_operation?.trim() || null,
+    ...(p.categorie === 'TONTINE_LITIGE' && p.tontine_id ? { tontine_id: p.tontine_id } : {}),
     canal: p.canal,
     statut: 'OUVERTE',
     assigne_a: null,

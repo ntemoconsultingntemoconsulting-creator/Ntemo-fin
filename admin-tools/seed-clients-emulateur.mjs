@@ -160,4 +160,110 @@ for (const r of RECLAMATIONS) {
   }
 }
 
-console.log(`✔ ${CLIENTS.length} clients, ${CLIENTS.filter((c) => c.dossier).length} dossiers à traiter, pièces déposées dans Storage, ${RECLAMATIONS.length} réclamations.`);
+// ---------- Tontines et collectes de démonstration (étape 6) ----------
+// Même tirage au sort que l'application (web/src/services/moteurTontine.ts) : vérifiable.
+function empreinte(texte) {
+  let h = 0x811c9dc5;
+  for (const c of new TextEncoder().encode(texte)) { h ^= c; h = Math.imul(h, 0x01000193) >>> 0; }
+  return h;
+}
+function tirageAuSort(uids, graine) {
+  const liste = [...uids].sort();
+  let a = empreinte(`${graine}|${liste.join(',')}`) >>> 0;
+  const alea = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  for (let i = liste.length - 1; i > 0; i--) { const j = Math.floor(alea() * (i + 1)); [liste[i], liste[j]] = [liste[j], liste[i]]; }
+  return liste;
+}
+const parUid = Object.fromEntries(CLIENTS.map((c) => [c.uid, c]));
+const membre = (uid, rang) => ({ uid, nom: `${parUid[uid].prenoms} ${parUid[uid].nom}`, telephone: parUid[uid].tel, rang, statut: 'ACTIF' });
+
+async function creerTontine(id, t, paiements) {
+  await db.doc(`tontines/${id}`).set({ ...t, membres_uids: t.membres.map((m) => m.uid), created_at: ilYa(24 * 40) });
+  for (const [i, p] of paiements.entries()) {
+    await db.doc(`tontines/${id}/paiements/p${String(i).padStart(3, '0')}`).set({ ...p, operation_id: `demo-${id}-${i}` });
+  }
+}
+
+// 1. Tontine Famille : tirage au sort, membre déjà servi en défaut, un retard payé, tour en cours.
+{
+  const graine = 'tontine-famille-2026';
+  const ordre = tirageAuSort(['client-jean', 'client-sarah', 'client-paul', 'client-pierre', 'client-grace'], graine);
+  const membres = ordre.map((uid, i) => membre(uid, i + 1));
+  const debut = jour(-22);
+  const dateTour = (n) => jour(-22 + (n - 1) * 7);
+  const P = [];
+  for (const m of membres) if (m.uid !== 'client-grace') P.push({ type: 'GARANTIE_DEPOT', tour: null, membre_uid: m.uid, montant: 10000, date: jour(-23) });
+  for (const m of membres) P.push({ type: 'COTISATION', tour: 1, membre_uid: m.uid, montant: 10000, date: dateTour(1) });
+  P.push({ type: 'VERSEMENT_TOUR', tour: 1, membre_uid: membres[0].uid, montant: 49500, date: jour(-21) });
+  for (const [i, m] of membres.entries()) P.push({ type: 'COTISATION', tour: 2, membre_uid: m.uid, montant: 10000, date: i === 3 ? jour(-11) : dateTour(2) });
+  P.push({ type: 'VERSEMENT_TOUR', tour: 2, membre_uid: membres[1].uid, montant: 49500, date: jour(-10) });
+  // Tour 3 : le premier servi ne paie plus.
+  for (const m of membres.slice(1)) P.push({ type: 'COTISATION', tour: 3, membre_uid: m.uid, montant: 10000, date: dateTour(3) });
+  // Tour 4 (hier, délai de grâce en cours) : deux paiements.
+  for (const m of membres.slice(1, 3)) P.push({ type: 'COTISATION', tour: 4, membre_uid: m.uid, montant: 10000, date: jour(-1) });
+  await creerTontine('tontine-famille', {
+    emf_id: 'emf-demo', nom: 'Tontine Famille', description: 'Entre proches, tout est plus simple !', createur_uid: 'client-jean', createur_nom: 'Jean MOUKALA',
+    montant_cotisation: 10000, frequence: 'HEBDOMADAIRE', date_debut: debut, mode_ordre: 'TIRAGE', graine_tirage: graine,
+    montant_garantie: 10000, taux_commission: 1, penalite_retard: 500, delai_grace_jours: 2, statut: 'EN_COURS', membres,
+  }, P);
+}
+
+// 2. Tontine des commerçants : mensuelle, ordre fixe, en bonne santé.
+{
+  const membres = [membre('client-sarah', 1), membre('client-pierre', 2), membre('client-paul', 3), membre('client-jean', 4)];
+  const P = membres.map((m) => ({ type: 'GARANTIE_DEPOT', tour: null, membre_uid: m.uid, montant: 25000, date: jour(-46) }));
+  for (const [n, decalage] of [[1, -45], [2, -15]]) {
+    for (const m of membres) P.push({ type: 'COTISATION', tour: n, membre_uid: m.uid, montant: 25000, date: jour(decalage) });
+    P.push({ type: 'VERSEMENT_TOUR', tour: n, membre_uid: membres[n - 1].uid, montant: 99000, date: jour(decalage + 1) });
+  }
+  await creerTontine('tontine-commercants', {
+    emf_id: 'emf-demo', nom: 'Tontine des commerçants de Poto-Poto', description: null, createur_uid: 'client-sarah', createur_nom: 'Sarah LOEMBA',
+    montant_cotisation: 25000, frequence: 'MENSUELLE', date_debut: jour(-45), mode_ordre: 'FIXE', graine_tirage: null,
+    montant_garantie: 25000, taux_commission: 1, penalite_retard: 1000, delai_grace_jours: 3, statut: 'EN_COURS', membres,
+  }, P);
+}
+
+// 3. Tontine en recrutement.
+await creerTontine('tontine-jeunes', {
+  emf_id: 'emf-demo', nom: 'Tontine Jeunes actifs', description: 'Épargne pour projets', createur_uid: 'client-pierre', createur_nom: 'Pierre NGOMA',
+  montant_cotisation: 5000, frequence: 'QUINZAINE', date_debut: jour(10), mode_ordre: 'TIRAGE', graine_tirage: null,
+  montant_garantie: 5000, taux_commission: 1, penalite_retard: 250, delai_grace_jours: 2, statut: 'RECRUTEMENT', membres: [membre('client-pierre', 1)],
+}, []);
+
+// 4. Tontine d'un autre EMF (cloisonnement).
+await creerTontine('tontine-autre', {
+  emf_id: 'emf-autre', nom: 'Tontine Autre EMF', description: null, createur_uid: 'client-autre', createur_nom: 'Albert AUTRE-EMF',
+  montant_cotisation: 5000, frequence: 'HEBDOMADAIRE', date_debut: jour(-7), mode_ordre: 'FIXE', graine_tirage: null,
+  montant_garantie: 0, taux_commission: 1, penalite_retard: 0, delai_grace_jours: 2, statut: 'EN_COURS', membres: [membre('client-autre', 1)],
+}, []);
+
+// Collectes.
+async function creerCollecte(id, c, contributions, retraits) {
+  await db.doc(`collectes/${id}`).set({ ...c, created_at: ilYa(24 * 20) });
+  for (const [i, x] of contributions.entries()) await db.doc(`collectes/${id}/contributions/c${i}`).set(x);
+  for (const [i, x] of retraits.entries()) await db.doc(`collectes/${id}/retraits/r${i}`).set(x);
+}
+await creerCollecte('collecte-mariage', {
+  emf_id: 'emf-demo', titre: 'Mariage de Jean et Sarah', description: 'Ensemble pour célébrer !', categorie: 'MARIAGE',
+  createur_uid: 'client-paul', createur_nom: 'Paul MAKAYA', montant_objectif: 500000, date_cloture: jour(25), taux_commission: 1, statut: 'OUVERTE',
+  tresorier: { uid: 'client-paul', nom: 'Paul MAKAYA' }, validateur: { uid: 'client-pierre', nom: 'Pierre NGOMA' },
+  membres_uids: ['client-paul', 'client-pierre', 'client-jean', 'client-sarah'],
+}, [
+  { contributeur_uid: 'client-paul', nom: 'Paul MAKAYA', montant: 100000, date: jour(-18), anonyme: false },
+  { contributeur_uid: 'client-pierre', nom: 'Pierre NGOMA', montant: 50000, date: jour(-15), anonyme: false },
+  { contributeur_uid: null, nom: 'Anonyme', montant: 75000, date: jour(-10), anonyme: true },
+  { contributeur_uid: null, nom: 'Tante Albertine (invitée)', montant: 25000, date: jour(-4), anonyme: false },
+], [
+  { montant: 80000, commission: 800, motif: 'Acompte pour la salle', beneficiaire: 'Salle des fêtes La Concorde', statut: 'EXECUTE', date: jour(-8),
+    validations: [{ uid: 'client-paul', nom: 'Paul MAKAYA', role: 'TRESORIER', date: jour(-9) }, { uid: 'client-pierre', nom: 'Pierre NGOMA', role: 'VALIDATEUR', date: jour(-8) }] },
+  { montant: 60000, commission: 600, motif: 'Traiteur', beneficiaire: 'Traiteur Mama Ngouabi', statut: 'VALIDE_TRESORIER', date: jour(-1),
+    validations: [{ uid: 'client-paul', nom: 'Paul MAKAYA', role: 'TRESORIER', date: jour(-1) }] },
+]);
+await creerCollecte('collecte-deuil', {
+  emf_id: 'emf-demo', titre: 'Soutien à la famille NGOMA', description: 'Deuil', categorie: 'DEUIL',
+  createur_uid: 'client-sarah', createur_nom: 'Sarah LOEMBA', montant_objectif: null, date_cloture: jour(5), taux_commission: 1, statut: 'OUVERTE',
+  tresorier: { uid: 'client-sarah', nom: 'Sarah LOEMBA' }, validateur: { uid: 'client-jean', nom: 'Jean MOUKALA' },
+  membres_uids: ['client-sarah', 'client-jean'],
+}, [{ contributeur_uid: 'client-jean', nom: 'Jean MOUKALA', montant: 20000, date: jour(-2), anonyme: false }], []);
+
+console.log(`✔ ${CLIENTS.length} clients, ${CLIENTS.filter((c) => c.dossier).length} dossiers à traiter, pièces déposées dans Storage, ${RECLAMATIONS.length} réclamations, 4 tontines, 2 collectes.`);

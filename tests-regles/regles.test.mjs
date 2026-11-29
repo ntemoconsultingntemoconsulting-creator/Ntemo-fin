@@ -813,3 +813,54 @@ describe('Réclamations (étape 8)', () => {
     await assertFails(updateDoc(doc(db(SUPPORT), 'reclamations/r1/messages/m1'), { contenu: 'modifié' }));
   });
 });
+
+describe('Tontines et collectes (étape 6)', () => {
+  const GEST_B = { uid: 'gest-b', claims: { roles: ['GESTIONNAIRE_EMF'], emf_id: 'emf-b' } };
+  const MEMBRE = { uid: 'client-1', claims: {} };
+  const ETRANGER = { uid: 'client-9', claims: {} };
+
+  async function seed() {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const f = c.firestore();
+      await setDoc(doc(f, 'utilisateurs/client-1'), { emf_id: 'emf-a', nom: 'MOUKALA', prenoms: 'Jean' });
+      await setDoc(doc(f, 'tontines/t1'), { emf_id: 'emf-a', nom: 'Tontine Famille', membres_uids: ['client-1', 'client-2'] });
+      await setDoc(doc(f, 'tontines/t1/paiements/p1'), { type: 'COTISATION', tour: 1, membre_uid: 'client-1', montant: 10000 });
+      await setDoc(doc(f, 'tontines/t2'), { emf_id: 'emf-a', nom: 'Autre tontine', membres_uids: ['client-2'] });
+      await setDoc(doc(f, 'collectes/c1'), { emf_id: 'emf-a', titre: 'Mariage', membres_uids: ['client-1'] });
+      await setDoc(doc(f, 'collectes/c1/contributions/x'), { montant: 5000 });
+    });
+  }
+
+  test('lecture : membres, EMF du groupe, support NTÊMO et auditeur', async () => {
+    await seed();
+    for (const u of [MEMBRE, GESTIONNAIRE_A, SUPPORT, AUDITEUR]) {
+      await assertSucceeds(getDoc(doc(db(u), 'tontines/t1')));
+      await assertSucceeds(getDoc(doc(db(u), 'tontines/t1/paiements/p1')));
+      await assertSucceeds(getDoc(doc(db(u), 'collectes/c1/contributions/x')));
+    }
+  });
+
+  test('refus : non-membre, autre EMF, visiteur ; aucune écriture depuis le web', async () => {
+    await seed();
+    for (const u of [ETRANGER, GEST_B, null]) {
+      await assertFails(getDoc(doc(db(u), 'tontines/t1')));
+      await assertFails(getDoc(doc(db(u), 'tontines/t1/paiements/p1')));
+    }
+    await assertFails(setDoc(doc(db(SUPER_ADMIN), 'tontines/t3'), { emf_id: 'emf-a', membres_uids: [] }));
+    await assertFails(setDoc(doc(db(MEMBRE), 'tontines/t1/paiements/p2'), { type: 'COTISATION', montant: 10000 }));
+    await assertFails(updateDoc(doc(db(GESTIONNAIRE_A), 'collectes/c1'), { titre: 'Modifié' }));
+  });
+
+  test('litige : une réclamation ne vise qu’une tontine dont le client est membre', async () => {
+    await seed();
+    const rec = (tontine) => ({
+      numero: 'REC-20261129-TT01', utilisateur_id: 'client-1', emf_id: 'emf-a', client_nom: 'Jean MOUKALA', client_telephone: null,
+      categorie: 'TONTINE_LITIGE', priorite: 'NORMALE', objet: 'Tour non reçu', description: 'Je n’ai pas reçu mon tour.',
+      reference_operation: null, canal: 'TELEPHONE', statut: 'OUVERTE', assigne_a: null, assigne_nom: null, escaladee_le: null,
+      motif_escalade: null, reponse_emf: null, resolue_le: null, resolution: null, cree_par: SUPPORT.uid,
+      created_at: serverTimestamp(), updated_at: serverTimestamp(), updated_by: SUPPORT.uid, tontine_id: tontine,
+    });
+    await assertFails(setDoc(doc(db(SUPPORT), 'reclamations/r-t2'), rec('t2')));
+    await assertSucceeds(setDoc(doc(db(SUPPORT), 'reclamations/r-t1'), rec('t1')));
+  });
+});

@@ -354,6 +354,36 @@ service cloud.firestore {
       allow create, delete: if false;
     }
 
+    // ---------- Tontines et collectes (étape 6) [TON-08, COT-03, EMF-12] ----------
+    // Créées depuis l'application mobile et alimentées par le serveur (reflet du registre financier) :
+    // aucune écriture depuis le web. Lecture : les membres, l'EMF du groupe, le support NTÊMO
+    // (litiges, SUP-05) et les auditeurs.
+
+    function lectureGroupe(d) {
+      return supportNtemo() || aRole('AUDITEUR')
+        || membreEmf(d.emf_id)
+        || (connecte() && request.auth.uid in d.membres_uids);
+    }
+
+    match /tontines/{id} {
+      allow read: if lectureGroupe(resource.data);
+      allow write: if false;
+      match /paiements/{pid} {
+        allow read: if lectureGroupe(get(/databases/$(database)/documents/tontines/$(id)).data);
+        allow write: if false;
+      }
+    }
+
+    match /collectes/{id} {
+      allow read: if lectureGroupe(resource.data);
+      allow write: if false;
+      match /{sous}/{sid} {
+        allow read: if sous in ['contributions', 'retraits']
+          && lectureGroupe(get(/databases/$(database)/documents/collectes/$(id)).data);
+        allow write: if false;
+      }
+    }
+
     // ---------- Réclamations (étape 8) [SUP-02..05] ----------
     // Le support NTÊMO traite ; l'EMF ne voit que les réclamations qu'on lui a escaladées (et de ses
     // clients) ; le client voit les siennes et les seuls messages publics.
@@ -370,7 +400,7 @@ service cloud.firestore {
                'numero', 'utilisateur_id', 'emf_id', 'client_nom', 'client_telephone', 'categorie', 'priorite',
                'objet', 'description', 'reference_operation', 'canal', 'statut', 'assigne_a', 'assigne_nom',
                'escaladee_le', 'motif_escalade', 'reponse_emf', 'resolue_le', 'resolution', 'cree_par',
-               'created_at', 'updated_at', 'updated_by'])
+               'created_at', 'updated_at', 'updated_by', 'tontine_id'])
         && texte(d.numero, 8, 30)
         && texte(d.utilisateur_id, 1, 128)
         && texte(d.emf_id, 2, 31)
@@ -380,6 +410,7 @@ service cloud.firestore {
         && texte(d.objet, 3, 150)
         && texte(d.description, 5, 4000)
         && texteOptionnel(d, 'reference_operation', 120)
+        && texteOptionnel(d, 'tontine_id', 128)
         && d.canal in ['APP', 'TELEPHONE', 'WHATSAPP', 'AGENCE', 'EMAIL']
         && d.statut in ['OUVERTE', 'EN_COURS', 'ATTENTE_CLIENT', 'ESCALADEE_EMF', 'RESOLUE', 'REJETEE', 'CLOTUREE'];
     }
@@ -400,6 +431,10 @@ service cloud.firestore {
         && request.resource.data.get('assigne_a', null) == null
         && get(/databases/$(database)/documents/utilisateurs/$(request.resource.data.utilisateur_id)).data.emf_id
            == request.resource.data.emf_id
+        // Un litige de tontine ne peut viser qu'une tontine dont le client est membre (SUP-05).
+        && (request.resource.data.get('tontine_id', null) == null
+            || request.resource.data.utilisateur_id in
+               get(/databases/$(database)/documents/tontines/$(request.resource.data.tontine_id)).data.membres_uids)
         && ((supportNtemo() && request.resource.data.canal != 'APP')
             || (connecte() && request.resource.data.utilisateur_id == request.auth.uid
                 && request.resource.data.canal == 'APP' && request.resource.data.priorite == 'NORMALE'));

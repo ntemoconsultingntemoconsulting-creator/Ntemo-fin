@@ -1321,3 +1321,121 @@ pre.texte-document,
 .resultats-recherche button:hover {
   background: var(--fond);
 }
+
+/* ---------- Tontines et collectes ---------- */
+.tableau-cycle th[scope='row'] {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.9rem;
+  color: var(--texte);
+  background: var(--surface);
+  white-space: nowrap;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.tableau-cycle th[scope='col'] {
+  text-align: center;
+  padding: 0.5rem 0.4rem;
+}
+.tableau-cycle .tour-courant {
+  background: var(--info-fond);
+  color: var(--info);
+}
+.tableau-cycle td.cel {
+  text-align: center;
+  padding: 0.35rem;
+  position: relative;
+  min-width: 46px;
+}
+.cel {
+  display: inline-grid;
+  place-items: center;
+  font-weight: 700;
+}
+td.cel {
+  display: table-cell;
+}
+.legende-cycle .cel {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 4px;
+  margin: 0 0.15rem;
+}
+.cel-payee {
+  background: var(--vert-clair);
+  color: var(--vert);
+}
+.cel-retard-payee {
+  background: var(--avert-fond);
+  color: var(--avert);
+}
+.cel-garantie {
+  background: var(--info-fond);
+  color: var(--info);
+}
+.cel-a-payer {
+  background: var(--fond);
+  color: var(--texte-doux);
+}
+.cel-retard {
+  background: var(--erreur-fond);
+  color: var(--erreur);
+}
+.cel-a-venir,
+.cel-non-due {
+  color: var(--texte-doux);
+}
+td.cel-beneficiaire {
+  box-shadow: inset 0 0 0 2px var(--vert);
+}
+.badge-beneficiaire {
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  font-size: 0.65rem;
+  color: var(--vert);
+}
+.rang {
+  display: inline-grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  background: var(--bleu);
+  color: #fff;
+  font-size: 0.75rem;
+  margin-right: 0.3rem;
+}
+.ligne-risque > td:first-child,
+.ligne-risque > th:first-child {
+  box-shadow: inset 4px 0 0 var(--erreur);
+}
+.legende-cycle {
+  margin: 0;
+  font-size: 0.85rem;
+}
+.pile > h3 {
+  margin: 0.5rem 0 0;
+}
+.barre-progression {
+  position: relative;
+  height: 1.6rem;
+  border-radius: 999px;
+  background: var(--fond);
+  border: 1px solid var(--bordure);
+  overflow: hidden;
+}
+.barre-progression > div {
+  height: 100%;
+  background: linear-gradient(90deg, var(--bleu), var(--vert));
+}
+.barre-progression > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--texte);
+}
