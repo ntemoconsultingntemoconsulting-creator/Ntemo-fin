@@ -2,6 +2,7 @@ import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore';
 import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'firebase/storage';
+import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions';
 import { getAnalytics, isSupported, type Analytics } from 'firebase/analytics';
 
 const firebaseConfig = {
@@ -19,6 +20,8 @@ let app: FirebaseApp;
 let auth: Auth | null = null;
 let db: Firestore | null = null;
 let storage: FirebaseStorage | null = null;
+/** Cloud Functions (registre financier), dans la même région que Firestore. */
+let functions: Functions | null = null;
 let analytics: Analytics | null = null;
 let isConfigured = false;
 
@@ -34,12 +37,14 @@ try {
   auth = getAuth(app);
   db = getFirestore(app);
   storage = getStorage(app);
+  functions = getFunctions(app, 'africa-south1');
   isConfigured = true;
 
   if (modeEmulateurs) {
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
     connectFirestoreEmulator(db, '127.0.0.1', 8080);
     connectStorageEmulator(storage, '127.0.0.1', 9199);
+    connectFunctionsEmulator(functions, '127.0.0.1', 5001);
     console.info('Firebase : mode émulateur (données locales)');
   } else if (typeof window !== 'undefined') {
     isSupported().then((supported) => {
@@ -53,4 +58,4 @@ try {
   app = {} as FirebaseApp;
 }
 
-export { app, auth, db, storage, analytics, isConfigured, firebaseConfig };
+export { app, auth, db, storage, functions, analytics, isConfigured, firebaseConfig };

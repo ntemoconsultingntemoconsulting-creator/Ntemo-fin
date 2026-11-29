@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { echelleRonde } from '../services/tableauDeBord';
 
 /**
  * Graphiques à une seule série, en HTML/CSS (pas de bibliothèque) :
@@ -39,13 +40,25 @@ function Tableau({ titre, points, entete }: { titre: string; points: Point[]; en
 }
 
 /** Colonnes verticales (évolution dans le temps). Étiquettes de valeur : la dernière et la plus haute. */
-export function Colonnes({ titre, points, entete, labelTous = 2 }: { titre: string; points: Point[]; entete: [string, string]; labelTous?: number }) {
+export function Colonnes({
+  titre,
+  points,
+  entete,
+  labelTous = 2,
+  format = (n) => n.toLocaleString('fr-FR'),
+}: {
+  titre: string;
+  points: Point[];
+  entete: [string, string];
+  labelTous?: number;
+  /** Format des graduations et des étiquettes (ex. montants abrégés « 1,2 M »). */
+  format?: (n: number) => string;
+}) {
   const id = useId();
   const [actif, setActif] = useState<number | null>(null);
   const max = Math.max(1, ...points.map((p) => p.valeur));
   const iMax = points.findIndex((p) => p.valeur === max);
-  // Échelle entière : la mi-hauteur doit tomber sur un nombre rond (pas de « 1, 1, 0 »).
-  const echelle = max > 1 && max % 2 ? max + 1 : max;
+  const echelle = echelleRonde(max);
   const graduations = echelle >= 2 ? [echelle, echelle / 2, 0] : [echelle, 0];
 
   return (
@@ -56,7 +69,7 @@ export function Colonnes({ titre, points, entete, labelTous = 2 }: { titre: stri
       <div className="colonnes" role="list">
         <div className="colonnes-grille" aria-hidden="true">
           {graduations.map((g, i) => (
-            <span key={i}>{g.toLocaleString('fr-FR')}</span>
+            <span key={i}>{format(g)}</span>
           ))}
         </div>
         {points.map((p, i) => {
@@ -75,7 +88,7 @@ export function Colonnes({ titre, points, entete, labelTous = 2 }: { titre: stri
             >
               <div className="colonne-zone">
                 <div className="colonne-barre" style={{ height: `${(p.valeur / echelle) * 100}%` }}>
-                  {montrer && <span className="colonne-valeur">{p.valeur.toLocaleString('fr-FR')}</span>}
+                  {montrer && <span className="colonne-valeur">{format(p.valeur)}</span>}
                 </div>
                 {actif === i && (
                   <div className="infobulle" role="tooltip">

@@ -36,8 +36,10 @@ const absent = (t, liste) => liste.filter((x) => t.includes(x));
 
 // Gestionnaire (aussi valideur) : tout son périmètre, sauf l'anti-blanchiment.
 const g = await nouvellePage();
-const tg = await tableau(g, 'gestionnaire@demo.local');
-attendre(tg, ['Portail EMF Démo', 'À traiter aujourd’hui', 'd’identité à vérifier', 'par NTÊMO', 'clients ·', 'identité vérifiée', 'taux de défaut', 'Inscriptions par semaine', 'Encours et opérations']);
+await tableau(g, 'gestionnaire@demo.local');
+await g.waitForFunction(() => document.body.innerText.includes('encours dû aux clients'), { timeout: 15000 });
+const tg = await texte(g);
+attendre(tg, ['Portail EMF Démo', 'À traiter aujourd’hui', 'd’identité à vérifier', 'par NTÊMO', 'clients ·', 'identité vérifiée', 'taux de défaut', 'Inscriptions par semaine', 'Encours et opérations', '1 955 800 FCFA']);
 const fuite = absent(tg, ['anti-blanchiment', 'Albert']);
 ok(`gestionnaire : dossiers à vérifier, réclamations escaladées, signatures, tontines, graphiques ; anti-blanchiment ${fuite.length ? `VISIBLE (${fuite}) !` : 'invisible'}`);
 const lignes = await g.$$eval('.carte-attention li', (l) => l.map((x) => x.innerText));

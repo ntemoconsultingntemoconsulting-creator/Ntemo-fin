@@ -1752,3 +1752,115 @@ td.cel-beneficiaire {
 .grille-periode {
   max-width: 520px;
 }
+
+/* ---------- Registre (comptes et opérations) ---------- */
+.pastille-erreur {
+  background: var(--erreur-fond);
+  color: var(--erreur);
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.montant-entrant {
+  color: var(--vert);
+}
+.liste-simple {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.filtre-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--texte-doux);
+}
+.filtre-date input {
+  font: inherit;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--texte);
+}
+.centre {
+  align-self: center;
+}
+.tableau tfoot th {
+  border-top: 2px solid var(--bordure);
+}
+/* Boutons groupés (choix de période) */
+.segments {
+  display: inline-flex;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.segments button {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.45rem 0.8rem;
+  border: 0;
+  background: none;
+  color: var(--texte);
+  cursor: pointer;
+}
+.segments button + button {
+  border-left: 1px solid var(--bordure);
+}
+.segments button.actif {
+  background: var(--bleu);
+  color: #fff;
+  font-weight: 600;
+}
+.carte-attention h3 {
+  font-size: 0.95rem;
+  margin: 1rem 0 0.4rem;
+}
+/* Détail d'une opération : les écritures (tableau) ont besoin de plus de place que les informations. */
+.examen.examen-ecritures {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+}
+@media (max-width: 1100px) {
+  .examen.examen-ecritures {
+    grid-template-columns: 1fr;
+  }
+}
+.tableau th.num {
+  text-align: right;
+}
+/* Carte avec titre et lien à droite ; rangée de chiffres clés dans une carte. */
+.entete-carte {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+.entete-carte h2 {
+  margin: 0;
+}
+.chiffres {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 1rem;
+}
+.chiffres div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.chiffres strong {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.chiffres span {
+  font-size: 0.85rem;
+  color: var(--texte-doux);
+}

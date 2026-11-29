@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useAuth } from '../../../auth/AuthProvider';
 import { ROLES } from '../../../auth/roles';
 import { Barres, Colonnes } from '../../../components/Graphiques';
+import { FinancesEmf } from '../../../components/IndicateursFinanciers';
 import { formaterDuree } from '../../../services/reclamationsRegles';
 import { aujourdhui } from '../../../services/referentielEmf';
 import { parNiveau, parSemaine, part } from '../../../services/tableauDeBord';
@@ -193,15 +194,7 @@ export function TableauDeBordEmf() {
             </div>
           )}
 
-          {roles?.includes(ROLES.GESTIONNAIRE_EMF) && (
-            <div className="carte carte-info">
-              <h2>Encours et opérations</h2>
-              <p>
-                Encours d’épargne, dépôts et retraits du jour, soldes des comptes marchands MTN et Airtel : ils s’afficheront ici dès que
-                le registre financier sera branché (étape 5), calculés à partir des opérations réelles.
-              </p>
-            </div>
-          )}
+          {roles?.includes(ROLES.GESTIONNAIRE_EMF) && emfId && <FinancesEmf emfId={emfId} />}
         </div>
       )}
     </section>

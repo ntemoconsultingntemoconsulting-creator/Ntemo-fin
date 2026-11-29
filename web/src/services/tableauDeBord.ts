@@ -37,3 +37,32 @@ export function parNiveau(niveaux: readonly number[]): { niveau: number; nombre:
 export function part(n: number, total: number): number | null {
   return total ? Math.round((n / total) * 100) : null;
 }
+
+/** Décale une date (AAAA-MM-JJ) de `n` jours. */
+export function decalerJour(jour: string, n: number): string {
+  const d = new Date(`${jour}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Série journalière complète entre `du` et `au` (inclus) : les jours sans valeur valent 0,
+ * pour qu'un graphique ne fasse pas disparaître les jours creux.
+ */
+export function serieJournaliere<T extends { jour: string }>(du: string, au: string, valeurs: readonly T[], zero: Omit<T, 'jour'>): T[] {
+  const parJour = new Map(valeurs.map((v) => [v.jour, v]));
+  const serie: T[] = [];
+  for (let j = du; j <= au; j = decalerJour(j, 1)) serie.push(parJour.get(j) ?? ({ ...zero, jour: j } as T));
+  return serie;
+}
+
+/**
+ * Haut de l'axe : un nombre rond dont la moitié est aussi un nombre rond.
+ * Petites valeurs : entier pair (pas de « 1, 1, 0 ») ; au-delà de 10 : 1, 2 ou 5 × 10^k (20, 50, 2 000 000…).
+ */
+export function echelleRonde(max: number): number {
+  if (max <= 10) return max > 1 && max % 2 ? max + 1 : Math.max(1, max);
+  const puissance = 10 ** Math.floor(Math.log10(max));
+  for (const m of [1, 2, 5, 10]) if (m * puissance >= max) return m * puissance;
+  return 10 * puissance;
+}

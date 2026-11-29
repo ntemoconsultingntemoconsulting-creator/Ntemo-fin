@@ -33,11 +33,13 @@ async function tableau(page, email) {
 // Super admin : tout est visible.
 const s = await nouvellePage();
 await tableau(s, 'superadmin@demo.local');
+// Les chiffres financiers viennent du registre (Cloud Functions), chargés à part.
+await s.waitForFunction(() => document.body.innerText.includes('déposés par mobile money'), { timeout: 15000 });
 const t = await texte(s);
-for (const attendu of ['clients inscrits', 'identité vérifiée', 'EMF partenaires actifs', 'réclamations résolues sous 48 h', 'taux de défaut des tontines', 'Inscriptions par semaine', 'Clients par niveau', 'Par EMF partenaire', 'Indicateurs financiers']) {
+for (const attendu of ['clients inscrits', 'identité vérifiée', 'EMF partenaires actifs', 'réclamations résolues sous 48 h', 'taux de défaut des tontines', 'Inscriptions par semaine', 'Clients par niveau', 'Par EMF partenaire', 'Indicateurs financiers · 30 derniers jours', 'déposés par mobile money']) {
   if (!t.includes(attendu)) throw new Error(`absent du tableau de bord : ${attendu}`);
 }
-ok('super admin : indicateurs clés, deux graphiques, tableau par EMF et emplacement des indicateurs financiers');
+ok('super admin : indicateurs clés, deux graphiques, tableau par EMF et indicateurs financiers du registre (30 jours)');
 const nbColonnes = await s.$$eval('.colonne', (c) => c.length);
 const nbBarres = await s.$$eval('.barre-ligne', (c) => c.length);
 ok(`graphiques : ${nbColonnes} semaines, ${nbBarres} niveaux de vérification`);

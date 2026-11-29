@@ -1,0 +1,149 @@
+/**
+ * Remplit le registre de DÉVELOPPEMENT avec 45 jours d'opérations de démonstration, cohérentes
+ * avec les clients de l'émulateur Firestore (admin-tools/seed-clients-emulateur.mjs) :
+ * seuls Paul et Sarah (EMF Démo) ont un compte d'épargne ouvert.
+ *
+ *   node outils/pg-dev.ts demarrer && node outils/seed-registre.ts
+ *
+ * Toutes les opérations passent par le VRAI registre (mêmes règles qu'en production) : soldes,
+ * partie double et idempotence sont donc exacts par construction. Seule entorse, propre à la
+ * démonstration : à la fin, les DATES sont reculées pour étaler l'historique sur 45 jours.
+ * Refuse de s'exécuter ailleurs que sur une base locale.
+ */
+import { creerPool, enTransaction, migrer } from '../src/base.ts';
+import {
+  alimenterCoffre,
+  demanderDepotMobileMoney,
+  demanderRetraitMobileMoney,
+  ouvrirCompte,
+  traiterConfirmation,
+  type Compte,
+  type Operateur,
+} from '../src/registre.ts';
+
+const URL_REGISTRE = process.env.REGISTRE_URL ?? 'postgresql://postgres@localhost:5433/ntemo';
+if (!/@(localhost|127\.0\.0\.1)[:/]/.test(URL_REGISTRE)) {
+  console.error('Base non locale : arrêt par sécurité.');
+  process.exit(1);
+}
+const pool = creerPool(URL_REGISTRE);
+
+// Repartir de zéro (développement uniquement) : le registre interdit toute suppression, on recrée le schéma.
+await pool.query('DROP SCHEMA IF EXISTS registre CASCADE');
+await migrer(pool);
+
+const EMF = 'emf-demo';
+const ouvrir = (uid: string, ref: string) =>
+  enTransaction(pool, (c) => ouvrirCompte(c, { emfId: EMF, type: 'EPARGNE_CLIENT', titulaireType: 'UTILISATEUR', titulaireId: uid, refCoreBanking: ref }));
+const paul = await ouvrir('client-paul', 'EMFD-000102');
+const sarah = await ouvrir('client-sarah', 'EMFD-000087');
+const coffreSarah = await enTransaction(pool, (c) =>
+  ouvrirCompte(c, { emfId: EMF, type: 'COFFRE', titulaireType: 'UTILISATEUR', titulaireId: 'client-sarah', compteParentId: sarah.id }),
+);
+
+const NUMEROS: Record<string, string> = { [paul.id]: '+242 06 555 00 11', [sarah.id]: '+242 05 444 12 12' };
+const OPERATEUR: Record<string, Operateur> = { [paul.id]: 'MTN', [sarah.id]: 'AIRTEL' };
+const maintenant = Date.now();
+const ilYa = (jours: number, heure = 10, minute = 0) => {
+  const d = new Date(maintenant - jours * 86_400_000);
+  d.setUTCHours(heure - 1, minute, 0, 0); // heure de Brazzaville (UTC+1)
+  return d;
+};
+
+/** Date voulue pour chaque opération (et ses opérations liées), appliquée à la fin. */
+const dates = new Map<string, Date>();
+let n = 0;
+const reference = (p: string) => `demo-${p}-${String(++n).padStart(4, '0')}`;
+const initiateur = (cpt: Compte) => ({ type: 'UTILISATEUR' as const, id: cpt.titulaire_id });
+const fraisRetrait = (m: number) => Math.max(100, Math.round(m * 0.01));
+
+async function depot(cpt: Compte, quand: Date, montant: number, issue: 'OK' | 'ECHEC' | 'ATTENTE' | 'MONTANT_FAUX', motif?: string) {
+  const op = OPERATEUR[cpt.id];
+  const { operation } = await demanderDepotMobileMoney(pool, {
+    reference: reference('dep'), emfId: EMF, operateur: op, numero: NUMEROS[cpt.id], compteClientId: cpt.id, montant, frais: 0, initiateur: initiateur(cpt),
+  });
+  dates.set(operation.id, quand);
+  const refExt = `${op === 'MTN' ? 'MP' : 'AM'}${quand.toISOString().slice(2, 10).replace(/-/g, '')}.${String(n).padStart(4, '0')}`;
+  if (issue === 'ATTENTE') return operation.id;
+  if (issue === 'MONTANT_FAUX') {
+    // L'opérateur annonce un autre montant : rien n'est crédité, à examiner.
+    await traiterConfirmation(pool, { operateur: op, refExterne: `${refExt}X`, operationId: operation.id, statut: 'SUCCES', montant: montant * 10, signatureValide: true, payload: {} });
+    return operation.id;
+  }
+  await traiterConfirmation(pool, {
+    operateur: op, refExterne: refExt, operationId: operation.id, statut: issue === 'OK' ? 'SUCCES' : 'ECHEC', montant, signatureValide: true, payload: {}, motif,
+  });
+  return operation.id;
+}
+
+async function retrait(cpt: Compte, quand: Date, montant: number, ok: boolean, motif?: string) {
+  const op = OPERATEUR[cpt.id];
+  const { operation } = await demanderRetraitMobileMoney(pool, {
+    reference: reference('ret'), emfId: EMF, operateur: op, numero: NUMEROS[cpt.id], compteClientId: cpt.id, montant, frais: fraisRetrait(montant), initiateur: initiateur(cpt),
+  });
+  dates.set(operation.id, quand);
+  if (operation.operation_parente_id) dates.set(operation.operation_parente_id, quand);
+  await traiterConfirmation(pool, {
+    operateur: op, refExterne: `${op === 'MTN' ? 'MP' : 'AM'}R${String(n).padStart(5, '0')}`, operationId: operation.id, statut: ok ? 'SUCCES' : 'ECHEC', montant, signatureValide: true, payload: {}, motif,
+  });
+  return operation.id;
+}
+
+// ---------------------------------------------------------------- Scénario (du plus ancien au plus récent)
+// Paul, entrepreneur : dépôts MTN importants et réguliers, quelques retraits.
+// Sarah, infirmière : petits dépôts Airtel, épargne dans un coffre « Projet maison ».
+for (let j = 45; j >= 1; j--) {
+  if (j % 4 === 1) await depot(paul, ilYa(j, 9, 15), 50_000 + ((j * 37_000) % 250_000), 'OK');
+  if (j % 7 === 3) await depot(sarah, ilYa(j, 18, 40), 25_000 + ((j * 11_000) % 55_000), 'OK');
+  if (j % 9 === 5) await retrait(paul, ilYa(j, 14, 5), 40_000 + ((j * 7_000) % 60_000), true);
+  if (j % 14 === 6) {
+    const { operation } = await alimenterCoffre(pool, { reference: reference('cof'), emfId: EMF, compteClientId: sarah.id, coffreId: coffreSarah.id, montant: 15_000, initiateur: initiateur(sarah) });
+    dates.set(operation.id, ilYa(j, 19, 0));
+  }
+  if (j === 30) await depot(sarah, ilYa(j, 20, 10), 30_000, 'ECHEC', 'Solde insuffisant chez l’opérateur');
+  if (j === 17) await depot(paul, ilYa(j, 11, 30), 150_000, 'ECHEC', 'Délai de confirmation dépassé');
+  if (j === 12) await retrait(sarah, ilYa(j, 8, 45), 20_000, false, 'Numéro de réception inactif');
+  if (j === 8) await depot(paul, ilYa(j, 16, 0), 80_000, 'MONTANT_FAUX');
+  if (j === 3) await depot(sarah, ilYa(j, 7, 50), 10_000, 'ECHEC', 'Solde insuffisant chez l’opérateur');
+}
+// Aujourd'hui : un retrait de Sarah, un dépôt de Paul bloqué chez l'opérateur depuis 40 minutes
+// (attente anormale), et un dépôt de Sarah qui vient d'être lancé (attente normale).
+await retrait(sarah, new Date(maintenant - 3 * 3_600_000), 15_000, true);
+await depot(paul, new Date(maintenant - 40 * 60_000), 120_000, 'ATTENTE');
+await depot(sarah, new Date(maintenant - 2 * 60_000), 5_000, 'ATTENTE');
+// Une fausse confirmation (signature invalide) reçue il y a deux jours : enregistrée, sans effet.
+await traiterConfirmation(pool, { operateur: 'MTN', refExterne: 'MP-FAUX-0001', operationId: '00000000-0000-0000-0000-000000000000', statut: 'SUCCES', montant: 500_000, signatureValide: false, payload: { source: 'inconnue' } });
+
+// ---------------------------------------------------------------- Dates (démonstration uniquement)
+// session_replication_role = replica suspend les déclencheurs de protection le temps de cette
+// transaction : on ne touche QU'AUX DATES, jamais aux montants, aux soldes ni aux statuts.
+await enTransaction(pool, async (c) => {
+  await c.query('SET LOCAL session_replication_role = replica');
+  for (const [id, quand] of dates) {
+    await c.query(
+      `UPDATE operations SET initiee_le = $2, terminee_le = CASE WHEN terminee_le IS NULL THEN NULL ELSE $2::timestamptz + interval '40 seconds' END
+        WHERE id = $1 OR (operation_parente_id = $1 AND type = 'LIBERATION_RESERVATION')`,
+      [id, quand],
+    );
+  }
+  await c.query(`UPDATE ecritures e SET cree_le = coalesce(o.terminee_le, o.initiee_le) FROM operations o WHERE o.id = e.operation_id`);
+  await c.query(`UPDATE callbacks_operateur cb SET recu_le = o.terminee_le FROM operations o WHERE o.id = cb.operation_id AND o.terminee_le IS NOT NULL`);
+  await c.query(`UPDATE callbacks_operateur cb SET recu_le = o.initiee_le + interval '30 seconds' FROM operations o WHERE o.id = cb.operation_id AND o.terminee_le IS NULL`);
+  await c.query(`UPDATE callbacks_operateur SET recu_le = now() - interval '2 days' WHERE ref_externe = 'MP-FAUX-0001'`);
+  await c.query(`UPDATE comptes SET ouvert_le = now() - interval '60 days'`);
+});
+
+const totaux = await pool.query(
+  `SELECT count(*) FILTER (WHERE statut = 'REUSSIE')::int AS reussies, count(*) FILTER (WHERE statut IN ('ECHOUEE','ANNULEE'))::int AS echouees,
+          count(*) FILTER (WHERE statut IN ('INITIEE','EN_ATTENTE_OPERATEUR'))::int AS en_attente FROM operations`,
+);
+const soldes = await pool.query(`SELECT titulaire_id, type, solde FROM comptes WHERE titulaire_type = 'UTILISATEUR' ORDER BY titulaire_id, type`);
+const integrite = await pool.query(
+  `SELECT count(*)::int AS ecarts FROM (SELECT c.id FROM comptes c LEFT JOIN ecritures e ON e.compte_id = c.id GROUP BY c.id
+     HAVING c.solde <> coalesce(sum(CASE WHEN (c.nature = 'ACTIF') = (e.sens = 'DEBIT') THEN e.montant ELSE -e.montant END), 0)) x`,
+);
+const t = totaux.rows[0];
+console.log(`✔ Registre de démonstration : ${t.reussies} opérations réussies, ${t.echouees} échouées, ${t.en_attente} en attente.`);
+for (const s of soldes.rows) console.log(`  ${s.titulaire_id} ${s.type} : ${s.solde.toLocaleString('fr-FR')} FCFA`);
+console.log(`✔ Contrôle d'intégrité : ${integrite.rows[0].ecarts} écart.`);
+await pool.end();

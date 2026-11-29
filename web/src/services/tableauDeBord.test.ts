@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lundi, parNiveau, parSemaine, part } from './tableauDeBord.ts';
+import { decalerJour, echelleRonde, lundi, parNiveau, parSemaine, part, serieJournaliere } from './tableauDeBord.ts';
 
 test('lundi de la semaine', () => {
   assert.equal(lundi('2026-11-29'), '2026-11-23'); // dimanche
@@ -21,4 +21,19 @@ test('répartition par niveau et parts', () => {
   assert.deepEqual(parNiveau([1, 1, 2, 3]).map((x) => x.nombre), [0, 2, 1, 1]);
   assert.equal(part(1, 3), 33);
   assert.equal(part(1, 0), null);
+});
+
+test('série journalière : jours creux à zéro, bornes incluses, changement de mois', () => {
+  assert.equal(decalerJour('2026-11-29', 3), '2026-12-02');
+  const s = serieJournaliere('2026-11-29', '2026-12-02', [{ jour: '2026-11-30', volume: 5000, nombre: 2 }], { volume: 0, nombre: 0 });
+  assert.deepEqual(
+    s.map((x) => [x.jour, x.volume]),
+    [['2026-11-29', 0], ['2026-11-30', 5000], ['2026-12-01', 0], ['2026-12-02', 0]],
+  );
+  assert.deepEqual(serieJournaliere('2026-11-29', '2026-11-28', [], { volume: 0 }), []);
+});
+
+test('échelle ronde de l’axe', () => {
+  assert.deepEqual([0, 1, 2, 3, 7, 10].map(echelleRonde), [1, 1, 2, 4, 8, 10]);
+  assert.deepEqual([11, 37, 180, 1_652_950, 2_000_000].map(echelleRonde), [20, 50, 200, 2_000_000, 2_000_000]);
 });

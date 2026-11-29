@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../../auth/AuthProvider';
 import { Barres, Colonnes } from '../../../components/Graphiques';
+import { FinancesNtemo } from '../../../components/IndicateursFinanciers';
 import { indicateurs as indicateursReclamations, formaterDuree } from '../../../services/reclamationsRegles';
 import { aujourdhui } from '../../../services/referentielEmf';
 import { parNiveau, parSemaine, part } from '../../../services/tableauDeBord';
@@ -192,14 +193,7 @@ export function TableauDeBordNtemo() {
             </div>
           )}
 
-          <div className="carte carte-info">
-            <h2>Indicateurs financiers</h2>
-            <p>
-              Encours d’épargne, volumes de dépôts et de retraits, revenus des commissions et des abonnements, utilisateurs actifs du mois et
-              rétention à 3 mois : ils s’afficheront ici dès que le registre financier sera branché (étape 5). Ils seront calculés à partir
-              des opérations réelles, et non estimés.
-            </p>
-          </div>
+          {session?.roles.some((r) => r === 'SUPER_ADMIN' || r === 'ADMIN_NTEMO') && <FinancesNtemo jour={jour} />}
         </div>
       )}
     </section>

@@ -658,6 +658,66 @@ Viennent ensuite les chiffres de l'EMF (clients, comptes d'épargne, identité v
 
 ---
 
+## Étape 5, deuxième partie : le registre financier branché sur le site (29/11/2026)
+
+### Le principe : le navigateur ne parle jamais à la base de l'argent
+
+Le registre financier (PostgreSQL, étape 5) est maintenant consultable depuis le site, mais **jamais directement**. Entre les deux, il y a des **Cloud Functions**, de petits programmes qui tournent sur le serveur de Google. À chaque demande, la fonction :
+1. vérifie qui est connecté (le jeton Firebase, impossible à falsifier) ;
+2. détermine ce que son rôle permet de voir ;
+3. ne lit **que** ce périmètre dans le registre.
+
+| Rôle | Ce qu'il voit dans le registre |
+|---|---|
+| Gestionnaire d'un EMF | Les comptes et opérations de **son** EMF, numéros complets |
+| Administration NTÊMO | Tous les EMF, **numéros mobile money masqués** (« •••• 00 11 ») |
+| Auditeur | Tout, en lecture seule |
+| Support, commercial, valideur, conformité | Rien |
+
+Les fonctions sont installées dans la même région que Firestore (Afrique du Sud) : les données financières restent sur le continent.
+
+### Ce qu'on a construit
+
+- **Portail EMF, « Comptes et opérations »** :
+  - l'encours dû aux clients, la trésorerie et les frais perçus ;
+  - le compte de chaque client, avec ses coffres ;
+  - les comptes propres à l'EMF (marchands MTN et Airtel, produits) ;
+  - le journal des opérations, filtrable par statut, type, période, client ou référence.
+- **La fiche d'une opération** :
+  - ce qui était prévu et ce qui a réellement été écrit, avec le total des débits égal au total des crédits ;
+  - la confirmation reçue de l'opérateur, signature comprise ;
+  - les opérations liées. Un retrait se fait en deux temps : réservation sur le compte du client, puis versement, ou libération si l'opérateur échoue.
+- **Administration NTÊMO, « Supervision des opérations »** :
+  - les volumes déposés et retirés, les frais et le taux d'échec, par EMF et par jour (7, 30 ou 90 jours) ;
+  - les échecs par motif ;
+  - un encadré **« À examiner »** : opérations sans réponse de l'opérateur depuis plus de 15 minutes, et confirmations d'opérateur rejetées (signature invalide, montant différent). Aucune n'a crédité de compte ;
+  - **le contrôle d'intégrité** : le solde de chaque compte doit être égal à la somme de ses écritures.
+- **Les tableaux de bord** NTÊMO et EMF affichent maintenant ces chiffres réels à la place des emplacements réservés.
+
+### Un défaut trouvé et corrigé en regardant les écrans
+
+Sur la fiche d'un retrait, le client n'apparaissait pas, et le filtre « opérations de Sarah » oubliait ses retraits. La cause : l'opération de retrait ne touche que des comptes de l'EMF. C'est sa **réservation** (l'opération parente) qui débite le client. La lecture remonte désormais à l'opération parente, et un test protège ce cas.
+
+### Pour travailler en local
+
+- Une **base PostgreSQL de développement** (`node outils/pg-dev.ts demarrer`) garde ses données d'une session à l'autre et n'écoute que sur ce poste.
+- Un **historique de démonstration de 45 jours** (`node outils/seed-registre.ts`) pour les deux clients qui ont un compte (Paul et Sarah). On y trouve des dépôts, des retraits, un coffre, des échecs, une opération bloquée chez l'opérateur, une confirmation au montant faux et une fausse confirmation. Toutes ces opérations passent par le vrai registre : les soldes sont exacts et le contrôle d'intégrité ne trouve aucun écart. Seules leurs dates sont ensuite reculées, dans ce script de démonstration uniquement.
+
+### Comment c'est vérifié
+
+- **29 tests du serveur**, dont 9 nouveaux. Ils couvrent les droits de chaque rôle et le masquage des numéros. Ils vérifient aussi que NTÊMO ne peut pas retrouver un numéro en le cherchant, que l'argent reçu est entièrement expliqué (trésorerie = encours des clients + frais), la pagination, et que le détail d'une opération d'un autre EMF est introuvable.
+- **2 nouveaux tests de calcul** (série journalière, échelle des graphiques) : 59 au total.
+- **Un parcours de 12 vérifications** (`parcours-registre.mjs`). Il contrôle notamment qu'un gestionnaire d'un autre EMF qui tape l'adresse d'une opération d'EMF Démo obtient « introuvable », par un refus du **serveur** et non un simple masquage à l'écran.
+- **Les dix parcours rejoués** sur des données neuves : 87 vérifications, aucune erreur.
+
+### Ce qui reste
+
+- **La mise en ligne.** Elle demande le forfait Blaze (Cloud Functions et Cloud SQL), et l'adresse du registre devra être gardée dans le gestionnaire de secrets de Google.
+- **Les écritures depuis le site** : dépôts au guichet, réapprovisionnement des comptes marchands après double validation. Elles passeront par les mêmes fonctions.
+- **L'accès de l'auditeur au registre** depuis son espace. Le serveur l'autorise déjà ; il reste à ajouter l'écran.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -665,9 +725,10 @@ Viennent ensuite les chiffres de l'EMF (clients, comptes d'épargne, identité v
 Firebase fournit une copie locale de la base et de l'authentification. Il faut **Java 21 ou plus récent** : sur ce poste, Java 25 est installé, mais SDKMAN impose Java 17 par défaut. D'où le `export` ci-dessous.
 
 ```bash
-# Terminal 1, à la racine du projet : démarrer les émulateurs
+# Terminal 1 : le registre financier (PostgreSQL local), puis les émulateurs avec les Cloud Functions
+cd serveur && npm install && node outils/pg-dev.ts demarrer && node outils/seed-registre.ts && npm run build && cd ..
 export JAVA_HOME=/usr/lib/jvm/java-25-openjdk PATH=/usr/lib/jvm/java-25-openjdk/bin:$PATH
-firebase emulators:start --only auth,firestore,storage
+firebase emulators:start --only auth,firestore,storage,functions
 
 # Terminal 2 : créer les comptes de démonstration (mot de passe : demo1234),
 # puis des clients avec leurs dossiers KYC
@@ -698,6 +759,7 @@ node parcours-ambassadeurs.mjs
 node parcours-tableau.mjs
 node parcours-tableau-emf.mjs
 node parcours-audit.mjs
+node parcours-registre.mjs
 # Puis ceux qui modifient les données (dossiers validés, réclamations traitées…) :
 node parcours-reclamations.mjs
 node parcours-kyc.mjs

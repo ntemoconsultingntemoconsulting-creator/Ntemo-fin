@@ -23,6 +23,8 @@ import { AmbassadeursModule } from './pages/admin/commercial/AmbassadeursModule'
 import { TableauDeBordNtemo } from './pages/admin/tableau/TableauDeBordNtemo';
 import { TableauDeBordEmf } from './pages/emf/tableau/TableauDeBordEmf';
 import { AccueilAudit } from './pages/audit/AccueilAudit';
+import { SupervisionModule } from './pages/admin/operations/SupervisionModule';
+import { ComptesModule } from './pages/emf/comptes/ComptesModule';
 import { RapportsAudit } from './pages/audit/RapportsAudit';
 import type { ReactElement, ReactNode } from 'react';
 import { useAuth } from './auth/AuthProvider';
@@ -49,6 +51,7 @@ const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
     emf: <EmfModule />,
     offres: <OffresModule />,
     contenus: <ContenusModule />,
+    operations: <SupervisionModule />,
     reclamations: <ReclamationsModule />,
     commercial: <AmbassadeursModule />,
     personnel: <PersonnelPage />,
@@ -56,6 +59,7 @@ const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
   },
   emf: {
     clients: <ClientsModule />,
+    comptes: <ComptesModule />,
     reclamations: <ReclamationsEmf />,
     groupes: <GroupesModule />,
     validations: <ValidationsModule />,

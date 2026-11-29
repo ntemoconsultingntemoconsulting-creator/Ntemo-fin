@@ -2,7 +2,7 @@
   "name": "ntemo-serveur",
   "private": true,
   "type": "module",
-  "description": "Serveur NTÊMO Fin : registre financier (PostgreSQL) et, plus tard, Cloud Functions.",
+  "description": "Serveur NTÊMO Fin : registre financier (PostgreSQL) et Cloud Functions qui l'exposent au web.",
   "engines": {
     "node": ">=22"
   },
@@ -12,11 +12,14 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
     "@types/pg": "^8.23.1",
     "typescript": "^7.0.2"
-  }
+  },
+  "main": "dist/index.js"
 }

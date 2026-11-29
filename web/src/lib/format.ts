@@ -21,3 +21,7 @@ export function formaterFcfa(montant: number): string {
 export function idCourt(id: string): string {
   return id.length > 10 ? `${id.slice(0, 8)}…` : id;
 }
+
+const compact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
+/** 1 250 000 → « 1,3 M » ; 45 000 → « 45 k » (graduations des graphiques). */
+export const formatCompact = (n: number) => compact.format(n);

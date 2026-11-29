@@ -1,0 +1,169 @@
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '../firebase/config';
+
+/**
+ * Accès au registre financier (PostgreSQL) par les Cloud Functions. Le site ne lit jamais la base
+ * directement : le serveur vérifie le rôle et l'EMF de la personne connectée, puis ne renvoie que
+ * son périmètre (numéros mobile money masqués pour le personnel NTÊMO).
+ */
+
+export type StatutOperation = 'INITIEE' | 'EN_ATTENTE_OPERATEUR' | 'REUSSIE' | 'ECHOUEE' | 'ANNULEE';
+
+export const LIBELLES_STATUT_OPERATION: Record<StatutOperation, string> = {
+  INITIEE: 'Initiée',
+  EN_ATTENTE_OPERATEUR: 'En attente de l’opérateur',
+  REUSSIE: 'Réussie',
+  ECHOUEE: 'Échouée',
+  ANNULEE: 'Annulée',
+};
+
+export const LIBELLES_TYPE_OPERATION: Record<string, string> = {
+  DEPOT_MM: 'Dépôt mobile money',
+  RETRAIT_MM: 'Retrait mobile money',
+  RESERVATION_RETRAIT: 'Réservation (retrait)',
+  LIBERATION_RESERVATION: 'Libération de réservation',
+  DEPOT_ESPECES: 'Dépôt en espèces',
+  ALIMENTATION_COFFRE: 'Alimentation d’un coffre',
+  DEBLOCAGE_COFFRE: 'Déblocage d’un coffre',
+  RETRAIT_ANTICIPE_COFFRE: 'Retrait anticipé d’un coffre',
+  COTISATION_TONTINE: 'Cotisation de tontine',
+  VERSEMENT_TOUR: 'Versement du tour',
+  DEPOT_GARANTIE: 'Dépôt de garantie',
+  RESTITUTION_GARANTIE: 'Restitution de garantie',
+  MOBILISATION_GARANTIE: 'Mobilisation de garantie',
+  PENALITE: 'Pénalité',
+  CONTRIBUTION_COLLECTE: 'Contribution à une collecte',
+  RETRAIT_COLLECTE: 'Retrait d’une collecte',
+  PAIEMENT_ABONNEMENT: 'Paiement d’abonnement',
+  TRANSFERT_INTERNE: 'Transfert interne',
+  REMONTEE_BANQUE: 'Remontée vers la banque',
+  REAPPRO_MARCHAND: 'Réapprovisionnement marchand',
+};
+
+export const LIBELLES_TYPE_COMPTE: Record<string, string> = {
+  EPARGNE_CLIENT: 'Épargne',
+  COFFRE: 'Coffre',
+  GROUPE_TONTINE: 'Tontine',
+  GARANTIE_TONTINE: 'Garantie de tontine',
+  GROUPE_COLLECTE: 'Collecte',
+  GROUPE_COMMUNAUTE: 'Communauté',
+  ATTENTE_RETRAIT: 'Retraits en cours',
+  MARCHAND_MTN: 'Compte marchand MTN',
+  MARCHAND_AIRTEL: 'Compte marchand Airtel',
+  BANQUE_EMF: 'Banque',
+  CAISSE_AGENT: 'Caisse d’agent',
+  PRODUITS_EMF: 'Produits (frais perçus)',
+};
+
+export const LIBELLES_CONFIRMATION: Record<string, string> = {
+  CREDITE: 'Crédité',
+  PAYE: 'Payé',
+  ECHEC_ENREGISTRE: 'Échec enregistré',
+  DEJA_TRAITE: 'Déjà traitée',
+  DEJA_TERMINEE: 'Opération déjà terminée',
+  SIGNATURE_INVALIDE: 'Signature invalide',
+  OPERATION_INCONNUE: 'Opération inconnue',
+  OPERATEUR_INCOHERENT: 'Opérateur incohérent',
+  MONTANT_DIFFERENT: 'Montant différent',
+};
+
+export interface CompteRegistre {
+  id: string;
+  type: string;
+  titulaire_type: string;
+  titulaire_id: string;
+  compte_parent_id: string | null;
+  ref_core_banking: string | null;
+  solde: number;
+  statut: string;
+  ouvert_le: string;
+  derniere_ecriture: string | null;
+}
+
+export interface ComptesEmf {
+  comptes: CompteRegistre[];
+  totaux: { encours_clients: number; tresorerie: number; produits: number };
+}
+
+export interface OperationRegistre {
+  id: string;
+  reference_unique: string;
+  emf_id: string;
+  type: string;
+  statut: StatutOperation;
+  montant: number;
+  frais: number;
+  canal: string;
+  initiateur_type: string;
+  initiateur_id: string;
+  operateur: 'MTN' | 'AIRTEL' | null;
+  numero_mobile_money: string | null;
+  ref_operateur: string | null;
+  contexte_type: string | null;
+  contexte_id: string | null;
+  operation_parente_id: string | null;
+  motif_echec: string | null;
+  initiee_le: string;
+  terminee_le: string | null;
+  titulaire_type: string | null;
+  titulaire_id: string | null;
+}
+
+export interface FiltresOperations {
+  emfId?: string | null;
+  statut?: StatutOperation | null;
+  type?: string | null;
+  du?: string | null;
+  au?: string | null;
+  recherche?: string | null;
+  titulaireId?: string | null;
+  limite?: number;
+  apres?: string | null;
+}
+
+export interface DetailOperation {
+  operation: OperationRegistre;
+  mouvements: { rang: number; compte_id: string; type_compte: string; titulaire_type: string; titulaire_id: string; sens: 'DEBIT' | 'CREDIT'; montant: number }[];
+  ecritures: { id: number; compte_id: string; type_compte: string; sens: 'DEBIT' | 'CREDIT'; montant: number; solde_apres: number; cree_le: string }[];
+  confirmations: { operateur: string; ref_externe: string; statut_operateur: string; montant: number | null; signature_valide: boolean; resultat: string; recu_le: string }[];
+  liees: OperationRegistre[];
+}
+
+export interface Supervision {
+  periode: { du: string; au: string };
+  parEmf: { emf_id: string; reussies: number; echouees: number; en_attente: number; volume_depots: number; volume_retraits: number; frais: number }[];
+  parJour: { jour: string; volume: number; nombre: number }[];
+  echecs: { motif: string; nombre: number }[];
+  attentesAnormales: OperationRegistre[];
+  confirmationsSuspectes: { operateur: string; ref_externe: string; resultat: string; montant: number | null; emf_id: string | null; recu_le: string }[];
+  integrite: { compte_id: string; emf_id: string; solde: number; recalcule: number }[];
+}
+
+async function appeler<E, S>(nom: string, donnees: E): Promise<S> {
+  if (!functions) throw new Error('Firebase non configuré');
+  const r = await httpsCallable<E, S>(functions, nom)(donnees);
+  return r.data;
+}
+
+export const lireComptes = (emfId?: string) => appeler<{ emfId?: string }, ComptesEmf>('registreComptes', { emfId });
+export const lireOperations = (f: FiltresOperations) =>
+  appeler<FiltresOperations, { operations: OperationRegistre[]; suite: boolean }>('registreOperations', f);
+export const lireOperation = (id: string) => appeler<{ id: string }, DetailOperation>('registreOperation', { id });
+export const lireSupervision = (du: string, au: string, emfId?: string | null) =>
+  appeler<{ du: string; au: string; emfId?: string | null }, Supervision>('registreSupervision', { du, au, emfId });
+
+/** Message lisible pour une erreur d'appel (refus de droits, registre indisponible…). */
+export function messageErreurRegistre(e: unknown): string {
+  const code = (e as { code?: string }).code ?? '';
+  const message = (e as { message?: string }).message ?? '';
+  if (code.endsWith('permission-denied') || code.endsWith('unauthenticated')) return message || 'Accès refusé.';
+  if (code.endsWith('not-found')) return 'Opération introuvable.';
+  if (code.endsWith('invalid-argument')) return message || 'Demande invalide.';
+  return 'Le registre financier ne répond pas. Réessayez dans un instant.';
+}
+
+/** « 2026-11-29T14:05:00 » (heure de Brazzaville, renvoyée par le serveur) → « 29/11/2026 14:05 ». */
+export function dateHeureRegistre(s: string | null): string {
+  if (!s) return '—';
+  return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)} ${s.slice(11, 16)}`;
+}
