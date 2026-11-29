@@ -101,7 +101,9 @@ service cloud.firestore {
             || (decideurKyc(request.resource.data.get('emf_id', ''))
                 && request.resource.data.objet_type == 'CLIENT_KYC')
             || (validateurEmf(request.resource.data.get('emf_id', ''))
-                && request.resource.data.objet_type == 'VALIDATION'));
+                && request.resource.data.objet_type == 'VALIDATION')
+            || (conformiteEmf(request.resource.data.get('emf_id', ''))
+                && request.resource.data.objet_type == 'REGLES_LBC'));
       allow update, delete: if false;
     }
 
@@ -206,6 +208,20 @@ service cloud.firestore {
       match /comptes_bancaires/{compteId} {
         allow read: if lectureEmf(emfId);
         allow create, update: if ecritureReferentiel(emfId) && compteBancaireValide(request.resource.data);
+        allow delete: if false;
+      }
+
+      // Paramètres de détection anti-blanchiment de l'EMF [SFD-08], fixés par sa conformité.
+      // Ils ne sont pas confidentiels (seuils) : NTÊMO peut les lire pour accompagner l'EMF.
+      match /regles_lbc/{docId} {
+        allow read: if conformiteEmf(emfId) || adminNtemo() || aRole('AUDITEUR');
+        allow create, update: if conformiteEmf(emfId) && docId == 'parametres'
+          && request.resource.data.keys().hasOnly(['regles'].concat(meta()))
+          && request.resource.data.regles is map
+          && request.resource.data.regles.keys().hasOnly(['MONTANT_ELEVE', 'FRACTIONNEMENT', 'FREQUENCE_ANORMALE',
+                                                           'ALLER_RETOUR', 'TIERS_MULTIPLES', 'VOLUME_INHABITUEL'])
+          && signatureEcriture()
+          && auditJoint(emfId);
         allow delete: if false;
       }
 
@@ -354,6 +370,94 @@ service cloud.firestore {
         && signatureEcriture()
         && auditJoint(resource.data.utilisateur_id);
       allow create, delete: if false;
+    }
+
+    // ---------- Conformité anti-blanchiment (étape 10) [EMF-05, SFD-08] ----------
+    // CONFIDENTIEL : il est interdit d'avertir le client qu'il fait l'objet d'un soupçon. Alertes et
+    // déclarations ne sont lisibles QUE par le responsable conformité de l'EMF et les auditeurs :
+    // ni le gestionnaire de l'EMF, ni le personnel NTÊMO. Leur historique est tenu dans l'alerte
+    // elle-même (et non dans le journal général, lisible par NTÊMO).
+
+    function conformiteEmf(emfId) {
+      return membreEmf(emfId) && aRole('CONFORMITE_EMF');
+    }
+
+    match /alertes_lbc/{id} {
+      allow read: if conformiteEmf(resource.data.emf_id) || aRole('AUDITEUR');
+      allow create, delete: if false;  // créées par le serveur (moteur de détection)
+      allow update: if conformiteEmf(resource.data.emf_id)
+        && resource.data.statut in ['NOUVELLE', 'EN_ANALYSE']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+             'statut', 'analyste_uid', 'analyste_nom', 'motif_classement', 'declaration_id', 'cloturee_le',
+             'evenement_id', 'updated_at', 'updated_by'])
+        && signatureEcriture()
+        && evenementJoint(id)
+        && transitionAlerte(id);
+
+      // Historique propre à l'alerte, en ajout seul.
+      match /historique/{eid} {
+        allow read: if conformiteEmf(get(/databases/$(database)/documents/alertes_lbc/$(id)).data.emf_id) || aRole('AUDITEUR');
+        allow create: if conformiteEmf(getAfter(/databases/$(database)/documents/alertes_lbc/$(id)).data.emf_id)
+          && request.resource.data.keys().hasOnly(['type', 'contenu', 'auteur_uid', 'auteur_nom', 'le'])
+          && request.resource.data.type in ['PRISE_EN_CHARGE', 'NOTE', 'CLASSEMENT', 'DECLARATION']
+          && request.resource.data.auteur_uid == request.auth.uid
+          && texte(request.resource.data.auteur_nom, 1, 120)
+          && texte(request.resource.data.contenu, 1, 5000)
+          && request.resource.data.le == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // Chaque modification de l'alerte s'accompagne d'une entrée d'historique écrite dans le même lot.
+    function evenementJoint(alerteId) {
+      let eid = request.resource.data.evenement_id;
+      let chemin = /databases/$(database)/documents/alertes_lbc/$(alerteId)/historique/$(eid);
+      return eid is string
+        && eid != resource.data.get('evenement_id', null)
+        && existsAfter(chemin)
+        && getAfter(chemin).data.auteur_uid == request.auth.uid
+        && getAfter(chemin).data.le == request.time;
+    }
+
+    // NOUVELLE -> EN_ANALYSE (prise en charge) ; EN_ANALYSE -> EN_ANALYSE (note),
+    // CLASSEE (motif détaillé) ou DECLAREE (déclaration créée dans le même lot). Puis figée.
+    function transitionAlerte(alerteId) {
+      let avant = resource.data;
+      let apres = request.resource.data;
+      return (avant.statut == 'NOUVELLE' && apres.statut == 'EN_ANALYSE'
+              && apres.analyste_uid == request.auth.uid && texte(apres.analyste_nom, 1, 120))
+        || (avant.statut == 'EN_ANALYSE' && apres.statut == 'EN_ANALYSE'
+              && apres.diff(avant).affectedKeys().hasOnly(['evenement_id', 'updated_at', 'updated_by']))
+        || (avant.statut == 'EN_ANALYSE' && apres.statut == 'CLASSEE'
+              && texte(apres.motif_classement, 20, 2000) && apres.cloturee_le == request.time)
+        || (avant.statut == 'EN_ANALYSE' && apres.statut == 'DECLAREE'
+              && apres.cloturee_le == request.time
+              && apres.declaration_id is string
+              && getAfter(/databases/$(database)/documents/declarations_soupcon/$(apres.declaration_id)).data.alerte_id == alerteId);
+    }
+
+    // Déclarations de soupçon à l'ANIF : rédigées (PREPAREE), puis transmises (TRANSMISE) et figées.
+    match /declarations_soupcon/{id} {
+      allow read: if conformiteEmf(resource.data.emf_id) || aRole('AUDITEUR');
+      allow create: if conformiteEmf(request.resource.data.emf_id)
+        && request.resource.data.keys().hasOnly([
+             'emf_id', 'alerte_id', 'client_uid', 'client_nom', 'montant_total', 'faits', 'statut',
+             'redigee_par', 'redigee_nom', 'created_at'])
+        && request.resource.data.statut == 'PREPAREE'
+        && request.resource.data.redigee_par == request.auth.uid
+        && request.resource.data.created_at == request.time
+        && texte(request.resource.data.faits, 50, 10000)
+        && entierPositif(request.resource.data.montant_total)
+        && getAfter(/databases/$(database)/documents/alertes_lbc/$(request.resource.data.alerte_id)).data.declaration_id == id
+        && getAfter(/databases/$(database)/documents/alertes_lbc/$(request.resource.data.alerte_id)).data.emf_id == request.resource.data.emf_id;
+      allow update: if conformiteEmf(resource.data.emf_id)
+        && resource.data.statut == 'PREPAREE'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'reference_anif', 'transmise_le', 'transmise_par'])
+        && request.resource.data.statut == 'TRANSMISE'
+        && texte(request.resource.data.reference_anif, 3, 60)
+        && request.resource.data.transmise_le == request.time
+        && request.resource.data.transmise_par == request.auth.uid;
+      allow delete: if false;
     }
 
     // ---------- Validations à deux personnes (étape 7) [EMF-11, SFD-05, RG-07] ----------

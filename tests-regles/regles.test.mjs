@@ -969,3 +969,101 @@ describe('Validations à deux personnes (étape 7)', () => {
     await assertFails(getDoc(doc(db(VAL_B), 'validations/v1')));
   });
 });
+
+describe('Conformité anti-blanchiment (étape 10)', () => {
+  const CONF_A = { uid: 'conf-a', claims: { roles: ['CONFORMITE_EMF'], emf_id: 'emf-a' } };
+  const CONF_B = { uid: 'conf-b', claims: { roles: ['CONFORMITE_EMF'], emf_id: 'emf-b' } };
+  const CLIENT = { uid: 'client-1', claims: {} };
+
+  const alerte = (extra = {}) => ({
+    emf_id: 'emf-a', regle: 'FRACTIONNEMENT', client_uid: 'client-1', client_nom: 'Jean MOUKALA', gravite: 'ELEVEE',
+    description: '3 dépôts sous le seuil', operations: [], montant_total: 2750000, statut: 'NOUVELLE', created_at: new Date(), ...extra,
+  });
+  const seed = (a = alerte()) => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'alertes_lbc/a1'), a));
+
+  /** Modification de l'alerte + entrée d'historique, dans un même lot (comme le portail). */
+  function agir(u, maj, { type = 'NOTE', contenu = 'Analyse en cours.', declaration = null, sansHistorique = false } = {}) {
+    const fs = db(u);
+    const lot = writeBatch(fs);
+    const ev = doc(collection(fs, 'alertes_lbc/a1/historique'));
+    if (!sansHistorique) lot.set(ev, { type, contenu, auteur_uid: u.uid, auteur_nom: 'Carine', le: serverTimestamp() });
+    if (declaration) lot.set(doc(fs, `declarations_soupcon/${declaration.id}`), declaration.donnees);
+    lot.update(doc(fs, 'alertes_lbc/a1'), { ...maj, evenement_id: ev.id, updated_at: serverTimestamp(), updated_by: u.uid });
+    return lot.commit();
+  }
+  const priseEnCharge = (u) => agir(u, { statut: 'EN_ANALYSE', analyste_uid: u.uid, analyste_nom: 'Carine' }, { type: 'PRISE_EN_CHARGE' });
+
+  test('confidentialité : seuls la conformité de l’EMF et l’auditeur lisent une alerte', async () => {
+    await seed();
+    await assertSucceeds(getDoc(doc(db(CONF_A), 'alertes_lbc/a1')));
+    await assertSucceeds(getDoc(doc(db(AUDITEUR), 'alertes_lbc/a1')));
+    for (const u of [GESTIONNAIRE_A, SUPER_ADMIN, ADMIN, SUPPORT, CONF_B, CLIENT, null]) {
+      await assertFails(getDoc(doc(db(u), 'alertes_lbc/a1')));
+    }
+  });
+
+  test('prise en charge puis note : chaque action laisse une trace dans l’historique de l’alerte', async () => {
+    await seed();
+    await assertFails(agir(CONF_A, { statut: 'EN_ANALYSE', analyste_uid: CONF_A.uid, analyste_nom: 'Carine' }, { sansHistorique: true }));
+    await assertSucceeds(priseEnCharge(CONF_A));
+    await assertSucceeds(agir(CONF_A, {}, { contenu: 'Le client est commerçant : vérifier ses ventes.' }));
+  });
+
+  test('classement sans suite : seulement après analyse, avec un motif détaillé', async () => {
+    await seed();
+    await assertFails(agir(CONF_A, { statut: 'CLASSEE', motif_classement: 'Activité commerciale justifiée par factures.', cloturee_le: serverTimestamp() }, { type: 'CLASSEMENT' }));
+    await seed(alerte({ statut: 'EN_ANALYSE', analyste_uid: CONF_A.uid }));
+    await assertFails(agir(CONF_A, { statut: 'CLASSEE', motif_classement: 'RAS', cloturee_le: serverTimestamp() }, { type: 'CLASSEMENT' }));
+    await assertSucceeds(agir(CONF_A, { statut: 'CLASSEE', motif_classement: 'Activité commerciale justifiée par factures.', cloturee_le: serverTimestamp() }, { type: 'CLASSEMENT' }));
+    await assertFails(agir(CONF_A, {}, { contenu: 'Après coup' }));
+  });
+
+  test('déclaration de soupçon : créée avec l’alerte dans le même lot, puis transmise et figée', async () => {
+    await seed(alerte({ statut: 'EN_ANALYSE', analyste_uid: CONF_A.uid }));
+    const declaration = {
+      id: 'd1',
+      donnees: {
+        emf_id: 'emf-a', alerte_id: 'a1', client_uid: 'client-1', client_nom: 'Jean MOUKALA', montant_total: 2750000,
+        faits: 'Trois dépôts de 900 000 à 950 000 FCFA en 30 heures, depuis trois numéros différents, sans activité connue justifiant ces montants.',
+        statut: 'PREPAREE', redigee_par: CONF_A.uid, redigee_nom: 'Carine', created_at: serverTimestamp(),
+      },
+    };
+    await assertSucceeds(agir(CONF_A, { statut: 'DECLAREE', declaration_id: 'd1', cloturee_le: serverTimestamp() }, { type: 'DECLARATION', declaration }));
+    await assertFails(getDoc(doc(db(GESTIONNAIRE_A), 'declarations_soupcon/d1')));
+    await assertFails(getDoc(doc(db(SUPER_ADMIN), 'declarations_soupcon/d1')));
+    await assertSucceeds(updateDoc(doc(db(CONF_A), 'declarations_soupcon/d1'), { statut: 'TRANSMISE', reference_anif: 'ANIF-2026-0042', transmise_le: serverTimestamp(), transmise_par: CONF_A.uid }));
+    await assertFails(updateDoc(doc(db(CONF_A), 'declarations_soupcon/d1'), { faits: 'Texte réécrit après transmission, ce qui est interdit car la déclaration est figée.' }));
+  });
+
+  test('une déclaration ne peut pas exister sans son alerte, ni viser l’alerte d’un autre EMF', async () => {
+    await seed(alerte({ statut: 'EN_ANALYSE' }));
+    await assertFails(setDoc(doc(db(CONF_A), 'declarations_soupcon/d2'), {
+      emf_id: 'emf-a', alerte_id: 'a1', client_uid: 'client-1', client_nom: 'X', montant_total: 1,
+      faits: 'Déclaration isolée, sans mise à jour de l’alerte correspondante dans le même lot.', statut: 'PREPAREE',
+      redigee_par: CONF_A.uid, redigee_nom: 'Carine', created_at: serverTimestamp(),
+    }));
+    await assertFails(priseEnCharge(CONF_B));
+  });
+
+  test('le gestionnaire de l’EMF ne traite pas les alertes', async () => {
+    await seed();
+    await assertFails(priseEnCharge(GESTIONNAIRE_A));
+  });
+
+  test('paramètres de détection : fixés par la conformité de l’EMF, avec journal ; lisibles par NTÊMO', async () => {
+    await seed();
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'emf/emf-a'), { code: 'emf-a' }));
+    const ecrireParams = (u, emf = 'emf-a') => {
+      const fs = db(u);
+      const lot = writeBatch(fs);
+      const audit = doc(collection(fs, 'journal_audit'));
+      lot.set(audit, { horodatage: serverTimestamp(), acteur_type: 'PERSONNEL', acteur_id: u.uid, action: 'REGLES_LBC_MODIFIEES', objet_type: 'REGLES_LBC', objet_id: 'emf-a', emf_id: emf });
+      lot.set(doc(fs, 'emf/emf-a/regles_lbc/parametres'), { regles: { MONTANT_ELEVE: { actif: true, seuil: 3000000 } }, updated_at: serverTimestamp(), updated_by: u.uid, audit_id: audit.id });
+      return lot.commit();
+    };
+    await assertSucceeds(ecrireParams(CONF_A));
+    await assertFails(ecrireParams(GESTIONNAIRE_A));
+    await assertSucceeds(getDoc(doc(db(ADMIN), 'emf/emf-a/regles_lbc/parametres')));
+    await assertFails(getDoc(doc(db(GESTIONNAIRE_A), 'emf/emf-a/regles_lbc/parametres')));
+  });
+});

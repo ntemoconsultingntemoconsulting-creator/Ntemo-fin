@@ -306,4 +306,57 @@ const VALIDATIONS = {
 };
 for (const [id, v] of Object.entries(VALIDATIONS)) await db.doc(`validations/${id}`).set({ ...v, ...meta });
 
+// ---------- Alertes anti-blanchiment (étape 10), produites par le VRAI moteur de détection ----------
+const { detecter, PARAMETRES_LBC_PAR_DEFAUT } = await import('../web/src/services/detectionLbc.ts');
+const iso = (heuresAvant) => new Date(Date.now() - heuresAvant * 3_600_000).toISOString();
+let numOp = 0;
+const opLbc = (client, heures, type, montant, contrepartie = null) => ({ id: `op-lbc-${++numOp}`, client_uid: client, date: iso(heures), type, montant, contrepartie });
+const OPERATIONS_LBC = [
+  // Pierre : 3 dépôts juste sous 1 000 000 en 30 h, depuis 3 numéros (fractionnement).
+  opLbc('client-pierre', 40, 'DEPOT', 900000, '+242 06 111 11 11'),
+  opLbc('client-pierre', 25, 'DEPOT', 950000, '+242 05 222 22 22'),
+  opLbc('client-pierre', 10, 'DEPOT', 920000, '+242 06 333 33 33'),
+  // Sarah : 800 000 déposés puis retirés à 95 % en 20 h (aller-retour).
+  opLbc('client-sarah', 30, 'DEPOT', 800000, '+242 05 444 12 12'),
+  opLbc('client-sarah', 20, 'RETRAIT', 400000, '+242 05 444 12 12'),
+  opLbc('client-sarah', 10, 'RETRAIT', 360000, '+242 06 987 65 43'),
+  // Paul : un dépôt de 2 500 000 (montant élevé ; il est entrepreneur).
+  opLbc('client-paul', 6, 'DEPOT', 2500000, '+242 06 555 00 11'),
+  // Jean : 5 petits dépôts depuis 5 numéros en 5 jours (tiers multiples).
+  ...['01', '02', '03', '04', '05'].map((x, i) => opLbc('client-jean', 120 - i * 24, 'DEPOT', 40000, `+242 06 700 00 ${x}`)),
+  // Grâce : opérations ordinaires, aucune alerte attendue.
+  opLbc('client-grace', 50, 'DEPOT', 50000, '+242 05 222 33 44'),
+  opLbc('client-grace', 30, 'RETRAIT', 20000, '+242 05 222 33 44'),
+];
+const detectees = detecter(OPERATIONS_LBC, PARAMETRES_LBC_PAR_DEFAUT, new Date());
+const parIdOp = Object.fromEntries(OPERATIONS_LBC.map((o) => [o.id, o]));
+for (const [i, a] of detectees.entries()) {
+  const id = `alerte-${a.regle.toLowerCase()}-${a.client_uid.replace('client-', '')}`;
+  const enAnalyse = a.regle === 'TIERS_MULTIPLES';
+  await db.doc(`alertes_lbc/${id}`).set({
+    emf_id: 'emf-demo', regle: a.regle, client_uid: a.client_uid,
+    client_nom: `${parUid[a.client_uid].prenoms} ${parUid[a.client_uid].nom}`,
+    gravite: a.gravite, description: a.description, montant_total: a.montant_total, cle: a.cle,
+    operations: a.operation_ids.map((oid) => { const o = parIdOp[oid]; return { id: o.id, date: o.date, type: o.type, montant: o.montant, contrepartie: o.contrepartie }; }),
+    statut: enAnalyse ? 'EN_ANALYSE' : 'NOUVELLE', created_at: ilYa(5 - i * 0.5),
+    ...(enAnalyse ? { analyste_uid: 'conformite-demo', analyste_nom: 'Carine CONFORMITE', evenement_id: 'e0' } : {}),
+  });
+  if (enAnalyse) {
+    await db.doc(`alertes_lbc/${id}/historique/e0`).set({ type: 'PRISE_EN_CHARGE', contenu: 'Prise en charge de l’analyse.', auteur_uid: 'conformite-demo', auteur_nom: 'Carine CONFORMITE', le: ilYa(2) });
+  }
+}
+// Une alerte déjà classée (historique) et une alerte d'un autre EMF (cloisonnement).
+await db.doc('alertes_lbc/alerte-classee-ancienne').set({
+  emf_id: 'emf-demo', regle: 'MONTANT_ELEVE', client_uid: 'client-sarah', client_nom: 'Sarah LOEMBA', gravite: 'MOYENNE',
+  description: 'Dépôt de 2 100 000 FCFA (seuil 2 000 000 FCFA).', montant_total: 2100000, cle: 'MONTANT_ELEVE|ancien',
+  operations: [{ id: 'op-ancien', date: iso(24 * 40), type: 'DEPOT', montant: 2100000, contrepartie: null }],
+  statut: 'CLASSEE', analyste_uid: 'conformite-demo', analyste_nom: 'Carine CONFORMITE',
+  motif_classement: 'Vente d’un terrain, acte notarié présenté en agence.', created_at: ilYa(24 * 40), cloturee_le: ilYa(24 * 39),
+});
+await db.doc('alertes_lbc/alerte-autre-emf').set({
+  emf_id: 'emf-autre', regle: 'MONTANT_ELEVE', client_uid: 'client-autre', client_nom: 'Albert AUTRE-EMF', gravite: 'MOYENNE',
+  description: 'Dépôt de 3 000 000 FCFA.', montant_total: 3000000, cle: 'x', operations: [], statut: 'NOUVELLE', created_at: ilYa(1),
+});
+console.log(`✔ Moteur anti-blanchiment : ${detectees.length} alertes détectées (${detectees.map((a) => `${a.regle} ${a.client_uid}`).join(', ')}).`);
+
 console.log(`✔ ${CLIENTS.length} clients, ${CLIENTS.filter((c) => c.dossier).length} dossiers à traiter, pièces déposées dans Storage, ${RECLAMATIONS.length} réclamations, 4 tontines, 2 collectes, ${Object.keys(VALIDATIONS).length} validations.`);

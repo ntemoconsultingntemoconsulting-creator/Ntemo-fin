@@ -1484,3 +1484,48 @@ td.cel-beneficiaire {
 .champ-case .case input {
   margin-top: 0.2rem;
 }
+
+/* ---------- Conformité ---------- */
+.alerte-confidentiel {
+  background: #2b1d3a;
+  color: #f2e9ff;
+  border-left: 4px solid #a46bd8;
+}
+.grille-regles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 1rem;
+}
+.grille-regles fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0;
+}
+.grille-regles legend {
+  font-weight: 700;
+  padding: 0 0.3rem;
+}
+.grille-regles fieldset > p {
+  margin: 0;
+  font-size: 0.85rem;
+}
+#texte-conformite {
+  font: inherit;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--texte);
+  resize: vertical;
+}
+
+/* Une colonne peut devenir plus étroite que son contenu : les tableaux larges défilent dans leur
+   cadre au lieu d'élargir toute la page (téléphone). */
+.examen > *,
+.pile,
+.pile > * {
+  min-width: 0;
+}
+

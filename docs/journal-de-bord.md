@@ -18,7 +18,8 @@ Le plan général (12 étapes pour l'interface web) se trouve dans [analyse-mode
 | 6 | Tontines et collectes : moteur, supervision EMF, litiges | ✅ Terminée (lecture ; création depuis l'application mobile) |
 | 7 | Validations à deux personnes dans le portail EMF | ✅ Terminée (signature et refus ; exécution par le serveur) |
 | 8 | Réclamations : support NTÊMO et escalade à l'EMF | ✅ Terminée |
-| 5 (suite), 9 à 12 | Mise en ligne du registre, écrans des opérations, rapprochement, conformité, facturation, tableaux de bord | À venir |
+| 10 | Conformité anti-blanchiment : détection, alertes, déclarations | ✅ Terminée (détection exécutée par le serveur) |
+| 5 (suite), 9, 11, 12 | Mise en ligne du registre, écrans des opérations, rapprochement, facturation, tableaux de bord | À venir |
 
 ---
 
@@ -508,6 +509,65 @@ Les quatre parcours du dépôt ont été rejoués : 38 vérifications, aucune er
 
 ---
 
+## Étape 10 : la conformité anti-blanchiment (29/11/2026)
+
+### Le principe : la machine détecte, l'humain décide
+
+Un **moteur de détection** analyse les opérations des clients et lève des **alertes** (SFD-08). Le **responsable conformité** de l'EMF examine chacune d'elles, puis la **classe sans suite**, avec un motif détaillé, ou rédige une **déclaration de soupçon** pour l'ANIF (EMF-05).
+
+| Règle | Ce qu'elle repère |
+|---|---|
+| Montant élevé | une opération au-delà d'un seuil |
+| Fractionnement | plusieurs dépôts juste sous un seuil, en peu de temps, pour l'éviter |
+| Fréquence anormale | trop d'opérations en 24 h |
+| Aller-retour | un dépôt aussitôt retiré presque en totalité : le compte sert de lieu de passage |
+| Tiers multiples | des dépôts venant de nombreux numéros différents |
+| Volume inhabituel | une semaine très au-dessus des habitudes du client |
+
+**Chaque EMF règle ses propres seuils.** Les valeurs de départ sont des propositions, à fixer avec son responsable conformité.
+
+### Ce qu'on a construit
+
+**Portail EMF > Alertes anti-blanchiment** (réservé au responsable conformité) :
+- **les alertes à traiter**, les plus graves en premier ;
+- **le détail d'une alerte** : pourquoi elle a été levée, les opérations concernées (date, montant, numéro d'origine ou de destination), le lien vers la fiche du client et ses pièces d'identité, et l'historique de l'analyse ;
+- **le traitement** : prise en charge, notes d'analyse, classement sans suite (motif de 20 caractères minimum) ou déclaration à l'ANIF. L'exposé des faits est **prérempli** avec les opérations concernées, et le responsable le complète ;
+- **les déclarations de soupçon** : rédigées, puis marquées « transmises » avec la référence donnée par l'ANIF. Elles sont alors figées ;
+- **les règles de détection** de l'EMF, modifiables par sa conformité (inscrites au journal d'audit).
+
+### La garantie principale : la confidentialité
+
+**La loi interdit d'avertir une personne qu'elle fait l'objet d'un soupçon.** C'est pourquoi :
+- les alertes et les déclarations ne sont lisibles **que par le responsable conformité de l'EMF et les auditeurs**. Ni le gestionnaire de l'EMF ni le personnel NTÊMO (pas même le super administrateur), et bien sûr pas le client ;
+- leur **historique est tenu dans chaque alerte**, et non dans le journal d'audit général, que NTÊMO peut lire. Seule la modification des seuils, qui n'est pas confidentielle, y figure ;
+- un **bandeau** rappelle cette obligation sur chaque écran.
+
+Les autres garanties, imposées par la base :
+- **on ne classe pas sans avoir analysé**, et jamais sans motif ;
+- **une déclaration ne peut exister qu'avec son alerte**, écrite dans la même opération ;
+- **une alerte traitée et une déclaration transmise sont figées** ;
+- **les alertes sont créées par le serveur**, jamais depuis le portail.
+
+### Comment c'est vérifié
+
+1. **47 tests de calcul** (9 nouveaux sur le moteur). Chaque règle est testée, y compris l'**absence de fausse alerte** : opérations ordinaires, dépôts espacés, client sans historique suffisant, règle désactivée.
+2. **81 tests des règles de sécurité** (7 nouveaux). Ils vérifient en particulier que **sept profils** différents ne peuvent pas lire une alerte.
+3. **Un parcours complet** (9 vérifications). Les alertes de démonstration sont **produites par le vrai moteur** à partir d'opérations fictives, et les opérations ordinaires d'une cliente n'en lèvent aucune. Le parcours contrôle aussi que **le journal général ne contient aucune trace** des alertes ni des déclarations.
+
+**Deux corrections faites au passage :**
+- **Le contrôle d'accès des modules.** Le menu masquait bien les modules interdits, mais leur adresse restait ouvrable : un gestionnaire pouvait ouvrir l'écran de la conformité. Il était vide, car la base refusait les données, mais c'était déroutant. Chaque module vérifie maintenant le rôle, avec les mêmes règles que le menu.
+- **L'affichage sur téléphone** des écrans en colonnes : un tableau large élargissait toute la page. Il défile maintenant dans son cadre (conformité, KYC, réclamations).
+
+Les cinq parcours du dépôt ont été rejoués : 47 vérifications, aucune erreur.
+
+### Ce qui reste
+
+- **L'exécution automatique de la détection** sur les vraies opérations, par le serveur, après chaque opération et chaque nuit.
+- **Le contrôle des listes de sanctions et des personnes politiquement exposées** (KYC-06, lot 2).
+- **À valider avec l'EMF** : les seuils de chaque règle, la forme attendue de la déclaration à l'ANIF et son mode de transmission.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -545,6 +605,7 @@ node parcours-reclamations.mjs   # puis, sur les mêmes données :
 node parcours-kyc.mjs
 node parcours-tontines.mjs
 node parcours-validations.mjs
+node parcours-conformite.mjs
 ```
 Les captures d'écran sont enregistrées dans `tests-e2e/captures/`.
 

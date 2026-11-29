@@ -23,7 +23,8 @@ export type TypeObjetAudit =
   | 'FAQ'
   | 'ANNONCE'
   | 'CLIENT_KYC'
-  | 'VALIDATION';
+  | 'VALIDATION'
+  | 'REGLES_LBC';
 
 export interface EcritureAuditee {
   ref: DocumentReference;

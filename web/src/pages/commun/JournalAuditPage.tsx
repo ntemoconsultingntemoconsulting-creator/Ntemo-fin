@@ -63,6 +63,7 @@ const LIBELLES_ACTIONS: Record<string, string> = {
   VALIDATION_SIGNEE: 'Validation : 1re signature',
   VALIDATION_APPROUVEE: 'Validation approuvée',
   VALIDATION_REJETEE: 'Validation refusée',
+  REGLES_LBC_MODIFIEES: 'Règles anti-blanchiment modifiées',
 };
 
 const TAILLE_PAGE = 25;

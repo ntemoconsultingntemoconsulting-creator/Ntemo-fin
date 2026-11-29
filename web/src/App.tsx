@@ -19,7 +19,25 @@ import { ReclamationsModule } from './pages/admin/reclamations/ReclamationsModul
 import { ReclamationsEmf } from './pages/emf/reclamations/ReclamationsEmf';
 import { GroupesModule } from './pages/emf/groupes/GroupesModule';
 import { ValidationsModule } from './pages/emf/validations/ValidationsModule';
-import type { ReactElement } from 'react';
+import { ConformiteModule } from './pages/emf/conformite/ConformiteModule';
+import type { ReactElement, ReactNode } from 'react';
+import { useAuth } from './auth/AuthProvider';
+import { aUnRole, type Role } from './auth/roles';
+
+/** Un module n'est accessible que si le rôle de la personne l'autorise, comme dans le menu. */
+function RequireRolesModule({ roles, children }: { roles?: readonly Role[]; children: ReactNode }) {
+  const { session } = useAuth();
+  if (roles && session && !aUnRole(session.roles, roles)) {
+    return (
+      <section>
+        <p className="alerte alerte-erreur" role="alert">
+          Accès réservé : votre rôle ne donne pas accès à ce module.
+        </p>
+      </section>
+    );
+  }
+  return <>{children}</>;
+}
 
 /** Modules déjà construits, par espace et par chemin. Les autres affichent leur étape du plan. */
 const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
@@ -36,6 +54,7 @@ const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
     reclamations: <ReclamationsEmf />,
     groupes: <GroupesModule />,
     validations: <ValidationsModule />,
+    conformite: <ConformiteModule />,
   },
   audit: {
     journal: <JournalAuditPage />,
@@ -61,7 +80,7 @@ function routesEspace(espace: Espace) {
           <Route
             key={e.chemin}
             path={`${e.chemin}/*`}
-            element={MODULES[espace]?.[e.chemin] ?? <ModuleAVenir espace={espace} />}
+            element={<RequireRolesModule roles={e.roles}>{MODULES[espace]?.[e.chemin] ?? <ModuleAVenir espace={espace} />}</RequireRolesModule>}
           />
         ))}
       <Route path="*" element={<Navigate to={ESPACES[espace].chemin} replace />} />
