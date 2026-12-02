@@ -1110,7 +1110,8 @@ Firebase fournit une copie locale de la base et de l'authentification. Il faut *
 # Terminal 1 : le registre financier (PostgreSQL local), puis les émulateurs avec les Cloud Functions
 cd serveur && npm install && node outils/pg-dev.ts demarrer && node outils/seed-registre.ts && npm run build && cd ..
 export JAVA_HOME=/usr/lib/jvm/java-25-openjdk PATH=/usr/lib/jvm/java-25-openjdk/bin:$PATH
-firebase emulators:start --only auth,firestore,storage,functions
+# --project : le même identifiant que le site et les scripts de démonstration (sans lui, la connexion échoue)
+firebase emulators:start --only auth,firestore,storage,functions --project project-11ec6340-9952-4350-aed
 
 # Terminal 2 : créer les comptes de démonstration (mot de passe : demo1234),
 # puis des clients avec leurs dossiers KYC
