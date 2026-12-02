@@ -126,3 +126,45 @@ export function indicateurs(
     delaiMoyenMinutes: durees.length ? Math.round(durees.reduce((s, d) => s + d, 0) / durees.length) : null,
   };
 }
+
+// ---------------------------------------------------------------- Pièces jointes [SUP-02]
+
+/** Mêmes limites que storage.rules et firestore.rules : à vérifier avant l'envoi pour un message clair. */
+export const PIECES_MAX = 3;
+export const TAILLE_PIECE_MAX = 10 * 1024 * 1024;
+export const TYPES_PIECE = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'] as const;
+
+export interface FichierAJoindre {
+  name: string;
+  type: string;
+  size: number;
+}
+
+/** Problème bloquant pour une sélection de fichiers, ou null si tout peut partir. */
+export function controlerPieces(fichiers: readonly FichierAJoindre[]): string | null {
+  if (fichiers.length > PIECES_MAX) return `${PIECES_MAX} pièces jointes au plus par message.`;
+  for (const f of fichiers) {
+    if (!(TYPES_PIECE as readonly string[]).includes(f.type)) return `« ${f.name} » : seules les photos (JPEG, PNG, WebP, HEIC) et les PDF sont acceptés.`;
+    if (f.size <= 0) return `« ${f.name} » est vide.`;
+    if (f.size >= TAILLE_PIECE_MAX) return `« ${f.name} » dépasse 10 Mo.`;
+  }
+  return null;
+}
+
+/** Nom de fichier sûr pour le stockage : rang, lettres sans accents, chiffres, point, tiret. */
+export function nomStockage(nom: string, rang: number): string {
+  const propre = nom
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^A-Za-z0-9._-]+/g, '_')
+    .replace(/^[._]+/, '')
+    .slice(-80);
+  return `${rang}-${propre || 'fichier'}`;
+}
+
+/** « 1 536 000 » octets → « 1,5 Mo ». */
+export function tailleLisible(octets: number): string {
+  if (octets < 1024) return `${octets} o`;
+  if (octets < 1024 * 1024) return `${Math.round(octets / 1024)} Ko`;
+  return `${(octets / (1024 * 1024)).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`;
+}

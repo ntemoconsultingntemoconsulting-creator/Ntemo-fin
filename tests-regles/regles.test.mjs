@@ -822,6 +822,73 @@ describe('Réclamations (étape 8)', () => {
     await assertFails(setDoc(doc(db(GEST_B), 'reclamations/r1/messages/m6'), message(GEST_B, { auteur_type: 'EMF' })));
     await assertFails(updateDoc(doc(db(SUPPORT), 'reclamations/r1/messages/m1'), { contenu: 'modifié' }));
   });
+
+  describe('Pièces jointes (SUP-02)', () => {
+    const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+    const stockage = (u) => (u ? env.authenticatedContext(u.uid, u.claims).storage() : env.unauthenticatedContext().storage());
+    const piece = (mid, nom = 'releve.pdf', extra = {}) => ({ nom, chemin: `reclamations/r1/${mid}/${nom}`, type: 'application/pdf', taille: 4, ...extra });
+    const escaladee = () => existante({ escaladee_le: new Date(), statut: 'ESCALADEE_EMF', motif_escalade: 'Vérifier' });
+
+    test('le support dépose une pièce puis envoie le message qui la référence ; ni remplacement ni ajout après coup', async () => {
+      const { ref, uploadBytes } = await import('firebase/storage');
+      await seed(escaladee());
+      await assertSucceeds(uploadBytes(ref(stockage(SUPPORT), 'reclamations/r1/m1/releve.pdf'), pdf, { contentType: 'application/pdf' }));
+      await assertFails(uploadBytes(ref(stockage(SUPPORT), 'reclamations/r1/m1/releve.pdf'), pdf, { contentType: 'application/pdf' }));
+      await assertSucceeds(setDoc(doc(db(SUPPORT), 'reclamations/r1/messages/m1'), message(SUPPORT, { contenu: '', pieces: [piece('m1')] })));
+      // Le message existe : plus aucune pièce ne peut s'y ajouter.
+      await assertFails(uploadBytes(ref(stockage(SUPPORT), 'reclamations/r1/m1/autre.pdf'), pdf, { contentType: 'application/pdf' }));
+    });
+
+    test('formats et taille : photo ou PDF seulement ; jamais de SVG ou de HTML', async () => {
+      const { ref, uploadBytes } = await import('firebase/storage');
+      await seed(escaladee());
+      await assertSucceeds(uploadBytes(ref(stockage(SUPPORT), 'reclamations/r1/m2/capture.png'), pdf, { contentType: 'image/png' }));
+      await assertFails(uploadBytes(ref(stockage(SUPPORT), 'reclamations/r1/m2/piege.svg'), pdf, { contentType: 'image/svg+xml' }));
+      await assertFails(uploadBytes(ref(stockage(SUPPORT), 'reclamations/r1/m2/page.html'), pdf, { contentType: 'text/html' }));
+      await assertFails(uploadBytes(ref(stockage(SUPPORT), 'reclamations/r1/m2/gros.pdf'), new Uint8Array(10 * 1024 * 1024 + 1), { contentType: 'application/pdf' }));
+    });
+
+    test('dépôt : l’EMF seulement après escalade ; pas un autre EMF ni un autre client ; rien sur une réclamation clôturée', async () => {
+      const { ref, uploadBytes } = await import('firebase/storage');
+      await seed(existante());
+      await assertFails(uploadBytes(ref(stockage(GESTIONNAIRE_A), 'reclamations/r1/m3/a.pdf'), pdf, { contentType: 'application/pdf' }));
+      await assertSucceeds(uploadBytes(ref(stockage(CLIENT), 'reclamations/r1/m3/b.pdf'), pdf, { contentType: 'application/pdf' }));
+      await assertFails(uploadBytes(ref(stockage(AUTRE_CLIENT), 'reclamations/r1/m3/c.pdf'), pdf, { contentType: 'application/pdf' }));
+      await seed(escaladee());
+      await assertSucceeds(uploadBytes(ref(stockage(GESTIONNAIRE_A), 'reclamations/r1/m4/a.pdf'), pdf, { contentType: 'application/pdf' }));
+      await assertFails(uploadBytes(ref(stockage(GEST_B), 'reclamations/r1/m4/b.pdf'), pdf, { contentType: 'application/pdf' }));
+      await seed(existante({ statut: 'CLOTUREE' }));
+      await assertFails(uploadBytes(ref(stockage(SUPPORT), 'reclamations/r1/m5/a.pdf'), pdf, { contentType: 'application/pdf' }));
+    });
+
+    test('lecture : le client ne voit pas les pièces d’une note interne ; l’EMF après escalade ; pas l’autre EMF', async () => {
+      const { ref, getBytes, uploadBytes } = await import('firebase/storage');
+      await seed(escaladee(), {
+        pub: { ...message(SUPPORT, { pieces: [piece('pub')] }), cree_le: new Date() },
+        int: { ...message(SUPPORT, { visibilite: 'EQUIPE', pieces: [piece('int')] }), cree_le: new Date() },
+      });
+      for (const mid of ['pub', 'int']) {
+        await env.withSecurityRulesDisabled((c) => uploadBytes(ref(c.storage(), `reclamations/r1/${mid}/releve.pdf`), pdf, { contentType: 'application/pdf' }));
+      }
+      await assertSucceeds(getBytes(ref(stockage(CLIENT), 'reclamations/r1/pub/releve.pdf')));
+      await assertFails(getBytes(ref(stockage(CLIENT), 'reclamations/r1/int/releve.pdf')));
+      await assertFails(getBytes(ref(stockage(AUTRE_CLIENT), 'reclamations/r1/pub/releve.pdf')));
+      await assertSucceeds(getBytes(ref(stockage(GESTIONNAIRE_A), 'reclamations/r1/int/releve.pdf')));
+      await assertSucceeds(getBytes(ref(stockage(AUDITEUR), 'reclamations/r1/int/releve.pdf')));
+      await assertFails(getBytes(ref(stockage(GEST_B), 'reclamations/r1/pub/releve.pdf')));
+      await assertFails(getBytes(ref(stockage(null), 'reclamations/r1/pub/releve.pdf')));
+    });
+
+    test('message : pièces rangées sous ce message, 3 au plus, formats connus ; texte vide seulement avec une pièce', async () => {
+      await seed(escaladee());
+      await assertFails(setDoc(doc(db(SUPPORT), 'reclamations/r1/messages/m6'), message(SUPPORT, { contenu: '' })));
+      await assertFails(setDoc(doc(db(SUPPORT), 'reclamations/r1/messages/m6'), message(SUPPORT, { pieces: [piece('autre-message')] })));
+      await assertFails(setDoc(doc(db(SUPPORT), 'reclamations/r1/messages/m6'), message(SUPPORT, { pieces: [{ ...piece('m6'), chemin: 'kyc/emf-a/client-1/d1/recto.jpg' }] })));
+      await assertFails(setDoc(doc(db(SUPPORT), 'reclamations/r1/messages/m6'), message(SUPPORT, { pieces: [piece('m6', 'x.svg', { type: 'image/svg+xml' })] })));
+      await assertFails(setDoc(doc(db(SUPPORT), 'reclamations/r1/messages/m6'), message(SUPPORT, { pieces: ['a', 'b', 'c', 'd'].map((n) => piece('m6', `${n}.pdf`)) })));
+      await assertSucceeds(setDoc(doc(db(SUPPORT), 'reclamations/r1/messages/m6'), message(SUPPORT, { pieces: ['a', 'b', 'c'].map((n) => piece('m6', `${n}.pdf`)) })));
+    });
+  });
 });
 
 describe('Tontines et collectes (étape 6)', () => {

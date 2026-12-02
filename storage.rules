@@ -28,6 +28,37 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
+    // Pièces jointes des réclamations [SUP-02] : reclamations/{recId}/{messageId}/{fichier}
+    // Mêmes droits que le fil (firestore.rules) : support NTÊMO et auditeurs ; le client pour les messages
+    // publics de SA réclamation ; l'EMF du client une fois la réclamation escaladée.
+    // Dépôt : avant l'enregistrement du message (qui référence ses pièces), jamais après ; photo ou PDF
+    // de 10 Mo maximum ; jamais remplacée ni supprimée. Pas de SVG ni de HTML : ils peuvent contenir du code.
+    match /reclamations/{recId}/{mid}/{fichier} {
+      function rec() {
+        return firestore.get(/databases/(default)/documents/reclamations/$(recId)).data;
+      }
+      function supportNtemo() {
+        return aRole('SUPPORT_NTEMO') || aRole('ADMIN_NTEMO') || aRole('SUPER_ADMIN');
+      }
+      function traitantEmf() {
+        return connecte() && request.auth.token.emf_id == rec().emf_id
+          && (aRole('GESTIONNAIRE_EMF') || aRole('CONFORMITE_EMF'))
+          && rec().get('escaladee_le', null) != null;
+      }
+      function client() {
+        return connecte() && rec().utilisateur_id == request.auth.uid;
+      }
+      allow read: if supportNtemo() || aRole('AUDITEUR') || traitantEmf()
+        || (client() && firestore.get(/databases/(default)/documents/reclamations/$(recId)/messages/$(mid)).data.visibilite == 'PUBLIC');
+      allow create: if resource == null
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|heic)|application/pdf')
+        && !firestore.exists(/databases/(default)/documents/reclamations/$(recId)/messages/$(mid))
+        && rec().statut != 'CLOTUREE'
+        && (supportNtemo() || traitantEmf() || client());
+      allow update, delete: if false;
+    }
+
     match /{tout=**} {
       allow read, write: if false;
     }

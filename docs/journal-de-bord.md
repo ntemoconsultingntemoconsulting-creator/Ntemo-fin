@@ -401,7 +401,7 @@ Nous avons avancé sur l'étape 8 avant la fin de l'étape 5 : elle ne dépend p
 ### Ce qui reste
 
 - **Les litiges de tontine** (SUP-05), avec l'historique complet des paiements : ils viendront avec l'étape 6 (tontines).
-- **Les pièces jointes** (SUP-02) : elles nécessitent Firebase Storage, donc l'offre Blaze.
+- ~~**Les pièces jointes**~~ (SUP-02) : faites (02/12/2026). Leur mise en ligne attend Storage, donc l'offre Blaze.
 - **Les notifications** au client (« votre réclamation a reçu une réponse ») : elles viendront avec l'application mobile.
 
 ---
@@ -988,6 +988,55 @@ Une facture émise ne se modifie pas. Pour la corriger, on émet un **avoir** : 
 
 ---
 
+## Les pièces jointes des réclamations (02/12/2026)
+
+### Ce qu'on a construit
+
+Dans le fil d'une réclamation, le support NTÊMO et l'EMF peuvent **joindre des fichiers** à un message (SUP-02) : relevé de l'opérateur, capture d'écran, courrier.
+
+- **Un bouton « Joindre un fichier »** à côté de l'envoi.
+  - 3 fichiers au plus par message, photo (JPEG, PNG, WebP, HEIC) ou PDF, 10 Mo au plus chacun.
+  - Un fichier refusé l'est **avant l'envoi**, avec la raison.
+  - Un message peut ne contenir que des pièces jointes.
+- **Dans le fil**, chaque pièce apparaît avec son type, son nom et sa taille, et s'ouvre d'un clic.
+
+### Qui voit quoi
+
+Les pièces jointes suivent **les mêmes droits que les messages** :
+- le support NTÊMO et les auditeurs voient tout ;
+- l'EMF du client voit tout une fois la réclamation escaladée, et un autre EMF ne voit rien ;
+- le client (bientôt dans l'application) ne voit que les pièces des messages qui lui sont destinés, **jamais celles d'une note interne**.
+
+### Les garanties, imposées par les règles
+
+- **Une pièce est rangée sous son message,** et un message ne peut pointer que vers ses propres fichiers.
+- **On ne peut plus rien ajouter à un message déjà envoyé,** ni remplacer ou supprimer une pièce.
+- **Pas de SVG ni de HTML :** ces fichiers peuvent contenir du code.
+- **Rien ne s'ajoute à une réclamation clôturée.**
+
+### Comment c'est vérifié
+
+- **91 tests des règles de sécurité,** dont 5 nouveaux :
+  - dépôt puis envoi ;
+  - formats et taille ;
+  - droits de dépôt selon le rôle et l'escalade ;
+  - lecture d'une note interne ;
+  - message qui pointerait vers un fichier ailleurs.
+- **2 tests web** sur le contrôle des fichiers et le nom de stockage.
+- **Un parcours de 6 vérifications** (`parcours-pieces-jointes.mjs`) :
+  - SVG refusé ;
+  - réponse au client avec un PDF et une photo ;
+  - note interne avec une pièce seule ;
+  - ouverture des pièces par l'EMF et réponse de l'EMF avec une pièce ;
+  - affichage sur téléphone.
+
+### Pour la mise en ligne
+
+- **Storage doit être activé** (offre Blaze), puis les règles publiées (`firebase deploy --only storage`).
+- **Les règles de Storage lisent Firestore** pour connaître les droits sur la réclamation. Au premier déploiement, Firebase demande d'autoriser ce lien : il faut accepter.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -1040,6 +1089,7 @@ node parcours-validations.mjs
 node parcours-conformite.mjs
 node parcours-guichet.mjs
 node parcours-avoirs.mjs
+node parcours-pieces-jointes.mjs
 ```
 Les captures d'écran sont enregistrées dans `tests-e2e/captures/`.
 

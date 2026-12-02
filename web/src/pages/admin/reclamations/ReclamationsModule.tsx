@@ -482,9 +482,9 @@ function Detail() {
             {rec.statut !== 'CLOTUREE' && (
               <Redaction
                 publicPossible
-                onEnvoyer={async (texte, visibilite) => {
+                onEnvoyer={async (texte, visibilite, fichiers) => {
                   try {
-                    await envoyerMessage(rec.id, texte, visibilite, { type: 'SUPPORT', nom: auteur });
+                    await envoyerMessage(rec.id, texte, visibilite, { type: 'SUPPORT', nom: auteur }, fichiers);
                     recharger();
                     return true;
                   } catch (e) {

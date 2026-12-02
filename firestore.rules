@@ -639,12 +639,29 @@ service cloud.firestore {
         allow read: if supportNtemo() || aRole('AUDITEUR')
           || (connecte() && rec().utilisateur_id == request.auth.uid && resource.data.visibilite == 'PUBLIC')
           || (traitantEmf(rec().emf_id) && rec().escaladee_le != null);
+        // Pièce jointe [SUP-02] : fichier déposé dans Storage sous reclamations/{id}/{mid}/ (storage.rules).
+        function pieceValide(p) {
+          return p is map && p.keys().hasOnly(['nom', 'chemin', 'type', 'taille'])
+            && texte(p.nom, 1, 200)
+            && p.chemin is string && p.chemin.matches('^reclamations/' + id + '/' + mid + '/[^/]{1,200}$')
+            && p.type in ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf']
+            && p.taille is int && p.taille > 0 && p.taille < 10 * 1024 * 1024;
+        }
+        function piecesValides(l) {
+          return l is list && l.size() <= 3
+            && (l.size() < 1 || pieceValide(l[0]))
+            && (l.size() < 2 || pieceValide(l[1]))
+            && (l.size() < 3 || pieceValide(l[2]));
+        }
         allow create: if request.resource.data.keys().hasOnly(
-               ['auteur_type', 'auteur_id', 'auteur_nom', 'contenu', 'visibilite', 'evenement', 'cree_le'])
+               ['auteur_type', 'auteur_id', 'auteur_nom', 'contenu', 'visibilite', 'evenement', 'cree_le', 'pieces'])
           && request.resource.data.auteur_id == request.auth.uid
           && request.resource.data.cree_le == request.time
           && texte(request.resource.data.auteur_nom, 1, 120)
-          && texte(request.resource.data.contenu, 1, 4000)
+          && piecesValides(request.resource.data.get('pieces', []))
+          // Un message porte du texte, ou au moins une pièce jointe.
+          && (texte(request.resource.data.contenu, 1, 4000)
+              || (request.resource.data.contenu == '' && request.resource.data.get('pieces', []).size() > 0))
           && request.resource.data.visibilite in ['PUBLIC', 'EQUIPE']
           && (request.resource.data.evenement == null || texte(request.resource.data.evenement, 2, 40))
           && ((supportNtemo() && request.resource.data.auteur_type == 'SUPPORT')

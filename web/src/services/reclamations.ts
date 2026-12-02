@@ -10,8 +10,9 @@ import {
   writeBatch,
   type Timestamp,
 } from 'firebase/firestore';
-import { auth, db } from '../firebase/config';
-import { numeroReclamation, STATUT_APRES, type Action, type StatutReclamation } from './reclamationsRegles';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { auth, db, storage } from '../firebase/config';
+import { controlerPieces, nomStockage, numeroReclamation, STATUT_APRES, type Action, type StatutReclamation } from './reclamationsRegles';
 
 /**
  * Réclamations et litiges (étape 8) [SUP-02..05]. Chaque changement d'état est inscrit dans le
@@ -92,6 +93,15 @@ export interface MessageReclamation {
   visibilite: Visibilite;
   evenement: string | null;
   cree_le: Timestamp | null;
+  /** Pièces jointes [SUP-02], déposées dans Storage sous reclamations/{id}/{message}/. */
+  pieces?: PieceJointe[];
+}
+
+export interface PieceJointe {
+  nom: string;
+  chemin: string;
+  type: string;
+  taille: number;
 }
 
 function base() {
@@ -264,14 +274,31 @@ export async function appliquerAction(rec: Reclamation, action: Action, texte: s
   await lot.commit();
 }
 
+/**
+ * Envoie un message, avec ses pièces jointes éventuelles. Les fichiers sont déposés d'abord, sous
+ * l'identifiant du message à venir : une fois le message enregistré, storage.rules interdit d'en ajouter.
+ */
 export async function envoyerMessage(
   recId: string,
   contenu: string,
   visibilite: Visibilite,
   auteur: { type: 'SUPPORT' | 'EMF'; nom: string },
+  fichiers: readonly File[] = [],
 ): Promise<void> {
+  const probleme = controlerPieces(fichiers);
+  if (probleme) throw new Error(probleme);
+  const refMessage = doc(collection(base(), 'reclamations', recId, 'messages'));
+  const pieces: PieceJointe[] = [];
+  if (fichiers.length) {
+    if (!storage) throw new Error('Firebase Storage non configuré');
+    for (const [i, f] of fichiers.entries()) {
+      const chemin = `reclamations/${recId}/${refMessage.id}/${nomStockage(f.name, i + 1)}`;
+      await uploadBytes(ref(storage, chemin), f, { contentType: f.type });
+      pieces.push({ nom: f.name.slice(0, 200), chemin, type: f.type, taille: f.size });
+    }
+  }
   const lot = writeBatch(base());
-  lot.set(doc(collection(base(), 'reclamations', recId, 'messages')), {
+  lot.set(refMessage, {
     auteur_type: auteur.type,
     auteur_id: moi(),
     auteur_nom: auteur.nom,
@@ -279,8 +306,15 @@ export async function envoyerMessage(
     visibilite,
     evenement: null,
     cree_le: serverTimestamp(),
+    ...(pieces.length ? { pieces } : {}),
   });
   await lot.commit();
+}
+
+/** Adresse temporaire d'une pièce jointe (accès contrôlé par storage.rules). */
+export async function lienPiece(chemin: string): Promise<string> {
+  if (!storage) throw new Error('Firebase Storage non configuré');
+  return getDownloadURL(ref(storage, chemin));
 }
 
 /** Réponse de l'EMF à une réclamation escaladée : elle revient au support. */

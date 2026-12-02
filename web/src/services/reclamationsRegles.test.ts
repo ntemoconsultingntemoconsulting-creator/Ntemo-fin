@@ -51,3 +51,24 @@ test('indicateurs : en cours, en retard, escaladées, part traitée sous 48 h, d
   assert.equal(i.tauxDansLeDelai, 50);
   assert.equal(i.delaiMoyenMinutes, (10 * 60 + 72 * 60) / 2);
 });
+
+test('pièces jointes : nombre, formats, taille', async () => {
+  const { controlerPieces } = await import('./reclamationsRegles.ts');
+  const pdf = (name: string, size = 1000) => ({ name, type: 'application/pdf', size });
+  assert.equal(controlerPieces([]), null);
+  assert.equal(controlerPieces([pdf('a.pdf'), { name: 'b.jpg', type: 'image/jpeg', size: 5 }]), null);
+  assert.match(controlerPieces([pdf('a'), pdf('b'), pdf('c'), pdf('d')])!, /3 pièces/);
+  assert.match(controlerPieces([{ name: 'x.svg', type: 'image/svg+xml', size: 10 }])!, /x\.svg/);
+  assert.match(controlerPieces([pdf('gros.pdf', 10 * 1024 * 1024)])!, /10 Mo/);
+  assert.match(controlerPieces([pdf('vide.pdf', 0)])!, /vide/);
+});
+
+test('nom de stockage sûr et taille lisible', async () => {
+  const { nomStockage, tailleLisible } = await import('./reclamationsRegles.ts');
+  assert.equal(nomStockage('Relevé MTN (oct.).pdf', 1), '1-Releve_MTN_oct._.pdf');
+  assert.equal(nomStockage('../../piège.pdf', 2), '2-piege.pdf');
+  assert.equal(nomStockage('???', 3), '3-fichier');
+  assert.equal(tailleLisible(512), '512 o');
+  assert.equal(tailleLisible(2048), '2 Ko');
+  assert.equal(tailleLisible(1_572_864), '1,5 Mo');
+});

@@ -191,9 +191,9 @@ function Detail() {
             {rec.statut !== 'CLOTUREE' && (
               <Redaction
                 publicPossible={false}
-                onEnvoyer={async (texte) => {
+                onEnvoyer={async (texte, _visibilite, fichiers) => {
                   try {
-                    await envoyerMessage(rec.id, texte, 'EQUIPE', { type: 'EMF', nom: auteur });
+                    await envoyerMessage(rec.id, texte, 'EQUIPE', { type: 'EMF', nom: auteur }, fichiers);
                     recharger();
                     return true;
                   } catch (e) {

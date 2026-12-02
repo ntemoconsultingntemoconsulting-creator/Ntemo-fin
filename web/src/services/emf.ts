@@ -286,6 +286,11 @@ export function messageErreurEcriture(e: unknown): string {
   if (e instanceof FirebaseError && e.code === 'permission-denied') {
     return 'Enregistrement refusé : vos droits ne le permettent pas, ou une donnée est invalide.';
   }
+  if (e instanceof FirebaseError && e.code.startsWith('storage/')) {
+    return e.code === 'storage/unauthorized'
+      ? 'Pièce jointe refusée : vos droits ne le permettent pas, ou le fichier n’est pas accepté (photo ou PDF de 10 Mo au plus).'
+      : 'L’envoi de la pièce jointe a échoué. Réessayez.';
+  }
   if (e instanceof FirebaseError && e.code === 'unavailable') {
     return 'Connexion au serveur impossible. Vérifiez votre connexion Internet.';
   }
