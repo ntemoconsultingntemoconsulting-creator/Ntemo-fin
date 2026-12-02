@@ -442,6 +442,16 @@ describe('Paramétrage de la plateforme : offres, commissions, TVA, contenus', (
     await assertFails(ecrire(ADMIN, 'parametres_plateforme/fiscalite', { taux_tva: 18.9 }, 'fiscalite', 'PARAMETRES_PLATEFORME'));
   });
 
+  test('identité de NTÊMO sur les factures : complète et bornée ; ni le support ni un EMF ne la modifient', async () => {
+    const societe = { raison_sociale: 'NTÊMO Fin SAS', adresse: '12 avenue Foch', ville: 'Brazzaville', rccm: 'CG-BZV-01-2026-B12-00001', niu: 'M2026000000001X', delai_paiement_jours: 30 };
+    await assertSucceeds(ecrire(ADMIN, 'parametres_plateforme/societe', societe, 'societe', 'PARAMETRES_PLATEFORME'));
+    await assertFails(ecrire(ADMIN, 'parametres_plateforme/societe', { ...societe, delai_paiement_jours: 365 }, 'societe', 'PARAMETRES_PLATEFORME'));
+    await assertFails(ecrire(ADMIN, 'parametres_plateforme/societe', { ...societe, niu: '' }, 'societe', 'PARAMETRES_PLATEFORME'));
+    await assertFails(ecrire(ADMIN, 'parametres_plateforme/societe', { ...societe, logo: 'x' }, 'societe', 'PARAMETRES_PLATEFORME'));
+    await assertFails(ecrire(ADMIN, 'parametres_plateforme/autre', { taux_tva: 0.1 }, 'autre', 'PARAMETRES_PLATEFORME'));
+    await assertFails(ecrire(SUPPORT, 'parametres_plateforme/societe', societe, 'societe', 'PARAMETRES_PLATEFORME'));
+  });
+
   test('le support NTÊMO ne modifie pas les offres', async () => {
     await assertFails(ecrire(SUPPORT, 'offres/STANDARD', offre(), 'STANDARD', 'OFFRE'));
   });

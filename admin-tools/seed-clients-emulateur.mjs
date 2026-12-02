@@ -287,6 +287,29 @@ await db.doc('emf/emf-demo/comptes_marchands/MTN').set({
   operateur: 'MTN', numero_marchand: '0650001122', nom_titulaire: 'Mutuelle de Démonstration', ref_secret_coffre: 'projects/ntemo/secrets/emf-demo-mtn',
   seuil_liquidite_bas: 1000000, seuil_liquidite_haut: 10000000, statut: 'ACTIF', ...meta,
 });
+// ---------- Facturation (étape 11) : conventions signées, identité de NTÊMO, TVA, règles de commission ----------
+// Les conditions de la convention d'EMF Démo sont reprises telles quelles dans serveur/outils/seed-registre.ts.
+await db.doc('emf/emf-demo/conventions/conv-emfd-2026').set({
+  reference: 'CONV-EMFD-2026-01', date_debut: '2026-01-01', date_fin: null, part_ntemo_commission_pct: 40,
+  licence_mode: 'MIXTE', licence_forfait_mensuel: 25000, licence_prix_par_client: 500, statut: 'SIGNEE',
+  document_reference: 'Convention signée le 15/12/2025', notes: null, ...meta,
+});
+await db.doc('emf/emf-autre/conventions/conv-emfa-2026').set({
+  reference: 'CONV-EMFA-2026-01', date_debut: '2026-03-01', date_fin: null, part_ntemo_commission_pct: 35,
+  licence_mode: 'VOLUME', licence_forfait_mensuel: 0, licence_prix_par_client: 300, statut: 'SIGNEE',
+  document_reference: null, notes: null, ...meta,
+});
+await db.doc('parametres_plateforme/societe').set({
+  raison_sociale: 'NTÊMO Fin SAS (démonstration)', forme_juridique: 'SAS', adresse: '12, avenue de la Démonstration, Plateau',
+  ville: 'Brazzaville', rccm: 'CG-BZV-01-2026-B12-DEMO', niu: 'M-DEMO-000000001', telephone: '+242 06 000 00 00',
+  email: 'facturation@ntemo.example', coordonnees_bancaires: 'Banque de démonstration · RIB 30001 00001 00000000000 00',
+  delai_paiement_jours: 30, ...meta,
+});
+await db.doc('parametres_plateforme/fiscalite').set({ taux_tva: 0.189, ...meta });
+for (const [id, type] of [['regle-tontine', 'TOUR_TONTINE'], ['regle-collecte', 'RETRAIT_COLLECTE']]) {
+  await db.doc(`regles_commission/${id}`).set({ emf_id: null, type, taux: 1, minimum: null, maximum: null, date_effet: '2026-01-01', date_fin: null, actif: true, ...meta });
+}
+
 const dansH = (h) => Timestamp.fromMillis(Date.now() + h * 3_600_000);
 const VALIDATIONS = {
   'val-retrait-paul': {

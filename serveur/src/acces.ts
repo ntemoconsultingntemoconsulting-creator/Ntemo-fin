@@ -68,3 +68,22 @@ export function emfDuGestionnaire(j: Jeton): string {
   if (!a(j, 'GESTIONNAIRE_EMF') || !j.emf_id) throw new AccesRefuse('Seul le gestionnaire de l’EMF peut effectuer le rapprochement.');
   return j.emf_id;
 }
+
+/** Établir, envoyer, annuler un relevé ; enregistrer le paiement d'une facture : l'administration NTÊMO. */
+export function estAdminNtemo(j: Jeton): boolean {
+  return a(j, 'SUPER_ADMIN', 'ADMIN_NTEMO');
+}
+
+/**
+ * Lecture des relevés et factures. Le gestionnaire ne voit que son EMF et jamais les brouillons
+ * (un relevé n'existe pour l'EMF qu'une fois envoyé) ; l'auditeur voit tout sauf les brouillons.
+ */
+export function perimetreFacturation(j: Jeton, emfDemande: string | null): { emfId: string | null; masquerBrouillons: boolean } {
+  if (estAdminNtemo(j)) return { emfId: emfDemande, masquerBrouillons: false };
+  if (a(j, 'AUDITEUR')) return { emfId: emfDemande, masquerBrouillons: true };
+  if (a(j, 'GESTIONNAIRE_EMF') && j.emf_id) {
+    if (emfDemande && emfDemande !== j.emf_id) throw new AccesRefuse('Vous n’avez accès qu’aux données de votre EMF.');
+    return { emfId: j.emf_id, masquerBrouillons: true };
+  }
+  throw new AccesRefuse('Votre rôle ne donne pas accès à la facturation.');
+}

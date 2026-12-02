@@ -1,7 +1,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { AccesRefuse, emfDuGestionnaire, lireJeton, masquerNumero, perimetreRegistre, peutSuperviser } from '../src/acces.ts';
+import { AccesRefuse, emfDuGestionnaire, estAdminNtemo, lireJeton, masquerNumero, perimetreFacturation, perimetreRegistre, peutSuperviser } from '../src/acces.ts';
 import { creerPool, enTransaction, migrer, type Pool } from '../src/base.ts';
 import { comptesEmf, detailOperation, operations, supervision } from '../src/lectures.ts';
 import { demanderDepotMobileMoney, demanderRetraitMobileMoney, ouvrirCompte, traiterConfirmation, type Compte } from '../src/registre.ts';
@@ -33,6 +33,16 @@ describe('Accès au registre (pur)', () => {
     for (const r of ['ADMIN_NTEMO', 'SUPER_ADMIN', 'AUDITEUR', 'VALIDEUR_EMF', 'CONFORMITE_EMF']) {
       assert.throws(() => emfDuGestionnaire(j([r], 'emf-a')), AccesRefuse, r);
     }
+  });
+
+  test('facturation : NTÊMO tout, gestionnaire son EMF sans brouillons, auditeur sans brouillons, autres refusés', () => {
+    assert.deepEqual(perimetreFacturation(j(['ADMIN_NTEMO']), null), { emfId: null, masquerBrouillons: false });
+    assert.deepEqual(perimetreFacturation(j(['GESTIONNAIRE_EMF'], 'emf-a'), null), { emfId: 'emf-a', masquerBrouillons: true });
+    assert.throws(() => perimetreFacturation(j(['GESTIONNAIRE_EMF'], 'emf-a'), 'emf-b'), AccesRefuse);
+    assert.deepEqual(perimetreFacturation(j(['AUDITEUR']), 'emf-b'), { emfId: 'emf-b', masquerBrouillons: true });
+    for (const r of ['SUPPORT_NTEMO', 'COMMERCIAL_NTEMO', 'VALIDEUR_EMF', 'CONFORMITE_EMF']) assert.throws(() => perimetreFacturation(j([r], 'emf-a'), null), AccesRefuse, r);
+    assert.equal(estAdminNtemo(j(['SUPER_ADMIN'])), true);
+    assert.equal(estAdminNtemo(j(['AUDITEUR'])), false);
   });
 
   test('jeton absent ou mal formé', () => {

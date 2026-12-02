@@ -760,12 +760,24 @@ service cloud.firestore {
     // Paramètres globaux : pour l'instant la fiscalité (TVA 18 % + centimes additionnels).
     match /parametres_plateforme/{cle} {
       allow read: if connecte();
-      allow create, update: if ecriturePlateforme(cle)
-        && cle == 'fiscalite'
-        && request.resource.data.keys().hasOnly(['taux_tva'].concat(meta()))
-        && request.resource.data.taux_tva is number
-        && request.resource.data.taux_tva >= 0 && request.resource.data.taux_tva < 1;
+      allow create, update: if ecriturePlateforme(cle) && (
+        (cle == 'fiscalite'
+          && request.resource.data.keys().hasOnly(['taux_tva'].concat(meta()))
+          && request.resource.data.taux_tva is number
+          && request.resource.data.taux_tva >= 0 && request.resource.data.taux_tva < 1)
+        // Identité de NTÊMO portée sur les factures [FAC-05] : mentions légales et conditions de paiement.
+        || (cle == 'societe' && societeValide(request.resource.data)));
       allow delete: if false;
+    }
+
+    function societeValide(d) {
+      return d.keys().hasOnly(['raison_sociale', 'forme_juridique', 'adresse', 'ville', 'rccm', 'niu', 'telephone', 'email',
+                               'coordonnees_bancaires', 'delai_paiement_jours'].concat(meta()))
+        && texte(d.raison_sociale, 2, 120) && texte(d.adresse, 3, 200) && texte(d.ville, 2, 80)
+        && texte(d.rccm, 3, 60) && texte(d.niu, 3, 60)
+        && texteOptionnel(d, 'forme_juridique', 60) && texteOptionnel(d, 'telephone', 30) && texteOptionnel(d, 'email', 120)
+        && texteOptionnel(d, 'coordonnees_bancaires', 300)
+        && d.delai_paiement_jours is int && d.delai_paiement_jours >= 0 && d.delai_paiement_jours <= 120;
     }
 
     // Documents légaux versionnés [KYC-08, TON-09] : une version PUBLIÉE est figée.

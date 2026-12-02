@@ -1,5 +1,5 @@
 /**
- * Remplit le registre de DÉVELOPPEMENT avec 45 jours d'opérations de démonstration, cohérentes
+ * Remplit le registre de DÉVELOPPEMENT avec 100 jours d'opérations de démonstration, cohérentes
  * avec les clients de l'émulateur Firestore (admin-tools/seed-clients-emulateur.mjs) :
  * seuls Paul et Sarah (EMF Démo) ont un compte d'épargne ouvert.
  *
@@ -7,13 +7,17 @@
  *
  * Toutes les opérations passent par le VRAI registre (mêmes règles qu'en production) : soldes,
  * partie double et idempotence sont donc exacts par construction. Seule entorse, propre à la
- * démonstration : à la fin, les DATES sont reculées pour étaler l'historique sur 45 jours.
+ * démonstration : à la fin, les DATES sont reculées pour étaler l'historique sur 100 jours.
  * Refuse de s'exécuter ailleurs que sur une base locale.
  */
 import { creerPool, enTransaction, migrer } from '../src/base.ts';
 import { cloturerJournee, importerReleve, justifierEcart, etatJournee, type LigneReleve } from '../src/rapprochement.ts';
+import { deciderReleve, envoyerReleve, etablirReleve, marquerPayee, type ConditionsConvention } from '../src/facturation.ts';
 import {
   alimenterCoffre,
+  comptabiliser,
+  compteTechnique,
+  creerOperation,
   demanderDepotMobileMoney,
   demanderRetraitMobileMoney,
   ouvrirCompte,
@@ -90,10 +94,62 @@ async function retrait(cpt: Compte, quand: Date, montant: number, ok: boolean, m
   return operation.id;
 }
 
+// Tontine des commerçants de Poto-Poto et collecte du mariage : comptes de groupe (seuls Paul et Sarah,
+// qui ont un compte d'épargne, y sont simulés). Commission de 1 % (règles de démonstration de Firestore).
+const ouvrirGroupe = (type: 'GROUPE_TONTINE' | 'GROUPE_COLLECTE', titulaireType: 'TONTINE' | 'COLLECTE', id: string) =>
+  enTransaction(pool, (c) => ouvrirCompte(c, { emfId: EMF, type, titulaireType, titulaireId: id }));
+const tontine = await ouvrirGroupe('GROUPE_TONTINE', 'TONTINE', 'tontine-commercants');
+const collecte = await ouvrirGroupe('GROUPE_COLLECTE', 'COLLECTE', 'collecte-mariage');
+
+/** Opération interne (sans opérateur), comptabilisée immédiatement. */
+async function interne(type: string, quand: Date, montant: number, frais: number, mvts: [Compte | 'PRODUITS', 'DEBIT' | 'CREDIT', number][], contexte: { type: string; id: string }) {
+  const id = await enTransaction(pool, async (c) => {
+    const produits = await compteTechnique(c, EMF, 'PRODUITS_EMF');
+    const { operation } = await creerOperation(
+      c,
+      { reference: reference(type.toLowerCase()), emfId: EMF, type, montant, frais, canal: 'SYSTEME', initiateur: { type: 'SYSTEME', id: 'moteur-groupes' }, contexte },
+      mvts.map(([x, sens, m]) => ({ compteId: x === 'PRODUITS' ? produits.id : x.id, sens, montant: m })),
+    );
+    await comptabiliser(c, operation.id);
+    return operation.id;
+  });
+  dates.set(id, quand);
+}
+const COMMISSION = 0.01;
+let tour = 0;
+
 // ---------------------------------------------------------------- Scénario (du plus ancien au plus récent)
 // Paul, entrepreneur : dépôts MTN importants et réguliers, quelques retraits.
 // Sarah, infirmière : petits dépôts Airtel, épargne dans un coffre « Projet maison ».
-for (let j = 45; j >= 1; j--) {
+// Tous deux cotisent chaque semaine à la tontine ; Paul est trésorier de la collecte du mariage.
+for (let j = 100; j >= 1; j--) {
+  if (j === 100) {
+    await depot(paul, ilYa(j, 9, 0), 600_000, 'OK');
+    await depot(sarah, ilYa(j, 17, 30), 300_000, 'OK');
+  }
+  if ((j - 2) % 7 === 0 && j <= 98) {
+    const ctx = { type: 'TONTINE', id: 'tontine-commercants' };
+    await interne('COTISATION_TONTINE', ilYa(j, 8, 0), 25_000, 0, [[paul, 'DEBIT', 25_000], [tontine, 'CREDIT', 25_000]], ctx);
+    await interne('COTISATION_TONTINE', ilYa(j, 8, 30), 25_000, 0, [[sarah, 'DEBIT', 25_000], [tontine, 'CREDIT', 25_000]], ctx);
+    const commission = Math.round(50_000 * COMMISSION);
+    const beneficiaire = tour++ % 2 === 0 ? paul : sarah;
+    await interne('VERSEMENT_TOUR', ilYa(j, 18, 0), 50_000, commission, [[tontine, 'DEBIT', 50_000], [beneficiaire, 'CREDIT', 50_000 - commission], ['PRODUITS', 'CREDIT', commission]], ctx);
+  }
+  for (const [jc, contributions, retraitCollecte] of [
+    [60, [[paul, 100_000], [sarah, 50_000]], null],
+    [55, [], 120_000],
+    [40, [[paul, 80_000]], null],
+    [35, [], 70_000],
+  ] as const) {
+    if (j !== jc) continue;
+    const ctx = { type: 'COLLECTE', id: 'collecte-mariage' };
+    for (const [qui, m] of contributions) await interne('CONTRIBUTION_COLLECTE', ilYa(j, 12, 0), m, 0, [[qui, 'DEBIT', m], [collecte, 'CREDIT', m]], ctx);
+    if (retraitCollecte) {
+      const commission = Math.round(retraitCollecte * COMMISSION);
+      await interne('RETRAIT_COLLECTE', ilYa(j, 15, 0), retraitCollecte, commission, [[collecte, 'DEBIT', retraitCollecte], [paul, 'CREDIT', retraitCollecte - commission], ['PRODUITS', 'CREDIT', commission]], ctx);
+    }
+  }
+  if (j > 45) continue;
   if (j % 4 === 1) await depot(paul, ilYa(j, 9, 15), 50_000 + ((j * 37_000) % 250_000), 'OK');
   if (j % 7 === 3) await depot(sarah, ilYa(j, 18, 40), 25_000 + ((j * 11_000) % 55_000), 'OK');
   if (j % 9 === 5) await retrait(paul, ilYa(j, 14, 5), 40_000 + ((j * 7_000) % 60_000), true);
@@ -205,6 +261,46 @@ await enTransaction(pool, async (c) => {
   await c.query(`UPDATE ecarts_rapprochement e SET resolu_le = r.cloture_le - interval '5 minutes' FROM rapprochements r WHERE r.id = e.rapprochement_id AND e.resolu_le IS NOT NULL`);
 });
 console.log(`✔ Rapprochements : ${clotures.length} journées clôturées (dont une avec un écart justifié), le ${j8} ouverte avec un écart.`);
+
+// ---------------------------------------------------------------- Facturation (démonstration)
+// Conditions identiques à la convention d'EMF Démo dans Firestore (admin-tools/seed-clients-emulateur.mjs).
+const CONVENTION: ConditionsConvention = { reference: 'CONV-EMFD-2026-01', part_ntemo_pct: 40, licence_mode: 'MIXTE', licence_forfait_mensuel: 25_000, licence_prix_par_client: 500 };
+const ADMIN = { uid: 'seed', nom: 'Alain ADMIN' };
+const contexteFacture = (aujourdhui: string) => ({
+  emetteur: {
+    raison_sociale: 'NTÊMO Fin SAS (démonstration)', forme_juridique: 'SAS', adresse: '12, avenue de la Démonstration, Plateau', ville: 'Brazzaville',
+    rccm: 'CG-BZV-01-2026-B12-DEMO', niu: 'M-DEMO-000000001', telephone: '+242 06 000 00 00', email: 'facturation@ntemo.example',
+    coordonnees_bancaires: 'Banque de démonstration · RIB 30001 00001 00000000000 00', delai_paiement_jours: 30,
+  },
+  destinataire: { code: EMF, raison_sociale: 'Mutuelle de Démonstration', sigle: 'EMF Démo', adresse: null, ville: 'Brazzaville' },
+  taux_tva: 0.189,
+  aujourdhui,
+});
+const moisIlYa = (n: number) => {
+  const d = new Date(maintenant);
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() - n);
+  return d.toISOString().slice(0, 7);
+};
+const factures: { periode: string; emission: string }[] = [];
+for (const [n, payer] of [[3, true], [2, false]] as const) {
+  const periode = moisIlYa(n);
+  const emission = `${moisIlYa(n - 1)}-05`;
+  const { id } = await etablirReleve(pool, EMF, periode, emission, CONVENTION, ADMIN);
+  await envoyerReleve(pool, id);
+  const r = await deciderReleve(pool, id, EMF, { valider: true }, { uid: 'seed', nom: 'Grâce GESTION' }, contexteFacture(emission));
+  if (payer) await marquerPayee(pool, r.facture!.id, `${moisIlYa(n - 1)}-20`, 'VIR-DEMO-0001', ADMIN);
+  factures.push({ periode, emission });
+}
+// Dates des relevés : établis le 2, envoyés le 2, validés le 5 du mois suivant.
+await enTransaction(pool, async (c) => {
+  await c.query('SET LOCAL session_replication_role = replica');
+  await c.query(`UPDATE releves_commissions SET etabli_le = ((periode || '-01')::date + interval '1 month 1 day' + time '09:00') AT TIME ZONE 'Africa/Brazzaville',
+                   envoye_le = ((periode || '-01')::date + interval '1 month 1 day' + time '09:30') AT TIME ZONE 'Africa/Brazzaville',
+                   decide_le = ((periode || '-01')::date + interval '1 month 4 days' + time '11:00') AT TIME ZONE 'Africa/Brazzaville'`);
+  await c.query(`UPDATE factures SET emise_le = (date_emission + time '11:00') AT TIME ZONE 'Africa/Brazzaville'`);
+});
+console.log(`✔ Facturation : relevés ${factures.map((f) => f.periode).join(' et ')} validés (le premier payé) ; ${moisIlYa(1)} reste à établir.`);
 
 const totaux = await pool.query(
   `SELECT count(*) FILTER (WHERE statut = 'REUSSIE')::int AS reussies, count(*) FILTER (WHERE statut IN ('ECHOUEE','ANNULEE'))::int AS echouees,

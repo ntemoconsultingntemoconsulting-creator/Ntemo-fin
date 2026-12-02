@@ -11,7 +11,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { setGlobalOptions } from 'firebase-functions/v2/options';
-import { AccesRefuse, emfDuGestionnaire, lireJeton, perimetreRegistre, peutSuperviser, type Jeton } from './acces.ts';
+import { AccesRefuse, emfDuGestionnaire, estAdminNtemo, lireJeton, perimetreFacturation, perimetreRegistre, peutSuperviser, type Jeton } from './acces.ts';
 import { creerPool, type Pool } from './base.ts';
 import { comptesEmf, detailOperation, operations, supervision, type FiltresOperations } from './lectures.ts';
 import {
@@ -24,6 +24,22 @@ import {
   type LigneReleve,
   type Personne,
 } from './rapprochement.ts';
+import {
+  annulerFacture,
+  annulerReleve,
+  apercuReleve,
+  bornesPeriode,
+  deciderReleve,
+  detailFacture,
+  detailReleve,
+  envoyerReleve,
+  etablirReleve,
+  listerFactures,
+  listerReleves,
+  marquerPayee,
+  type ConditionsConvention,
+  type ModeLicence,
+} from './facturation.ts';
 import { ErreurRegistre } from './registre.ts';
 
 initializeApp();
@@ -126,14 +142,14 @@ async function personne(j: Jeton): Promise<Personne> {
  * Journal d'audit (Firestore), écrit par le serveur après chaque action de rapprochement.
  * Échec d'écriture du journal : signalé dans les journaux techniques, sans annuler l'action déjà validée en base.
  */
-async function journaliser(j: Jeton, emfId: string, action: string, objetId: string, apres: unknown) {
+async function journaliser(j: Jeton, emfId: string, action: string, objetId: string, apres: unknown, objetType = 'RAPPROCHEMENT') {
   try {
     await getFirestore().collection('journal_audit').add({
       horodatage: FieldValue.serverTimestamp(),
       acteur_type: 'PERSONNEL',
       acteur_id: j.uid,
       action,
-      objet_type: 'RAPPROCHEMENT',
+      objet_type: objetType,
       objet_id: objetId,
       valeur_avant: null,
       valeur_apres: apres,
@@ -210,3 +226,175 @@ export const rapprochementCloturer = appel(async (req) => {
 });
 
 export const tresorerieEmf = appel(async (req) => tresorerie(registre(), emfLisible(req)));
+
+// ---------------------------------------------------------------- Facturation [FAC-03..06, EMF-13]
+
+const aujourdhuiBrazzaville = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Brazzaville' }).format(new Date());
+const PERIODE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** Convention SIGNÉE en vigueur le dernier jour du mois (Firestore : emf/{code}/conventions). */
+async function conventionDuMois(emfId: string, periode: string): Promise<ConditionsConvention | null> {
+  const fin = new Date(`${bornesPeriode(periode).fin}T12:00:00Z`);
+  fin.setUTCDate(fin.getUTCDate() - 1);
+  const dernierJour = fin.toISOString().slice(0, 10);
+  const snap = await getFirestore().collection(`emf/${emfId}/conventions`).where('statut', '==', 'SIGNEE').get();
+  const c = snap.docs
+    .map((d) => d.data())
+    .filter((x) => x.date_debut <= dernierJour && (!x.date_fin || x.date_fin >= dernierJour))
+    .sort((x, y) => String(y.date_debut).localeCompare(String(x.date_debut)))[0];
+  if (!c) return null;
+  return {
+    reference: String(c.reference),
+    part_ntemo_pct: Number(c.part_ntemo_commission_pct),
+    licence_mode: c.licence_mode as ModeLicence,
+    licence_forfait_mensuel: Number(c.licence_forfait_mensuel ?? 0),
+    licence_prix_par_client: Number(c.licence_prix_par_client ?? 0),
+  };
+}
+
+function periodeValide(v: unknown): string {
+  if (typeof v !== 'string' || !PERIODE.test(v)) throw new HttpsError('invalid-argument', 'Période invalide (AAAA-MM).');
+  return v;
+}
+function exigerAdmin(j: Jeton) {
+  if (!estAdminNtemo(j)) throw new HttpsError('permission-denied', 'Réservé à l’administration NTÊMO.');
+}
+
+/** Pour chaque EMF : convention du mois, aperçu calculé et relevé existant. */
+export const facturationApercu = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  exigerAdmin(j);
+  const periode = periodeValide(req.data?.periode);
+  const emfs = (await getFirestore().collection('emf').get()).docs.map((d) => d.data());
+  const releves = await listerReleves(registre(), { emfId: null, periode });
+  return Promise.all(
+    emfs
+      .filter((e) => e.statut !== 'EN_ONBOARDING')
+      .map(async (e) => {
+        const convention = await conventionDuMois(e.code, periode);
+        return {
+          emf: { code: e.code, sigle: e.sigle, raison_sociale: e.raison_sociale },
+          convention,
+          apercu: convention ? await apercuReleve(registre(), e.code, periode, convention) : null,
+          releves: releves.filter((r) => r.emf_id === e.code),
+        };
+      }),
+  );
+});
+
+export const facturationEtablir = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  exigerAdmin(j);
+  const periode = periodeValide(req.data?.periode);
+  const emfId = texte(req.data?.emfId, 64);
+  if (!emfId) throw new HttpsError('invalid-argument', 'Précisez l’EMF.');
+  const convention = await conventionDuMois(emfId, periode);
+  if (!convention) throw new HttpsError('failed-precondition', 'Aucune convention signée en vigueur pour ce mois : relevé impossible.');
+  const r = await etablirReleve(registre(), emfId, periode, aujourdhuiBrazzaville(), convention, await personne(j));
+  await journaliser(j, emfId, 'RELEVE_COMMISSIONS_ETABLI', r.id, { periode, montant_ht: r.montant_ht, convention: convention.reference }, 'FACTURATION');
+  return r;
+});
+
+export const facturationEnvoyer = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  exigerAdmin(j);
+  const id = texte(req.data?.releveId, 36);
+  if (!id) throw new HttpsError('invalid-argument', 'Relevé invalide.');
+  const r = await envoyerReleve(registre(), id);
+  await journaliser(j, r.emf_id, 'RELEVE_COMMISSIONS_ENVOYE', id, { periode: r.periode, montant_ht: r.montant_ht }, 'FACTURATION');
+  return { statut: 'ENVOYE' };
+});
+
+export const facturationAnnulerReleve = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  exigerAdmin(j);
+  const id = texte(req.data?.releveId, 36);
+  const motif = typeof req.data?.motif === 'string' ? req.data.motif : '';
+  if (!id) throw new HttpsError('invalid-argument', 'Relevé invalide.');
+  const r = await annulerReleve(registre(), id, motif);
+  await journaliser(j, r.emf_id, 'RELEVE_COMMISSIONS_ANNULE', id, { periode: r.periode, motif: motif.trim() }, 'FACTURATION');
+  return { statut: 'ANNULE' };
+});
+
+/** Décision de l'EMF : valider (la facture est émise) ou contester avec un motif. */
+export const facturationDecider = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  const emfId = emfDuGestionnaire(j);
+  const id = texte(req.data?.releveId, 36);
+  if (!id) throw new HttpsError('invalid-argument', 'Relevé invalide.');
+  const valider = req.data?.valider === true;
+  const motif = typeof req.data?.motif === 'string' ? req.data.motif : '';
+  const db = getFirestore();
+  const [societe, fiscalite, emf] = await Promise.all([
+    db.doc('parametres_plateforme/societe').get(),
+    db.doc('parametres_plateforme/fiscalite').get(),
+    db.doc(`emf/${emfId}`).get(),
+  ]);
+  if (valider && !societe.exists) throw new HttpsError('failed-precondition', 'L’identité de NTÊMO pour les factures n’est pas encore renseignée : prévenez l’administration NTÊMO.');
+  const s = societe.data() ?? {};
+  const e = emf.data() ?? {};
+  const champ = (o: Record<string, unknown>, k: string) => (typeof o[k] === 'string' ? (o[k] as string) : null);
+  const ctx = {
+    emetteur: {
+      ...Object.fromEntries(['raison_sociale', 'forme_juridique', 'adresse', 'ville', 'rccm', 'niu', 'telephone', 'email', 'coordonnees_bancaires'].map((k) => [k, champ(s, k)])),
+      delai_paiement_jours: typeof s.delai_paiement_jours === 'number' ? s.delai_paiement_jours : 30,
+    },
+    destinataire: Object.fromEntries(['code', 'raison_sociale', 'sigle', 'numero_agrement_cobac', 'adresse', 'ville'].map((k) => [k, champ(e, k)])),
+    taux_tva: typeof fiscalite.data()?.taux_tva === 'number' ? (fiscalite.data()!.taux_tva as number) : 0.189,
+    aujourdhui: aujourdhuiBrazzaville(),
+  };
+  const r = await deciderReleve(registre(), id, emfId, valider ? { valider: true } : { valider: false, motif }, await personne(j), ctx);
+  await journaliser(j, emfId, valider ? 'RELEVE_COMMISSIONS_VALIDE' : 'RELEVE_COMMISSIONS_CONTESTE', id, valider ? r.facture : { motif: motif.trim() }, 'FACTURATION');
+  if (r.facture) await journaliser(j, emfId, 'FACTURE_EMISE', r.facture.id, r.facture, 'FACTURATION');
+  return r;
+});
+
+export const facturationReleves = appel(async (req) => {
+  const p = perimetreFacturation(lireJeton(req.auth), texte(req.data?.emfId, 64));
+  return listerReleves(registre(), { emfId: p.emfId, periode: texte(req.data?.periode, 7), masquerBrouillons: p.masquerBrouillons });
+});
+
+export const facturationReleve = appel(async (req) => {
+  const p = perimetreFacturation(lireJeton(req.auth), null);
+  const d = await detailReleve(registre(), texte(req.data?.id, 36) ?? '', p.emfId, p.masquerBrouillons);
+  if (!d) throw new HttpsError('not-found', 'Relevé introuvable.');
+  return d;
+});
+
+export const facturationFactures = appel(async (req) => {
+  const p = perimetreFacturation(lireJeton(req.auth), texte(req.data?.emfId, 64));
+  return listerFactures(registre(), p.emfId);
+});
+
+export const facturationFacture = appel(async (req) => {
+  const p = perimetreFacturation(lireJeton(req.auth), null);
+  const d = await detailFacture(registre(), texte(req.data?.id, 36) ?? '', p.emfId);
+  if (!d) throw new HttpsError('not-found', 'Facture introuvable.');
+  return d;
+});
+
+export const facturationPayer = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  exigerAdmin(j);
+  const id = texte(req.data?.id, 36);
+  const payeeLe = jour(req.data?.payeeLe);
+  const reference = texte(req.data?.reference, 80);
+  if (!id || !payeeLe || !reference) throw new HttpsError('invalid-argument', 'Date et référence du paiement obligatoires.');
+  if (payeeLe > aujourdhuiBrazzaville()) throw new HttpsError('invalid-argument', 'La date de paiement ne peut pas être dans le futur.');
+  await marquerPayee(registre(), id, payeeLe, reference, await personne(j));
+  const f = await detailFacture(registre(), id, null);
+  await journaliser(j, f?.facture.emf_id ?? '', 'FACTURE_PAYEE', id, { numero: f?.facture.numero, payee_le: payeeLe, reference }, 'FACTURATION');
+  return { statut: 'PAYEE' };
+});
+
+export const facturationAnnulerFacture = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  exigerAdmin(j);
+  const id = texte(req.data?.id, 36);
+  const motif = typeof req.data?.motif === 'string' ? req.data.motif : '';
+  if (!id) throw new HttpsError('invalid-argument', 'Facture invalide.');
+  await annulerFacture(registre(), id, motif, await personne(j));
+  const f = await detailFacture(registre(), id, null);
+  await journaliser(j, f?.facture.emf_id ?? '', 'FACTURE_ANNULEE', id, { numero: f?.facture.numero, motif: motif.trim() }, 'FACTURATION');
+  return { statut: 'ANNULEE' };
+});
