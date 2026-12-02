@@ -30,7 +30,7 @@ import {
 import { executerValidationApprouvee, ouvrirCompteEpargneClient, type DemandeValidationEntree } from './automatisations.ts';
 import { creerPool, type Pool } from './base.ts';
 import { analyserLbcEmf } from './lbc.ts';
-import { comptesEmf, detailOperation, operations, supervision, type FiltresOperations } from './lectures.ts';
+import { comptesEmf, detailOperation, indicateursFinanciers, operations, supervision, type FiltresOperations } from './lectures.ts';
 import {
   cloturerJournee,
   etatJournee,
@@ -156,6 +156,16 @@ export const registreSupervision = appel(async (req) => {
   if (!du || !au || du > au) throw new HttpsError('invalid-argument', 'Période invalide.');
   if ((Date.parse(au) - Date.parse(du)) / 86_400_000 > 366) throw new HttpsError('invalid-argument', 'Période limitée à un an.');
   return supervision(registre(), p, du, au);
+});
+
+/** Indicateurs financiers du pilote sur 6 mois : volumes, clients actifs, revenus facturés, encours [ADM-05]. */
+export const registreIndicateurs = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  if (!peutSuperviser(j)) throw new HttpsError('permission-denied', 'Réservé à l’administration NTÊMO et aux auditeurs.');
+  const p = perimetreRegistre(j, texte(req.data?.emfId, 64));
+  const mois = typeof req.data?.mois === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(req.data.mois) ? req.data.mois : null;
+  if (!mois) throw new HttpsError('invalid-argument', 'Mois invalide (AAAA-MM).');
+  return indicateursFinanciers(registre(), p.emfId, mois, 6);
 });
 
 // ---------------------------------------------------------------- Rapprochement et trésorerie [EMF-04, EMF-10, RG-04]

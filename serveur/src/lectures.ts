@@ -287,3 +287,114 @@ export async function supervision(pool: Pool, p: Perimetre, du: string, au: stri
     integrite: integrite.rows,
   };
 }
+
+// ---------------------------------------------------------------- Indicateurs financiers [ADM-05, § 1.3]
+
+export interface IndicateursMoisEmf {
+  mois: string;
+  emf_id: string;
+  operations: number;
+  /** Argent entré chez l'EMF : dépôts mobile money et espèces. */
+  entrees: number;
+  /** Retraits mobile money payés. */
+  sorties: number;
+  /** Cotisations de tontine et contributions aux collectes. */
+  cotisations: number;
+  frais: number;
+  clients_actifs: number;
+  /** Revenus NTÊMO facturés (HT) pour ce mois, factures annulées exclues. */
+  revenus_ht: number;
+}
+
+export interface IndicateursFinanciers {
+  mois: string[];
+  parMoisEmf: IndicateursMoisEmf[];
+  /** Clients distincts ayant fait au moins une opération réussie, tous EMF confondus. */
+  actifsParMois: { mois: string; clients_actifs: number }[];
+  /** Encours dû aux clients, à l'instant présent. */
+  encours: { emf_id: string; encours: number; comptes_epargne: number }[];
+}
+
+/**
+ * Indicateurs du pilote, calculés sur le registre (jamais estimés) : `nbMois` mois civils
+ * se terminant par `moisFin` (heure de Brazzaville). Un client est « actif » un mois donné
+ * s'il a au moins une opération réussie touchant l'un de ses comptes.
+ */
+export async function indicateursFinanciers(pool: Pool, emfId: string | null, moisFin: string, nbMois = 6): Promise<IndicateursFinanciers> {
+  const fin = `${moisFin}-01`;
+  const MOIS = `WITH mois AS (
+      SELECT to_char(m, 'YYYY-MM') AS mois, m::timestamp AT TIME ZONE '${FUSEAU}' AS debut,
+             (m + interval '1 month')::timestamp AT TIME ZONE '${FUSEAU}' AS fin
+        FROM generate_series(($1::date - ($2::int - 1) * interval '1 month')::date, $1::date, interval '1 month') m)`;
+  const [volumes, actifs, actifsTotal, revenus, encours] = await Promise.all([
+    pool.query(
+      `${MOIS}
+       SELECT mois.mois, o.emf_id, count(*)::int AS operations,
+              coalesce(sum(o.montant) FILTER (WHERE o.type IN ('DEPOT_MM', 'DEPOT_ESPECES')), 0)::bigint AS entrees,
+              coalesce(sum(o.montant) FILTER (WHERE o.type = 'RETRAIT_MM'), 0)::bigint AS sorties,
+              coalesce(sum(o.montant) FILTER (WHERE o.type IN ('COTISATION_TONTINE', 'CONTRIBUTION_COLLECTE')), 0)::bigint AS cotisations,
+              coalesce(sum(o.frais), 0)::bigint AS frais
+         FROM mois JOIN operations o ON o.initiee_le >= mois.debut AND o.initiee_le < mois.fin
+        WHERE o.statut = 'REUSSIE' AND ($3::text IS NULL OR o.emf_id = $3)
+        GROUP BY 1, 2`,
+      [fin, nbMois, emfId],
+    ),
+    pool.query(
+      `${MOIS}
+       SELECT mois.mois, o.emf_id, count(DISTINCT c.titulaire_id)::int AS clients_actifs
+         FROM mois JOIN operations o ON o.initiee_le >= mois.debut AND o.initiee_le < mois.fin
+         JOIN mouvements_prevus m ON m.operation_id = o.id
+         JOIN comptes c ON c.id = m.compte_id AND c.titulaire_type = 'UTILISATEUR'
+        WHERE o.statut = 'REUSSIE' AND ($3::text IS NULL OR o.emf_id = $3)
+        GROUP BY 1, 2`,
+      [fin, nbMois, emfId],
+    ),
+    pool.query<{ mois: string; clients_actifs: number }>(
+      `${MOIS}
+       SELECT mois.mois, count(DISTINCT c.titulaire_id) FILTER (WHERE c.id IS NOT NULL)::int AS clients_actifs
+         FROM mois LEFT JOIN operations o ON o.initiee_le >= mois.debut AND o.initiee_le < mois.fin
+              AND o.statut = 'REUSSIE' AND ($3::text IS NULL OR o.emf_id = $3)
+         LEFT JOIN mouvements_prevus m ON m.operation_id = o.id
+         LEFT JOIN comptes c ON c.id = m.compte_id AND c.titulaire_type = 'UTILISATEUR'
+        GROUP BY 1 ORDER BY 1`,
+      [fin, nbMois, emfId],
+    ),
+    pool.query(
+      `${MOIS}
+       SELECT f.periode AS mois, f.emf_id, sum(f.montant_ht)::bigint AS revenus_ht
+         FROM factures f JOIN mois ON mois.mois = f.periode
+        WHERE f.statut <> 'ANNULEE' AND ($3::text IS NULL OR f.emf_id = $3)
+        GROUP BY 1, 2`,
+      [fin, nbMois, emfId],
+    ),
+    pool.query<{ emf_id: string; encours: number; comptes_epargne: number }>(
+      `SELECT emf_id, coalesce(sum(solde) FILTER (WHERE type = ANY($2::text[])), 0)::bigint AS encours,
+              count(*) FILTER (WHERE type = 'EPARGNE_CLIENT')::int AS comptes_epargne
+         FROM comptes WHERE $1::text IS NULL OR emf_id = $1
+        GROUP BY emf_id HAVING count(*) FILTER (WHERE type = 'EPARGNE_CLIENT') > 0
+        ORDER BY 2 DESC`,
+      [emfId, PASSIFS_CLIENTS],
+    ),
+  ]);
+
+  const lignes = new Map<string, IndicateursMoisEmf>();
+  const ligne = (mois: string, emf: string) => {
+    const cle = `${mois}|${emf}`;
+    let l = lignes.get(cle);
+    if (!l) {
+      l = { mois, emf_id: emf, operations: 0, entrees: 0, sorties: 0, cotisations: 0, frais: 0, clients_actifs: 0, revenus_ht: 0 };
+      lignes.set(cle, l);
+    }
+    return l;
+  };
+  for (const r of volumes.rows) Object.assign(ligne(r.mois, r.emf_id), { operations: r.operations, entrees: Number(r.entrees), sorties: Number(r.sorties), cotisations: Number(r.cotisations), frais: Number(r.frais) });
+  for (const r of actifs.rows) ligne(r.mois, r.emf_id).clients_actifs = r.clients_actifs;
+  for (const r of revenus.rows) ligne(r.mois, r.emf_id).revenus_ht = Number(r.revenus_ht);
+
+  return {
+    mois: actifsTotal.rows.map((r) => r.mois),
+    parMoisEmf: [...lignes.values()].sort((a, b) => a.mois.localeCompare(b.mois) || a.emf_id.localeCompare(b.emf_id)),
+    actifsParMois: actifsTotal.rows,
+    encours: encours.rows.map((r) => ({ ...r, encours: Number(r.encours) })),
+  };
+}

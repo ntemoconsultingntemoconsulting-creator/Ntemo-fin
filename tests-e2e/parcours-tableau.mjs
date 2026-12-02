@@ -34,14 +34,14 @@ async function tableau(page, email) {
 const s = await nouvellePage();
 await tableau(s, 'superadmin@demo.local');
 // Les chiffres financiers viennent du registre (Cloud Functions), chargés à part.
-await s.waitForFunction(() => document.body.innerText.includes('déposés par mobile money'), { timeout: 15000 });
+await s.waitForFunction(() => document.body.innerText.includes('clients actifs ce mois'), { timeout: 15000 });
 const t = await texte(s);
 // Comparaison sans tenir compte des majuscules : les libellés suivent le design, pas le contenu.
-for (const attendu of ['clients inscrits', 'identité vérifiée', 'EMF partenaires', 'réclamations < 48 h', 'taux de défaut tontines', 'Inscriptions par semaine', 'Clients par niveau', 'Par EMF partenaire', 'Indicateurs financiers · 30 derniers jours', 'déposés par mobile money']) {
+for (const attendu of ['clients inscrits', 'identité vérifiée', 'EMF partenaires', 'réclamations < 48 h', 'taux de défaut tontines', 'Inscriptions par semaine', 'Clients par niveau', 'Par EMF partenaire', 'Indicateurs financiers ·', 'clients actifs ce mois', 'revenus NTÊMO facturés', 'Clients actifs par mois', 'Argent déposé par mois', 'Encours clients', '2 846 900 FCFA']) {
   if (!t.toLowerCase().includes(attendu.toLowerCase())) throw new Error(`absent du tableau de bord : ${attendu}`);
 }
-ok('super admin : indicateurs clés, deux graphiques, tableau par EMF et indicateurs financiers du registre (30 jours)');
-const nbColonnes = await s.$$eval('.colonne', (c) => c.length);
+ok('super admin : indicateurs clés, graphiques, tableau par EMF et indicateurs financiers du registre (encours EMF Démo 2 846 900 FCFA, actifs et dépôts par mois)');
+const nbColonnes = await s.$$eval('figure.graphique', (f) => f.find((x) => x.innerText.includes('Inscriptions par semaine'))?.querySelectorAll('.colonne').length ?? 0);
 const nbBarres = await s.$$eval('.barre-ligne', (c) => c.length);
 ok(`graphiques : ${nbColonnes} semaines, ${nbBarres} niveaux de vérification`);
 await s.focus('.colonne:last-child');

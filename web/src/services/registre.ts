@@ -286,3 +286,28 @@ export const apercuDepotGuichet = (montant: number) => appeler<{ montant: number
  */
 export const deposerAuGuichet = (p: { reference: string; compteId: string; montant: number; note?: string }) =>
   appeler<typeof p, ResultatDepotGuichet>('guichetDeposer', p);
+
+// ---------------------------------------------------------------- Indicateurs financiers [ADM-05, § 1.3]
+
+export interface IndicateursMoisEmf {
+  mois: string;
+  emf_id: string;
+  operations: number;
+  entrees: number;
+  sorties: number;
+  cotisations: number;
+  frais: number;
+  clients_actifs: number;
+  revenus_ht: number;
+}
+
+export interface IndicateursFinanciers {
+  mois: string[];
+  parMoisEmf: IndicateursMoisEmf[];
+  actifsParMois: { mois: string; clients_actifs: number }[];
+  encours: { emf_id: string; encours: number; comptes_epargne: number }[];
+}
+
+/** Six mois civils se terminant par `mois` (AAAA-MM), calculés par le serveur sur le registre. */
+export const lireIndicateurs = (mois: string, emfId?: string | null) =>
+  appeler<{ mois: string; emfId?: string | null }, IndicateursFinanciers>('registreIndicateurs', { mois, emfId });

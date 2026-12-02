@@ -211,7 +211,7 @@ export function TableauDeBordNtemo() {
             </div>
           )}
 
-          {session?.roles.some((r) => r === 'SUPER_ADMIN' || r === 'ADMIN_NTEMO') && <FinancesNtemo jour={jour} />}
+          {session?.roles.some((r) => r === 'SUPER_ADMIN' || r === 'ADMIN_NTEMO') && <FinancesNtemo jour={jour} noms={Object.fromEntries((d.emfs ?? []).map((e) => [e.code, e.sigle]))} />}
 
           {d.emfs && (
             <div className="carte">

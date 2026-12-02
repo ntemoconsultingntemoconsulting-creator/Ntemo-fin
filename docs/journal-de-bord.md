@@ -606,7 +606,7 @@ C'est la **page d'accueil de l'administration** : l'état de la plateforme en un
 - **Cinq indicateurs clés** : clients inscrits (et nouveaux sur 30 jours), part dont l'identité est vérifiée, EMF partenaires actifs, réclamations résolues sous 48 h, taux de défaut des tontines.
 - **Deux graphiques** : les inscriptions par semaine sur 12 semaines, et la répartition des clients par niveau de vérification. Le détail s'affiche au survol et au clavier, et chaque graphique a son **tableau de données** équivalent (accessibilité). La couleur a été vérifiée par un outil de contrôle (lisibilité en mode clair et sombre, daltonisme).
 - **Un tableau par EMF partenaire** : clients, identité vérifiée, tontines, réclamations, validations en attente.
-- **Un emplacement réservé aux indicateurs financiers** (encours, volumes, revenus, utilisateurs actifs). Ils seront calculés à partir du registre financier dès qu'il sera branché, jamais estimés.
+- **Les indicateurs financiers** (encours, volumes, revenus, clients actifs), calculés à partir du registre financier, jamais estimés. *Voir la section du 02/12/2026.*
 
 ### Ce que chacun voit
 
@@ -879,6 +879,49 @@ Le registre sait aussi recevoir une **contribution à une collecte**, par mobile
 
 - **Brancher les vrais opérateurs** : format exact des messages et de la signature, à confirmer dans les environnements de test (sandbox) de MTN et d'Airtel.
 - **À valider avec l'EMF :** la grille de frais des dépôts en espèces, et ce qu'on fait des données de démonstration où un client dépasse déjà son plafond.
+
+---
+
+## Les indicateurs financiers du tableau de bord NTÊMO (02/12/2026)
+
+L'emplacement réservé sur la page d'accueil de l'administration est rempli. Tous les chiffres sont **calculés à partir du registre financier**, jamais estimés (ADM-05, indicateurs du pilote § 1.3).
+
+### Ce qu'on voit
+
+- **Quatre chiffres pour le mois en cours :**
+  - l'**encours dû aux clients**, tous EMF confondus (épargne, coffres, tontines, collectes, retraits en cours) ;
+  - les **clients actifs du mois**, leur part parmi les comptes ouverts et l'évolution sur un mois ;
+  - l'**argent déposé** (mobile money et espèces) et l'argent retiré ;
+  - les **revenus NTÊMO facturés hors taxes** sur 6 mois, et le montant TTC restant à encaisser.
+- **Deux graphiques sur 6 mois :** les clients actifs et l'argent déposé, mois par mois. Le détail s'affiche au survol et au clavier, et chaque graphique a son tableau de données.
+- **Un tableau par EMF :**
+  - encours et comptes d'épargne ;
+  - actifs et dépôts du mois ;
+  - montant facturé sur 6 mois.
+- **Les alertes du mobile money** restent affichées : opérations sans réponse de l'opérateur, écarts d'intégrité, taux d'échec au-delà de 10 % sur 30 jours.
+
+### Les définitions retenues
+
+- **Client actif** : au moins une opération réussie sur l'un de ses comptes dans le mois civil (heure de Brazzaville). Un même client n'est compté qu'une fois, même s'il fait plusieurs opérations.
+- **Argent déposé** : dépôts mobile money et en espèces réussis. Les cotisations de tontine et de collecte sont détaillées à part, car il s'agit d'argent déjà présent sur la plateforme.
+- **Revenus** : factures émises ou payées, rattachées au mois facturé. Les factures annulées sont exclues.
+- Les opérations échouées ou en attente ne comptent ni dans les volumes ni dans l'activité.
+
+### Comment c'est vérifié
+
+- **Un test du serveur** sur trois mois et deux EMF :
+  - dépôts en espèces et mobile money, alimentation d'un coffre ;
+  - un dépôt échoué, exclu des chiffres ;
+  - une facture annulée, exclue des revenus ;
+  - un client inscrit mais inactif ;
+  - la limitation à un seul EMF.
+- **3 tests web** pour la mise en forme (totaux, évolution, part d'actifs, cas sans données).
+- **Le parcours du tableau de bord** vérifie les nouveaux indicateurs, dont l'encours d'EMF Démo (2 846 900 FCFA).
+
+### À valider avec NTÊMO
+
+- La définition du « client actif ». Le cahier parle d'utilisateurs actifs mensuels sans préciser : une connexion à l'application pourrait suffire, ce que seule l'application mobile saura mesurer.
+- Les indicateurs du pilote qui restent à calculer à partir de l'application : taux de conversion et rétention.
 
 ---
 
