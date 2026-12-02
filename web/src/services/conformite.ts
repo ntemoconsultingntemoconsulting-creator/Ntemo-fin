@@ -2,7 +2,25 @@ import { collection, doc, getDoc, getDocs, orderBy, query, serverTimestamp, wher
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from '../firebase/config';
 import { ecrireAvecAudit } from './audit';
-import { PARAMETRES_LBC_PAR_DEFAUT, type CodeRegle, type ParametresLbc, type TypeOperation } from './detectionLbc';
+import type { NiveauCorrespondance, TypeListe } from './criblage';
+import { LIBELLES_REGLE, PARAMETRES_LBC_PAR_DEFAUT, type CodeRegle, type ParametresLbc, type TypeOperation } from './detectionLbc';
+
+/** Règles de détection sur les opérations, plus les correspondances avec les listes de sanctions et PPE [KYC-06]. */
+export type CodeAlerte = CodeRegle | 'LISTE_SANCTIONS' | 'PPE';
+
+export const LIBELLES_ALERTE: Record<CodeAlerte, { titre: string; explication: string }> = {
+  ...LIBELLES_REGLE,
+  LISTE_SANCTIONS: {
+    titre: 'Liste de sanctions',
+    explication:
+      'Le nom du client correspond à une personne sous sanctions. Vérifiez l’identité (date de naissance, pièce, nationalité) : si c’est bien elle, aucune opération ne doit être exécutée et une déclaration à l’ANIF s’impose.',
+  },
+  PPE: {
+    titre: 'Personne politiquement exposée',
+    explication:
+      'Le nom du client correspond à une personne politiquement exposée. Si c’est bien elle, la relation exige une vigilance renforcée : origine des fonds, accord de la direction, suivi des opérations.',
+  },
+};
 
 /**
  * Conformité anti-blanchiment (étape 10) [EMF-05, SFD-08]. CONFIDENTIEL : lisible uniquement par le
@@ -20,13 +38,25 @@ export const LIBELLES_STATUT_ALERTE: Record<StatutAlerte, string> = {
 export interface AlerteLbc {
   id: string;
   emf_id: string;
-  regle: CodeRegle;
+  regle: CodeAlerte;
   client_uid: string;
   client_nom: string;
   gravite: 'MOYENNE' | 'ELEVEE';
   description: string;
   operations: { id: string; date: string; type: TypeOperation; montant: number; contrepartie: string | null }[];
   montant_total: number;
+  /** Alertes de listes : l'entrée de la liste qui correspond au client. */
+  correspondance?: {
+    entree_id: string;
+    liste: TypeListe;
+    niveau: NiveauCorrespondance;
+    nom_liste: string;
+    source: string;
+    reference: string | null;
+    date_naissance: string | null;
+    fonction: string | null;
+    nationalite: string | null;
+  };
   statut: StatutAlerte;
   analyste_uid?: string;
   analyste_nom?: string;

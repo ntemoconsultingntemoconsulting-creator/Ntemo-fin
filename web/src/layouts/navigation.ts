@@ -23,6 +23,7 @@ export const MENUS: Record<Espace, EntreeMenu[]> = {
     { chemin: 'reclamations', libelle: 'Réclamations', etape: 8, roles: [SUPER_ADMIN, ADMIN_NTEMO, SUPPORT_NTEMO] },
     { chemin: 'facturation', libelle: 'Facturation', etape: 11, roles: [SUPER_ADMIN, ADMIN_NTEMO] },
     { chemin: 'commercial', libelle: 'Ambassadeurs et parrainage', etape: 12, roles: [SUPER_ADMIN, ADMIN_NTEMO, COMMERCIAL_NTEMO] },
+    { chemin: 'listes', libelle: 'Listes de sanctions et PPE', etape: 10, roles: [SUPER_ADMIN, ADMIN_NTEMO] },
     { chemin: 'personnel', libelle: 'Personnel et rôles', etape: 1, roles: [SUPER_ADMIN] },
     { chemin: 'journal', libelle: "Journal d'audit", etape: 1, roles: [SUPER_ADMIN] },
   ],

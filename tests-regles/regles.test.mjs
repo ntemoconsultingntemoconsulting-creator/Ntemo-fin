@@ -1047,6 +1047,42 @@ describe('Validations à deux personnes (étape 7)', () => {
   });
 });
 
+describe('Listes de sanctions et PPE (KYC-06)', () => {
+  const CONF_A = { uid: 'conf-a', claims: { roles: ['CONFORMITE_EMF'], emf_id: 'emf-a' } };
+  const COMMERCIAL = { uid: 'commercial', claims: { roles: ['COMMERCIAL_NTEMO'], emf_id: null } };
+  const entree = (u, extra = {}) => ({
+    liste: 'SANCTIONS', nom_complet: 'Jean MOUKALA', alias: ['Abou Moukala'], date_naissance: '1970-04-12', nationalite: null, fonction: null,
+    source: 'ONU', reference: 'QDi.001', actif: true, created_at: serverTimestamp(), updated_at: serverTimestamp(), updated_by: u.uid, ...extra,
+  });
+  const ecrire = (u, donnees, { avecAudit = true, objetId = 'e1' } = {}) =>
+    ecrireAvecAudit(db(u), u, 'listes_surveillance/e1', donnees, { objetId, objetType: 'LISTE_SURVEILLANCE', avecAudit });
+
+  test('écriture : l’administration NTÊMO seulement, avec son entrée de journal', async () => {
+    await assertSucceeds(ecrire(ADMIN, entree(ADMIN)));
+    await assertFails(ecrire(ADMIN, entree(ADMIN), { avecAudit: false }));
+    await assertFails(ecrire(ADMIN, entree(ADMIN), { objetId: 'autre' }));
+    for (const u of [SUPPORT, COMMERCIAL, GESTIONNAIRE_A, CONF_A, AUDITEUR]) await assertFails(ecrire(u, entree(u)));
+  });
+
+  test('contenu contrôlé : liste connue, nom, source, date au bon format, 20 alias au plus', async () => {
+    await assertFails(ecrire(ADMIN, entree(ADMIN, { liste: 'AUTRE' })));
+    await assertFails(ecrire(ADMIN, entree(ADMIN, { nom_complet: 'X' })));
+    await assertFails(ecrire(ADMIN, entree(ADMIN, { source: '' })));
+    await assertFails(ecrire(ADMIN, entree(ADMIN, { date_naissance: '12/04/1970' })));
+    await assertFails(ecrire(ADMIN, entree(ADMIN, { alias: Array.from({ length: 21 }, (_, i) => `Alias ${i}`) })));
+    await assertFails(ecrire(ADMIN, entree(ADMIN, { pirate: true })));
+    await assertSucceeds(ecrire(ADMIN, entree(ADMIN, { liste: 'PPE', date_naissance: null, fonction: 'Député' })));
+  });
+
+  test('lecture : administration, EMF (examen KYC et conformité) et auditeur ; ni le support ni un client ; jamais de suppression', async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'listes_surveillance/e1'), { ...entree(ADMIN), created_at: new Date(), updated_at: new Date() }));
+    for (const u of [ADMIN, SUPER_ADMIN, GESTIONNAIRE_A, CONF_A, AUDITEUR]) await assertSucceeds(getDoc(doc(db(u), 'listes_surveillance/e1')));
+    for (const u of [SUPPORT, COMMERCIAL, { uid: 'client-1', claims: {} }, null]) await assertFails(getDoc(doc(db(u), 'listes_surveillance/e1')));
+    const { deleteDoc } = await import('firebase/firestore');
+    await assertFails(deleteDoc(doc(db(ADMIN), 'listes_surveillance/e1')));
+  });
+});
+
 describe('Conformité anti-blanchiment (étape 10)', () => {
   const CONF_A = { uid: 'conf-a', claims: { roles: ['CONFORMITE_EMF'], emf_id: 'emf-a' } };
   const CONF_B = { uid: 'conf-b', claims: { roles: ['CONFORMITE_EMF'], emf_id: 'emf-b' } };
@@ -1110,6 +1146,20 @@ describe('Conformité anti-blanchiment (étape 10)', () => {
     await assertFails(getDoc(doc(db(SUPER_ADMIN), 'declarations_soupcon/d1')));
     await assertSucceeds(updateDoc(doc(db(CONF_A), 'declarations_soupcon/d1'), { statut: 'TRANSMISE', reference_anif: 'ANIF-2026-0042', transmise_le: serverTimestamp(), transmise_par: CONF_A.uid }));
     await assertFails(updateDoc(doc(db(CONF_A), 'declarations_soupcon/d1'), { faits: 'Texte réécrit après transmission, ce qui est interdit car la déclaration est figée.' }));
+  });
+
+  test('déclaration d’une correspondance sur liste de sanctions : montant nul accepté, négatif refusé', async () => {
+    await seed(alerte({ statut: 'EN_ANALYSE', analyste_uid: CONF_A.uid, regle: 'LISTE_SANCTIONS', montant_total: 0 }));
+    const declaration = (montant) => ({
+      id: 'd2',
+      donnees: {
+        emf_id: 'emf-a', alerte_id: 'a1', client_uid: 'client-1', client_nom: 'Jean MOUKALA', montant_total: montant,
+        faits: 'Le client correspond à une personne inscrite sur la liste des sanctions de l’ONU (même date de naissance), aucune opération.',
+        statut: 'PREPAREE', redigee_par: CONF_A.uid, redigee_nom: 'Carine', created_at: serverTimestamp(),
+      },
+    });
+    await assertFails(agir(CONF_A, { statut: 'DECLAREE', declaration_id: 'd2', cloturee_le: serverTimestamp() }, { type: 'DECLARATION', declaration: declaration(-1) }));
+    await assertSucceeds(agir(CONF_A, { statut: 'DECLAREE', declaration_id: 'd2', cloturee_le: serverTimestamp() }, { type: 'DECLARATION', declaration: declaration(0) }));
   });
 
   test('une déclaration ne peut pas exister sans son alerte, ni viser l’alerte d’un autre EMF', async () => {

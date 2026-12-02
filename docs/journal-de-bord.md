@@ -565,7 +565,7 @@ Les cinq parcours du dépôt ont été rejoués : 47 vérifications, aucune erre
 ### Ce qui reste
 
 - **L'exécution automatique de la détection** sur les vraies opérations, par le serveur, après chaque opération et chaque nuit.
-- **Le contrôle des listes de sanctions et des personnes politiquement exposées** (KYC-06, lot 2).
+- ~~**Le contrôle des listes de sanctions et des personnes politiquement exposées**~~ (KYC-06) : fait (02/12/2026).
 - **À valider avec l'EMF** : les seuils de chaque règle, la forme attendue de la déclaration à l'ANIF et son mode de transmission.
 
 ---
@@ -1037,6 +1037,69 @@ Les pièces jointes suivent **les mêmes droits que les messages** :
 
 ---
 
+## Les listes de sanctions et de personnes politiquement exposées (02/12/2026)
+
+### Le principe
+
+Un EMF ne doit pas ouvrir de compte, ni exécuter d'opération, pour une personne sous sanctions. Une **personne politiquement exposée** (PPE : élus, ministres, hauts fonctionnaires et leurs proches) demande une vigilance renforcée (KYC-06). NTÊMO tient les listes à jour. Le serveur y compare les clients, et les correspondances arrivent chez le responsable conformité de l'EMF, **comme les autres alertes anti-blanchiment**.
+
+### Ce qu'on a construit
+
+**Administration NTÊMO > Listes de sanctions et PPE :**
+- **les entrées**, avec leurs alias, leur date de naissance, leur nationalité et leur fonction (PPE), leur source et leur référence. La recherche ignore les accents et les majuscules ;
+- **l'ajout et la modification** d'une entrée, et sa **désactivation** quand une personne sort d'une liste. Rien ne se supprime : les alertes passées gardent leur trace ;
+- **l'import d'un fichier CSV** (colonnes `liste ; nom_complet ; alias ; date_naissance ; nationalite ; fonction ; source ; reference`).
+  - Un aperçu indique les entrées lues et les lignes refusées, avec la raison.
+  - Réimporter la même personne met son entrée à jour, au lieu de la dupliquer.
+- **chaque modification est inscrite au journal d'audit.**
+
+**Le contrôle automatique** (serveur) :
+- **à chaque validation d'identité** : le client est comparé aux listes au moment où son dossier KYC est validé ;
+- **chaque nuit**, et quand le responsable conformité lance l'analyse : tous les clients de chaque EMF sont comparés. Une liste mise à jour est donc appliquée aux clients existants ;
+- **chaque correspondance crée une alerte**, une seule fois par client et par entrée.
+  - Liste de sanctions : gravité élevée.
+  - PPE : gravité moyenne, élevée si la correspondance est forte.
+
+**Portail EMF :**
+- **à l'examen d'un dossier KYC**, un encadré indique s'il y a une correspondance avant la décision. Il donne la consigne de prévenir le responsable conformité et de ne rien dire au client ;
+- **dans les alertes anti-blanchiment**, une alerte de liste montre l'entrée en cause (nom listé, niveau de correspondance, source, référence, date de naissance, fonction). Elle se classe sans suite (homonyme) ou se déclare à l'ANIF comme les autres. Une déclaration peut désormais porter un montant nul, puisqu'il n'y a pas forcément d'opération.
+
+### Comment les noms sont comparés
+
+- Les accents, les majuscules, les tirets, les apostrophes, l'ordre prénom/nom et les particules (de, la, ben…) sont ignorés.
+- **Correspondance forte :** tous les éléments du nom listé (ou d'un alias) se retrouvent chez le client.
+- **Correspondance possible :** l'un d'eux diffère d'une lettre (noms de 5 lettres ou plus). Une même date de naissance la transforme en correspondance forte.
+- **Homonyme écarté :** si la date de naissance est connue des deux côtés et diffère.
+- Un nom listé d'un seul mot ne suffit pas à désigner un client.
+
+### Comment c'est vérifié
+
+- **92 tests du serveur,** dont 8 nouveaux :
+  - comparaison des noms (accents, ordre, alias, faute de frappe, homonymes, entrées inactives) ;
+  - création des alertes sans doublon, cloisonnées par EMF.
+- **95 tests des règles de sécurité,** dont 4 nouveaux :
+  - qui écrit et qui lit les listes ;
+  - contenu contrôlé ;
+  - aucune suppression ;
+  - déclaration de montant nul.
+- **4 tests web** pour l'import CSV.
+- **Un parcours de 7 vérifications** (`parcours-listes.mjs`) :
+  - import d'un fichier avec une ligne refusée ;
+  - recherche et désactivation ;
+  - correspondance PPE signalée à l'examen du dossier de Grâce NKOUKA ;
+  - alertes créées par l'analyse, avec l'homonyme Pierre NGOMA écarté ;
+  - détail de l'alerte ;
+  - aucune alerte en double à la seconde analyse.
+- Les parcours de conformité et de KYC passent toujours.
+- **Les données de démonstration** contiennent 4 entrées **entièrement fictives** (une PPE, trois sanctions dont un homonyme).
+
+### À décider avec l'EMF
+
+- **Faut-il bloquer la validation d'un dossier** en cas de correspondance forte avec une liste de sanctions, au lieu d'afficher seulement un avertissement ?
+- **Les listes officielles à charger** (ONU, Union européenne, liste nationale de l'ANIF, PPE congolaises) et la fréquence de leur mise à jour.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -1090,6 +1153,7 @@ node parcours-conformite.mjs
 node parcours-guichet.mjs
 node parcours-avoirs.mjs
 node parcours-pieces-jointes.mjs
+node parcours-listes.mjs
 ```
 Les captures d'écran sont enregistrées dans `tests-e2e/captures/`.
 

@@ -2,9 +2,8 @@ import { collection, getDocs, orderBy, query, Timestamp, where } from 'firebase/
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../firebase/config';
 import { formaterDateHeure } from '../lib/format';
-import { LIBELLES_STATUT_ALERTE, type AlerteLbc, type Declaration } from './conformite';
+import { LIBELLES_ALERTE, LIBELLES_STATUT_ALERTE, type AlerteLbc, type Declaration } from './conformite';
 import type { Cellule } from './csv';
-import { LIBELLES_REGLE } from './detectionLbc';
 import { listerEmf } from './emf';
 import { journalSurPeriode, LIBELLES_ACTIONS } from './journal';
 import { LIBELLES_CANAL, LIBELLES_CATEGORIE, LIBELLES_STATUT, listerReclamations } from './reclamations';
@@ -76,7 +75,7 @@ export async function produireRapport(code: CodeRapport, debut: Date, fin: Date)
       lignes: alertes.map((a) => [
         date(a.created_at),
         nomEmf(a.emf_id),
-        LIBELLES_REGLE[a.regle]?.titre ?? a.regle,
+        LIBELLES_ALERTE[a.regle]?.titre ?? a.regle,
         a.gravite === 'ELEVEE' ? 'Élevée' : 'Moyenne',
         a.client_nom,
         a.montant_total,

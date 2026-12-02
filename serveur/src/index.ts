@@ -29,7 +29,7 @@ import {
 } from './acces.ts';
 import { executerValidationApprouvee, ouvrirCompteEpargneClient, type DemandeValidationEntree } from './automatisations.ts';
 import { creerPool, type Pool } from './base.ts';
-import { analyserLbcEmf } from './lbc.ts';
+import { analyserLbcEmf, criblerClients } from './lbc.ts';
 import { comptesEmf, detailOperation, indicateursFinanciers, operations, supervision, type FiltresOperations } from './lectures.ts';
 import {
   cloturerJournee,
@@ -712,13 +712,19 @@ export const onDossierKycValide = onDocumentUpdated('dossiers_kyc/{dossierId}', 
   const avant = event.data?.before.data();
   const apres = event.data?.after.data();
   if (!apres || apres.statut !== 'VALIDE' || avant?.statut === 'VALIDE') return;
-  if (!process.env.REGISTRE_URL) return;
 
   const emfId = typeof apres.emf_id === 'string' ? apres.emf_id : null;
   const clientUid = typeof apres.utilisateur_id === 'string' ? apres.utilisateur_id : null;
   if (!emfId || !clientUid) return;
 
   const db = getFirestore();
+  // Contrôle des listes de sanctions et PPE dès la validation de l'identité [KYC-06] (indépendant du registre).
+  try {
+    await criblerClients(db, emfId, [clientUid]);
+  } catch (e) {
+    console.error('Criblage des listes échoué', clientUid, e);
+  }
+  if (!process.env.REGISTRE_URL) return;
   try {
     const clientSnap = await db.doc(`utilisateurs/${clientUid}`).get();
     const numero = typeof clientSnap.data()?.compte_epargne?.numero === 'string' ? clientSnap.data()!.compte_epargne.numero : null;
@@ -818,12 +824,13 @@ export const lbcAnalyserEmf = appel(async (req) => {
 
 /** Analyse anti-blanchiment nocturne de tous les EMF actifs (02h00 heure de Brazzaville). */
 export const lbcAnalyserNuit = onSchedule({ schedule: 'every day 02:00', timeZone: 'Africa/Brazzaville' }, async () => {
-  if (!process.env.REGISTRE_URL) return;
   const db = getFirestore();
   const emfs = await db.collection('emf').where('statut', '==', 'ACTIF').get();
   for (const docEmf of emfs.docs) {
     try {
-      await analyserLbcEmf(registre(), db, docEmf.id);
+      // Sans registre, au moins le contrôle des listes (les listes changent indépendamment des opérations).
+      if (process.env.REGISTRE_URL) await analyserLbcEmf(registre(), db, docEmf.id);
+      else await criblerClients(db, docEmf.id);
     } catch (e) {
       console.error('Analyse LBC nocturne échouée pour', docEmf.id, e);
     }

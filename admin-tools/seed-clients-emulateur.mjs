@@ -147,6 +147,18 @@ await db.doc('dossiers_kyc/dossier-sarah-ancien').set({
   motif: 'Pièce illisible ou incomplète', revu_par: 'seed', revu_le: ilYa(24 * 70), soumis_le: ilYa(24 * 71), ...meta,
 });
 
+// ---------- Listes de sanctions et PPE (KYC-06), entièrement fictives ----------
+// Grâce NKOUKA : PPE (correspondance) ; Paul MAKAYA : sanctions, même date de naissance (correspondance forte) ;
+// Pierre NGOMA : homonyme né à une autre date (écarté) ; Jean-Baptiste KOUMBA : aucun client correspondant.
+for (const [id, e] of Object.entries({
+  'ppe-grace-nkouka': { liste: 'PPE', nom_complet: 'Grâce NKOUKA', alias: [], date_naissance: null, nationalite: 'Congolaise', fonction: 'Conseillère municipale (démonstration)', source: 'Liste PPE nationale (démonstration)', reference: null },
+  'sanctions-paul-makaya-1979-01-20': { liste: 'SANCTIONS', nom_complet: 'MAKAYA Paul', alias: ['Paolo Makaya'], date_naissance: '1979-01-20', nationalite: null, fonction: null, source: 'Liste fictive (démonstration)', reference: 'DEMO-001' },
+  'sanctions-pierre-ngoma-1960-03-15': { liste: 'SANCTIONS', nom_complet: 'Pierre NGOMA', alias: [], date_naissance: '1960-03-15', nationalite: null, fonction: null, source: 'Liste fictive (démonstration)', reference: 'DEMO-002' },
+  'sanctions-jean-baptiste-koumba': { liste: 'SANCTIONS', nom_complet: 'Jean-Baptiste KOUMBA', alias: [], date_naissance: null, nationalite: null, fonction: null, source: 'Liste fictive (démonstration)', reference: 'DEMO-003' },
+})) {
+  await db.doc(`listes_surveillance/${id}`).set({ ...e, actif: true, created_at: FieldValue.serverTimestamp(), ...meta });
+}
+
 // ---------- Réclamations de démonstration (étape 8) ----------
 const RECLAMATIONS = [
   { id: 'rec-retard', client: 'client-sarah', emf: 'emf-demo', nom: 'Sarah LOEMBA', tel: '+242 05 444 12 12', categorie: 'OPERATION', priorite: 'HAUTE',

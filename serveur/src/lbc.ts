@@ -6,6 +6,7 @@
  */
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import type { Pool } from './base.ts';
+import { cribler, type EntreeListe, type TypeListe } from './criblage.ts';
 import {
   detecter,
   PARAMETRES_LBC_PAR_DEFAUT,
@@ -95,7 +96,7 @@ export async function analyserLbcEmf(
   db: Firestore,
   emfId: string,
   maintenant = new Date(),
-): Promise<{ nouvellesAlertes: number; totalAnalysees: number }> {
+): Promise<{ nouvellesAlertes: number; totalAnalysees: number; alertesListes: number }> {
   const [ops, snapRegles, snapExistantes] = await Promise.all([
     chargerOperationsSurveillees(pool, emfId, maintenant),
     db.doc(`emf/${emfId}/regles_lbc/parametres`).get(),
@@ -108,7 +109,8 @@ export async function analyserLbcEmf(
   const clesExistantes = new Set(snapExistantes.docs.map((d) => d.data().cle).filter((x): x is string => typeof x === 'string'));
   const nouvelles: AlerteDetectee[] = detectees.filter((a) => !clesExistantes.has(a.cle));
 
-  if (nouvelles.length === 0) return { nouvellesAlertes: 0, totalAnalysees: ops.length };
+  const listes = await criblerClients(db, emfId);
+  if (nouvelles.length === 0) return { nouvellesAlertes: listes.nouvellesAlertes, totalAnalysees: ops.length, alertesListes: listes.nouvellesAlertes };
 
   const parId = new Map(ops.map((o) => [o.id, o]));
   const clientsUids = [...new Set(nouvelles.map((a) => a.client_uid))];
@@ -145,5 +147,86 @@ export async function analyserLbcEmf(
     });
   }
 
-  return { nouvellesAlertes: nouvelles.length, totalAnalysees: ops.length };
+  return { nouvellesAlertes: nouvelles.length + listes.nouvellesAlertes, totalAnalysees: ops.length, alertesListes: listes.nouvellesAlertes };
+}
+
+// ---------------------------------------------------------------- Listes de sanctions et PPE [KYC-06]
+
+const REGLE_LISTE: Record<TypeListe, 'LISTE_SANCTIONS' | 'PPE'> = { SANCTIONS: 'LISTE_SANCTIONS', PPE: 'PPE' };
+
+/**
+ * Compare les clients d'un EMF (tous, ou ceux de `uids`) aux listes actives et crée une alerte par
+ * correspondance nouvelle (clé LISTE:{entrée}:{client} : jamais deux fois la même, même classée).
+ * Sanctions : gravité élevée ; PPE : vigilance renforcée, gravité moyenne (élevée si correspondance forte).
+ */
+export async function criblerClients(db: Firestore, emfId: string, uids?: readonly string[]): Promise<{ nouvellesAlertes: number; clientsCribles: number }> {
+  const [snapListes, snapExistantes, clients] = await Promise.all([
+    db.collection('listes_surveillance').where('actif', '==', true).get(),
+    db.collection('alertes_lbc').where('emf_id', '==', emfId).get(),
+    uids
+      ? Promise.all(uids.map((u) => db.doc(`utilisateurs/${u}`).get())).then((l) => l.filter((d) => d.exists && d.data()?.emf_id === emfId))
+      : db.collection('utilisateurs').where('emf_id', '==', emfId).get().then((q) => q.docs),
+  ]);
+  if (snapListes.empty) return { nouvellesAlertes: 0, clientsCribles: clients.length };
+  const entrees = new Map(
+    snapListes.docs.map((d) => {
+      const x = d.data();
+      const e: EntreeListe & { source: string; reference: string | null; fonction: string | null; nationalite: string | null } = {
+        id: d.id,
+        liste: x.liste,
+        nom_complet: String(x.nom_complet ?? ''),
+        alias: Array.isArray(x.alias) ? x.alias.filter((a: unknown): a is string => typeof a === 'string') : [],
+        date_naissance: typeof x.date_naissance === 'string' ? x.date_naissance : null,
+        actif: x.actif === true,
+        source: String(x.source ?? ''),
+        reference: typeof x.reference === 'string' ? x.reference : null,
+        fonction: typeof x.fonction === 'string' ? x.fonction : null,
+        nationalite: typeof x.nationalite === 'string' ? x.nationalite : null,
+      };
+      return [d.id, e];
+    }),
+  );
+  const cles = new Set(snapExistantes.docs.map((d) => d.data().cle));
+  let nouvelles = 0;
+  for (const c of clients) {
+    const d = c.data()!;
+    const nom = [d.prenoms, d.nom].filter(Boolean).join(' ').trim();
+    const correspondances = cribler(
+      { prenoms: String(d.prenoms ?? ''), nom: String(d.nom ?? ''), date_naissance: typeof d.date_naissance === 'string' ? d.date_naissance : null },
+      [...entrees.values()],
+    );
+    for (const k of correspondances) {
+      const cle = `LISTE:${k.entree_id}:${c.id}`;
+      if (cles.has(cle)) continue;
+      const e = entrees.get(k.entree_id)!;
+      const quelle = e.liste === 'SANCTIONS' ? 'liste de sanctions' : 'liste des personnes politiquement exposées';
+      await db.collection('alertes_lbc').add({
+        emf_id: emfId,
+        regle: REGLE_LISTE[e.liste],
+        client_uid: c.id,
+        client_nom: nom || c.id,
+        gravite: e.liste === 'SANCTIONS' || k.niveau === 'FORTE' ? 'ELEVEE' : 'MOYENNE',
+        description: `Correspondance ${k.niveau === 'FORTE' ? 'forte' : 'possible'} avec « ${k.nom_liste} » (${quelle}, source ${e.source}${e.reference ? `, réf. ${e.reference}` : ''}).`,
+        operations: [],
+        montant_total: 0,
+        correspondance: {
+          entree_id: e.id,
+          liste: e.liste,
+          niveau: k.niveau,
+          nom_liste: k.nom_liste,
+          source: e.source,
+          reference: e.reference,
+          date_naissance: e.date_naissance,
+          fonction: e.fonction,
+          nationalite: e.nationalite,
+        },
+        statut: 'NOUVELLE',
+        cle,
+        created_at: FieldValue.serverTimestamp(),
+      });
+      cles.add(cle);
+      nouvelles++;
+    }
+  }
+  return { nouvellesAlertes: nouvelles, clientsCribles: clients.length };
 }

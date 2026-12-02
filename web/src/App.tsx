@@ -20,6 +20,7 @@ import { GroupesModule } from './pages/emf/groupes/GroupesModule';
 import { ValidationsModule } from './pages/emf/validations/ValidationsModule';
 import { ConformiteModule } from './pages/emf/conformite/ConformiteModule';
 import { AmbassadeursModule } from './pages/admin/commercial/AmbassadeursModule';
+import { ListesModule } from './pages/admin/conformite/ListesModule';
 import { TableauDeBordNtemo } from './pages/admin/tableau/TableauDeBordNtemo';
 import { TableauDeBordEmf } from './pages/emf/tableau/TableauDeBordEmf';
 import { AccueilAudit } from './pages/audit/AccueilAudit';
@@ -59,6 +60,7 @@ const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
     reclamations: <ReclamationsModule />,
     facturation: <FacturationModule />,
     commercial: <AmbassadeursModule />,
+    listes: <ListesModule />,
     personnel: <PersonnelPage />,
     journal: <JournalAuditPage />,
   },

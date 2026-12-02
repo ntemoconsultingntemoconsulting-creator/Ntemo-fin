@@ -6,6 +6,7 @@ import { CarteEdition } from '../../../components/Edition';
 import { MessageModule, Onglets } from '../../../components/Onglets';
 import { formaterDateHeure, formaterFcfa } from '../../../lib/format';
 import {
+  LIBELLES_ALERTE,
   LIBELLES_STATUT_ALERTE,
   ajouterNote,
   classer,
@@ -172,12 +173,12 @@ function Accueil() {
                   <tr key={a.id} className={a.gravite === 'ELEVEE' && a.statut === 'NOUVELLE' ? 'ligne-risque' : ''}>
                     <td>
                       <Link to={`alerte/${a.id}`}>
-                        <strong>{LIBELLES_REGLE[a.regle].titre}</strong>
+                        <strong>{LIBELLES_ALERTE[a.regle].titre}</strong>
                       </Link>
                       <div className="doux">{a.gravite === 'ELEVEE' ? 'Gravité élevée' : 'Gravité moyenne'}</div>
                     </td>
                     <td>{a.client_nom}</td>
-                    <td className="nowrap">{formaterFcfa(a.montant_total)}</td>
+                    <td className="nowrap">{a.operations.length ? formaterFcfa(a.montant_total) : '—'}</td>
                     <td className="nowrap">{formaterDateHeure(a.created_at)}</td>
                     <td>
                       <span className={`pastille ${CLASSES_STATUT[a.statut]}`}>{LIBELLES_STATUT_ALERTE[a.statut]}</span>
@@ -432,7 +433,7 @@ function DetailAlerte() {
     setTentative(false);
     setTexte(
       x === 'DECLARER'
-        ? `${LIBELLES_REGLE[a.regle].titre} : ${a.description}\n\nOpérations concernées :\n${a.operations
+        ? `${LIBELLES_ALERTE[a.regle].titre} : ${a.description}\n\n${a.operations.length ? 'Opérations concernées :' : 'Aucune opération à ce jour.'}\n${a.operations
             .map((o) => `- ${dateHeure(o.date)} · ${LIBELLES_TYPE_OP[o.type]} de ${formaterFcfa(o.montant).replace(/ /g, ' ')}${o.contrepartie ? ` · ${o.contrepartie}` : ''}`)
             .join('\n')}\n\nÉléments de l’analyse : `
         : '',
@@ -445,10 +446,10 @@ function DetailAlerte() {
       <div className="entete-page">
         <div>
           <h1>
-            {LIBELLES_REGLE[a.regle].titre} <span className={`pastille ${CLASSES_STATUT[a.statut]}`}>{LIBELLES_STATUT_ALERTE[a.statut]}</span>
+            {LIBELLES_ALERTE[a.regle].titre} <span className={`pastille ${CLASSES_STATUT[a.statut]}`}>{LIBELLES_STATUT_ALERTE[a.statut]}</span>
           </h1>
           <p className="sous-titre">
-            {a.client_nom} · {formaterFcfa(a.montant_total)} · gravité {a.gravite === 'ELEVEE' ? 'élevée' : 'moyenne'} · détectée le{' '}
+            {a.client_nom} · {a.operations.length ? `${formaterFcfa(a.montant_total)} · ` : ''}gravité {a.gravite === 'ELEVEE' ? 'élevée' : 'moyenne'} · détectée le{' '}
             {formaterDateHeure(a.created_at)}
           </p>
         </div>
@@ -461,8 +462,50 @@ function DetailAlerte() {
           <div className="carte">
             <h3>Pourquoi cette alerte</h3>
             <p>{a.description}</p>
-            <p className="doux">{LIBELLES_REGLE[a.regle].explication}</p>
+            <p className="doux">{LIBELLES_ALERTE[a.regle].explication}</p>
           </div>
+          {a.correspondance && (
+            <div className="carte">
+              <h3>Entrée de la liste</h3>
+              <dl className="details">
+                <dt>Nom sur la liste</dt>
+                <dd>
+                  <strong>{a.correspondance.nom_liste}</strong>{' '}
+                  <span className={`pastille ${a.correspondance.niveau === 'FORTE' ? 'pastille-erreur' : 'pastille-avert'}`}>
+                    correspondance {a.correspondance.niveau === 'FORTE' ? 'forte' : 'possible'}
+                  </span>
+                </dd>
+                <dt>Liste</dt>
+                <dd>
+                  {a.correspondance.liste === 'SANCTIONS' ? 'Sanctions' : 'Personnes politiquement exposées'} · {a.correspondance.source}
+                  {a.correspondance.reference && ` · réf. ${a.correspondance.reference}`}
+                </dd>
+                {a.correspondance.date_naissance && (
+                  <>
+                    <dt>Né(e) le</dt>
+                    <dd>{a.correspondance.date_naissance.split('-').reverse().join('/')}</dd>
+                  </>
+                )}
+                {a.correspondance.fonction && (
+                  <>
+                    <dt>Fonction</dt>
+                    <dd>{a.correspondance.fonction}</dd>
+                  </>
+                )}
+                {a.correspondance.nationalite && (
+                  <>
+                    <dt>Nationalité</dt>
+                    <dd>{a.correspondance.nationalite}</dd>
+                  </>
+                )}
+              </dl>
+              <p className="doux">
+                <Link to={`/emf/clients/${a.client_uid}`}>Voir la fiche du client</Link> pour comparer avec sa pièce d’identité. Un homonyme se classe
+                sans suite, en indiquant ce qui le distingue.
+              </p>
+            </div>
+          )}
+          {a.operations.length > 0 && (
           <div className="carte">
             <h3>Opérations concernées</h3>
             <div className="carte-tableau">
@@ -488,6 +531,7 @@ function DetailAlerte() {
               </table>
             </div>
           </div>
+          )}
           <div className="carte">
             <h3>Historique de l’analyse</h3>
             {historique.length === 0 ? (

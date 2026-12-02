@@ -24,8 +24,10 @@ import {
   type DossierKyc,
   type StatutDossier,
 } from '../../../services/clients';
+import { cribler, type Correspondance } from '../../../services/criblage';
 import { DESCRIPTION_NIVEAUX, lirePlafonds, messageErreurEcriture, type NiveauKyc, type PlafondsKyc } from '../../../services/emf';
 import { age, blocagesValidation, dureeAttente, etatPiece, MAJORITE } from '../../../services/kycControles';
+import { listerEntrees, type EntreeSurveillance } from '../../../services/listesSurveillance';
 import { aujourdhui } from '../../../services/referentielEmf';
 import { useMessage } from '../../admin/plateforme/usePlateforme';
 
@@ -282,6 +284,76 @@ const VERIFICATIONS = [
   'Le selfie correspond à la photo de la pièce',
 ] as const;
 
+/**
+ * Contrôle des listes de sanctions et PPE [KYC-06] pendant l'examen du dossier. Le serveur refait ce
+ * contrôle à la validation et chaque nuit, et transmet les correspondances au responsable conformité.
+ */
+function ControleListes({ client }: { client: Client }) {
+  const [etat, setEtat] = useState<{ total: number; trouvees: (Correspondance & { entree: EntreeSurveillance })[] } | null | 'erreur'>(null);
+  useEffect(() => {
+    let actif = true;
+    listerEntrees()
+      .then((entrees) => {
+        if (!actif) return;
+        const actives = entrees.filter((e) => e.actif);
+        const parId = new Map(actives.map((e) => [e.id, e]));
+        const trouvees = cribler({ nom: client.nom, prenoms: client.prenoms, date_naissance: client.date_naissance ?? null }, actives).map((c) => ({
+          ...c,
+          entree: parId.get(c.entree_id)!,
+        }));
+        setEtat({ total: actives.length, trouvees });
+      })
+      .catch(() => actif && setEtat('erreur'));
+    return () => {
+      actif = false;
+    };
+  }, [client]);
+
+  return (
+    <div className={`carte ${etat && etat !== 'erreur' && etat.trouvees.length > 0 ? 'carte-attention' : ''}`}>
+      <h3>Listes de sanctions et PPE</h3>
+      {etat === null && <p className="doux">Contrôle en cours…</p>}
+      {etat === 'erreur' && <p className="texte-erreur">Les listes n’ont pas pu être consultées. Réessayez avant de décider.</p>}
+      {etat && etat !== 'erreur' && etat.total === 0 && (
+        <p className="alerte alerte-avertissement">Aucune liste n’est encore chargée par NTÊMO : ce contrôle ne peut pas être fait pour le moment.</p>
+      )}
+      {etat && etat !== 'erreur' && etat.total > 0 && etat.trouvees.length === 0 && (
+        <p>
+          <span className="pastille pastille-ok">Aucune correspondance</span> <span className="doux">parmi {etat.total} personnes listées.</span>
+        </p>
+      )}
+      {etat && etat !== 'erreur' && etat.trouvees.length > 0 && (
+        <>
+          <ul className="pile">
+            {etat.trouvees.map((c) => (
+              <li key={c.entree_id}>
+                <span className={`pastille ${c.liste === 'SANCTIONS' ? 'pastille-erreur' : 'pastille-avert'}`}>
+                  {c.liste === 'SANCTIONS' ? 'Sanctions' : 'PPE'} · correspondance {c.niveau === 'FORTE' ? 'forte' : 'possible'}
+                </span>{' '}
+                <strong>{c.nom_liste}</strong>
+                <div className="doux">
+                  {[
+                    c.entree.date_naissance && `né(e) le ${dateFr(c.entree.date_naissance)}`,
+                    c.entree.fonction,
+                    c.entree.nationalite,
+                    `source ${c.entree.source}${c.entree.reference ? `, réf. ${c.entree.reference}` : ''}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="texte-erreur">
+            Comparez avec la pièce présentée. S’il peut s’agir de la même personne, prévenez le responsable conformité de votre établissement avant
+            toute décision ; ne dites rien au client. Une alerte lui est de toute façon transmise par le contrôle automatique.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function ExamenDossier() {
   const { id = '' } = useParams();
   const { session } = useAuth();
@@ -423,6 +495,8 @@ function ExamenDossier() {
               </dd>
             </dl>
           </div>
+
+          {client && <ControleListes client={client} />}
 
           {plafondsCible && (
             <div className="carte">

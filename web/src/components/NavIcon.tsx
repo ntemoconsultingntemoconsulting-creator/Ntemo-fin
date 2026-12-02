@@ -130,6 +130,7 @@ export function NavIcon({ chemin }: { chemin: string }) {
         </svg>
       );
     case 'conformite':
+    case 'listes':
       return (
         <svg {...props}>
           <path d="M12 3.5L2.5 19.5h19L12 3.5z" fill="currentColor" fillOpacity="0.14" />

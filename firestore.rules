@@ -100,7 +100,7 @@ service cloud.firestore {
                   'EMF', 'EMF_PLAFONDS_KYC', 'EMF_FRAIS', 'EMF_AGENCE',
                   'EMF_COMPTE_MARCHAND', 'EMF_COMPTE_BANCAIRE', 'EMF_CONVENTION',
                   'OFFRE', 'REGLE_COMMISSION', 'PARAMETRES_PLATEFORME',
-                  'DOCUMENT_LEGAL', 'FAQ', 'ANNONCE', 'AMBASSADEUR'])
+                  'DOCUMENT_LEGAL', 'FAQ', 'ANNONCE', 'AMBASSADEUR', 'LISTE_SURVEILLANCE'])
             || (decideurKyc(request.resource.data.get('emf_id', ''))
                 && request.resource.data.objet_type == 'CLIENT_KYC')
             || (validateurEmf(request.resource.data.get('emf_id', ''))
@@ -450,7 +450,8 @@ service cloud.firestore {
         && request.resource.data.redigee_par == request.auth.uid
         && request.resource.data.created_at == request.time
         && texte(request.resource.data.faits, 50, 10000)
-        && entierPositif(request.resource.data.montant_total)
+        // Montant nul possible : une correspondance sur une liste de sanctions se déclare sans opération.
+        && request.resource.data.montant_total is int && request.resource.data.montant_total >= 0
         && getAfter(/databases/$(database)/documents/alertes_lbc/$(request.resource.data.alerte_id)).data.declaration_id == id
         && getAfter(/databases/$(database)/documents/alertes_lbc/$(request.resource.data.alerte_id)).data.emf_id == request.resource.data.emf_id;
       allow update: if conformiteEmf(resource.data.emf_id)
@@ -700,6 +701,37 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'reponse_emf', 'updated_at', 'updated_by'])
         && request.resource.data.statut == 'EN_COURS'
         && texte(request.resource.data.reponse_emf, 5, 2000);
+    }
+
+    // ---------- Listes de sanctions et de personnes politiquement exposées [KYC-06] ----------
+    // Tenues par l'administration NTÊMO (saisie ou import), avec journal d'audit. Lues par le serveur
+    // (criblage), par les EMF pour l'examen des dossiers KYC et par les auditeurs. Rien ne se supprime :
+    // une entrée retirée d'une liste est désactivée, pour garder la trace des alertes passées.
+    match /listes_surveillance/{id} {
+      function nulOuTexte(v, max) {
+        return v == null || texte(v, 1, max);
+      }
+      allow read: if adminNtemo() || aRole('AUDITEUR') || aRole('GESTIONNAIRE_EMF') || aRole('CONFORMITE_EMF');
+      allow create, update: if adminNtemo()
+        && request.resource.data.keys().hasOnly([
+             'liste', 'nom_complet', 'alias', 'date_naissance', 'nationalite', 'fonction', 'source', 'reference', 'actif',
+             'created_at'].concat(meta()))
+        && request.resource.data.liste in ['SANCTIONS', 'PPE']
+        && texte(request.resource.data.nom_complet, 2, 200)
+        && request.resource.data.alias is list && request.resource.data.alias.size() <= 20
+        && (request.resource.data.date_naissance == null
+            || (request.resource.data.date_naissance is string && request.resource.data.date_naissance.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && nulOuTexte(request.resource.data.nationalite, 80)
+        && nulOuTexte(request.resource.data.fonction, 200)
+        && nulOuTexte(request.resource.data.reference, 80)
+        && texte(request.resource.data.source, 2, 80)
+        && request.resource.data.actif is bool
+        && (resource == null
+            ? request.resource.data.created_at == request.time
+            : request.resource.data.created_at == resource.data.created_at)
+        && signatureEcriture()
+        && auditJoint(id);
+      allow delete: if false;
     }
 
     // ---------- Ambassadeurs et parrainage [KYC-09, ADM-05] ----------
