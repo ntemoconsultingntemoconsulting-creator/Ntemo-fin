@@ -445,3 +445,95 @@ export async function tresorerie(pool: Pool, emfId: string, nbClotures = 30): Pr
     })),
   };
 }
+
+export interface SyntheseRapprochementEmf {
+  emf_id: string;
+  jours_activite: number;
+  clotures: number;
+  en_cours: number;
+  ecarts_ouverts: number;
+  derniere_cloture: string | null;
+  dernier_taux_couverture: number | null;
+}
+
+/**
+ * Vue transversale des rapprochements de tous les EMF sur [du, au] (pour l'administration NTÊMO et l'auditeur).
+ */
+export async function syntheseRapprochements(pool: Pool, du: string, au: string): Promise<SyntheseRapprochementEmf[]> {
+  const [joursOps, rapps, dernieres] = await Promise.all([
+    pool.query<{ emf_id: string; journee: string }>(
+      `SELECT DISTINCT emf_id, to_char((coalesce(terminee_le, initiee_le) AT TIME ZONE 'Africa/Brazzaville')::date, 'YYYY-MM-DD') AS journee
+         FROM operations
+        WHERE type IN ('DEPOT_MM', 'RETRAIT_MM')
+          AND statut IN ('REUSSIE', 'EN_ATTENTE_OPERATEUR')
+          AND (coalesce(terminee_le, initiee_le) AT TIME ZONE 'Africa/Brazzaville')::date BETWEEN $1::date AND $2::date`,
+      [du, au],
+    ),
+    pool.query<{ emf_id: string; journee: string; statut: StatutRapprochement; ecarts_ouverts: number }>(
+      `SELECT r.emf_id, to_char(r.journee, 'YYYY-MM-DD') AS journee, r.statut,
+              (SELECT count(*)::int FROM ecarts_rapprochement e WHERE e.rapprochement_id = r.id AND e.justification IS NULL) AS ecarts_ouverts
+         FROM rapprochements r
+        WHERE r.journee BETWEEN $1::date AND $2::date`,
+      [du, au],
+    ),
+    pool.query<{
+      emf_id: string;
+      journee: string;
+      solde_constate_mtn: number;
+      solde_constate_airtel: number;
+      solde_constate_banque: number | null;
+      encours_clients: number;
+    }>(
+      `SELECT DISTINCT ON (emf_id)
+              emf_id, to_char(journee, 'YYYY-MM-DD') AS journee,
+              solde_constate_mtn, solde_constate_airtel, solde_constate_banque, encours_clients
+         FROM rapprochements
+        WHERE statut = 'CLOTURE'
+        ORDER BY emf_id, journee DESC`,
+    ),
+  ]);
+
+  const parEmf = new Map<string, { jours: Set<string>; rapps: Map<string, { statut: StatutRapprochement; ecarts_ouverts: number }> }>();
+  const obtenir = (emfId: string) => {
+    let x = parEmf.get(emfId);
+    if (!x) {
+      x = { jours: new Set(), rapps: new Map() };
+      parEmf.set(emfId, x);
+    }
+    return x;
+  };
+  for (const o of joursOps.rows) obtenir(o.emf_id).jours.add(o.journee);
+  for (const r of rapps.rows) {
+    const e = obtenir(r.emf_id);
+    e.jours.add(r.journee);
+    e.rapps.set(r.journee, { statut: r.statut, ecarts_ouverts: r.ecarts_ouverts });
+  }
+  const derniereParEmf = new Map(dernieres.rows.map((d) => [d.emf_id, d]));
+  for (const d of dernieres.rows) obtenir(d.emf_id);
+
+  return [...parEmf.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([emf_id, { jours, rapps: m }]) => {
+      let clotures = 0;
+      let en_cours = 0;
+      let ecarts_ouverts = 0;
+      for (const j of jours) {
+        const r = m.get(j);
+        if (r?.statut === 'CLOTURE') clotures++;
+        else en_cours++;
+        if (r) ecarts_ouverts += r.ecarts_ouverts;
+      }
+      const d = derniereParEmf.get(emf_id);
+      return {
+        emf_id,
+        jours_activite: jours.size,
+        clotures,
+        en_cours,
+        ecarts_ouverts,
+        derniere_cloture: d?.journee ?? null,
+        dernier_taux_couverture: d
+          ? tauxCouverture(d.solde_constate_mtn + d.solde_constate_airtel + (d.solde_constate_banque ?? 0), d.encours_clients)
+          : null,
+      };
+    });
+}

@@ -3,7 +3,7 @@ import { Champ } from '../../components/Champ';
 import { UiIcon } from '../../components/UiIcon';
 import { nomFichier, versCsv } from '../../services/csv';
 import { aujourdhui } from '../../services/referentielEmf';
-import { produireRapport, type CodeRapport } from '../../services/rapports';
+import { journaliserExportRapport, produireRapport, type CodeRapport } from '../../services/rapports';
 
 const RAPPORTS: {
   code: CodeRapport;
@@ -70,6 +70,7 @@ export function RapportsAudit() {
     try {
       const { entetes, lignes } = await produireRapport(r.code, minuitBrazzaville(du), minuitBrazzaville(au, 1));
       telecharger(versCsv(entetes, lignes), nomFichier(r.fichier, du, au));
+      await journaliserExportRapport(r.code, du, au, lignes.length).catch(console.error);
       setResultats((p) => ({
         ...p,
         [r.code]: lignes.length

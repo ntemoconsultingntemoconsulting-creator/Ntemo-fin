@@ -52,6 +52,7 @@ export function NavIcon({ chemin }: { chemin: string }) {
       );
     case 'operations':
     case 'comptes':
+    case 'registre':
       return (
         <svg {...props}>
           <rect x="3" y="4" width="18" height="16" rx="3" fill="currentColor" fillOpacity="0.12" />

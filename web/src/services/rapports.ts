@@ -1,5 +1,6 @@
 import { collection, getDocs, orderBy, query, Timestamp, where } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { httpsCallable } from 'firebase/functions';
+import { db, functions } from '../firebase/config';
 import { formaterDateHeure } from '../lib/format';
 import { LIBELLES_STATUT_ALERTE, type AlerteLbc, type Declaration } from './conformite';
 import type { Cellule } from './csv';
@@ -133,4 +134,13 @@ export async function produireRapport(code: CodeRapport, debut: Date, fin: Date)
       ];
     }),
   };
+}
+
+/** Trace chaque export CSV dans le journal d'audit côté serveur (l'auditeur est en lecture seule dans Firestore). */
+export async function journaliserExportRapport(rapport: CodeRapport, du: string, au: string, nbLignes: number): Promise<void> {
+  if (!functions) return;
+  await httpsCallable<{ rapport: CodeRapport; du: string; au: string; nbLignes: number }, { ok: true }>(
+    functions,
+    'auditJournaliserExport',
+  )({ rapport, du, au, nbLignes });
 }

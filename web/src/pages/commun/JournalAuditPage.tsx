@@ -37,6 +37,7 @@ const LIBELLES_OBJETS: Record<string, string> = {
   AMBASSADEUR: 'Ambassadeur',
   RELEVE_COMMISSIONS: 'Relevé commissions',
   FACTURE: 'Facture',
+  RAPPORT: 'Rapport CSV',
 };
 
 function libelleType(valeur: string | undefined, carte: Record<string, string>): string {

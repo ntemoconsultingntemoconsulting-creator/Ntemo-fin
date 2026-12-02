@@ -248,3 +248,16 @@ export const justifierEcart = (ecartId: number, justification: string) =>
 export const cloturerJournee = (journee: string, soldes: { mtn: number; airtel: number; banque: number | null }) =>
   appeler<unknown, { encours_clients: number; taux_couverture: number | null }>('rapprochementCloturer', { journee, soldes });
 export const lireTresorerie = (emfId?: string) => appeler<{ emfId?: string }, Tresorerie>('tresorerieEmf', { emfId });
+
+export interface SyntheseRapprochementEmf {
+  emf_id: string;
+  jours_activite: number;
+  clotures: number;
+  en_cours: number;
+  ecarts_ouverts: number;
+  derniere_cloture: string | null;
+  dernier_taux_couverture: number | null;
+}
+
+export const lireSyntheseRapprochements = (du: string, au: string) =>
+  appeler<{ du: string; au: string }, SyntheseRapprochementEmf[]>('rapprochementSynthese', { du, au });

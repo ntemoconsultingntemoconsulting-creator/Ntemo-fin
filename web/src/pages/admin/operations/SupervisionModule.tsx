@@ -16,6 +16,7 @@ import {
 } from '../../../services/registre';
 import { decalerJour, part, serieJournaliere } from '../../../services/tableauDeBord';
 import { DetailOperationPage, JournalOperations, type Noms } from '../../commun/registre/Operations';
+import { DetailJourneeLecture, RapprochementsEmfLecture, VueRapprochements } from '../../commun/rapprochement/VueRapprochements';
 
 const BASE = '/admin/operations';
 const PERIODES = [
@@ -37,13 +38,16 @@ export function SupervisionModule() {
     <Routes>
       <Route index element={<Accueil emfs={emfs} noms={noms} />} />
       <Route path="operation/:id" element={<DetailOperationPage base={BASE} noms={noms} />} />
+      <Route path="rapprochement/:emfId" element={<RapprochementsEmfLecture base={BASE} retour={`${BASE}?onglet=rapprochements`} noms={noms} />} />
+      <Route path="rapprochement/:emfId/:jour" element={<DetailJourneeLecture base={BASE} noms={noms} />} />
     </Routes>
   );
 }
 
 function Accueil({ emfs, noms }: { emfs: Emf[]; noms: Noms }) {
   const [params, setParams] = useSearchParams();
-  const onglet = params.get('onglet') === 'operations' ? 'operations' : 'ensemble';
+  const param = params.get('onglet');
+  const onglet = param === 'operations' ? 'operations' : param === 'rapprochements' ? 'rapprochements' : 'ensemble';
   return (
     <section>
       <h1>Supervision des opérations</h1>
@@ -55,16 +59,19 @@ function Accueil({ emfs, noms }: { emfs: Emf[]; noms: Noms }) {
         onglets={[
           { id: 'ensemble', libelle: 'Vue d’ensemble' },
           { id: 'operations', libelle: 'Toutes les opérations' },
+          { id: 'rapprochements', libelle: 'Rapprochements EMF' },
         ]}
         actif={onglet}
         onChange={(o) => setParams(o === 'ensemble' ? {} : { onglet: o })}
       />
-      {onglet === 'ensemble' ? <VueEnsemble emfs={emfs} noms={noms} /> : <JournalOperations base={BASE} noms={noms} afficherEmf numerosMasques />}
+      {onglet === 'ensemble' && <VueEnsembleSupervision base={BASE} emfs={emfs} noms={noms} />}
+      {onglet === 'operations' && <JournalOperations base={BASE} noms={noms} afficherEmf numerosMasques />}
+      {onglet === 'rapprochements' && <VueRapprochements base={BASE} noms={noms} />}
     </section>
   );
 }
 
-function VueEnsemble({ emfs, noms }: { emfs: Emf[]; noms: Noms }) {
+export function VueEnsembleSupervision({ base, emfs, noms }: { base: string; emfs: Emf[]; noms: Noms }) {
   const [jour] = useState(aujourdhui);
   const [jours, setJours] = useState(30);
   const [emf, setEmf] = useState('');
@@ -146,7 +153,7 @@ function VueEnsemble({ emfs, noms }: { emfs: Emf[]; noms: Noms }) {
                   <ul className="liste-simple">
                     {s.attentesAnormales.map((o) => (
                       <li key={o.id}>
-                        <Link to={`${BASE}/operation/${o.id}`}>
+                        <Link to={`${base}/operation/${o.id}`}>
                           {LIBELLES_TYPE_OPERATION[o.type]} de {formaterFcfa(o.montant)}
                         </Link>{' '}
                         · {noms[o.emf_id] ?? o.emf_id} · {o.operateur} {o.numero_mobile_money} · lancée le {dateHeureRegistre(o.initiee_le)}

@@ -21,6 +21,7 @@ import {
   importerReleve,
   justifierEcart,
   listeJournees,
+  syntheseRapprochements,
   tresorerie,
   type LigneReleve,
   type Personne,
@@ -243,6 +244,35 @@ export const rapprochementCloturer = appel(async (req) => {
 });
 
 export const tresorerieEmf = appel(async (req) => tresorerie(registre(), emfLisible(req)));
+
+/** Synthèse des rapprochements de tous les EMF sur une période (NTÊMO et auditeur). */
+export const rapprochementSynthese = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  if (!peutSuperviser(j)) throw new AccesRefuse('Vue transversale réservée à l’administration NTÊMO et aux auditeurs.');
+  const du = jour(req.data?.du);
+  const au = jour(req.data?.au);
+  if (!du || !au || du > au) throw new HttpsError('invalid-argument', 'Période invalide.');
+  return syntheseRapprochements(registre(), du, au);
+});
+
+const RAPPORTS_AUDITES = ['journal', 'alertes', 'declarations', 'reclamations'] as const;
+
+/** Journalise un export CSV réalisé par l'auditeur (l'auditeur est en lecture seule dans Firestore). */
+export const auditJournaliserExport = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  if (!j.roles.includes('AUDITEUR') && !j.roles.includes('SUPER_ADMIN')) {
+    throw new AccesRefuse('Seul un auditeur peut journaliser un export de rapport.');
+  }
+  const rapport = parmi(req.data?.rapport, RAPPORTS_AUDITES);
+  const du = jour(req.data?.du);
+  const au = jour(req.data?.au);
+  const nbLignes = typeof req.data?.nbLignes === 'number' && Number.isInteger(req.data.nbLignes) && req.data.nbLignes >= 0 ? req.data.nbLignes : null;
+  if (!rapport || !du || !au || du > au || nbLignes === null) {
+    throw new HttpsError('invalid-argument', 'Paramètres d’export invalides.');
+  }
+  await journaliser(j, null, 'RAPPORT_EXPORTE', rapport, { rapport, du, au, nb_lignes: nbLignes }, 'RAPPORT');
+  return { ok: true };
+});
 
 // ---------------------------------------------------------------- Facturation [FAC-03..06, EMF-13]
 

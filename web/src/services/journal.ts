@@ -68,6 +68,7 @@ export const LIBELLES_ACTIONS: Record<string, string> = {
   FACTURE_EMISE: 'Facture émise',
   FACTURE_PAYEE: 'Facture payée',
   FACTURE_ANNULEE: 'Facture annulée',
+  RAPPORT_EXPORTE: 'Rapport CSV exporté',
 };
 
 /** Entrées du journal sur une période [debut, fin[, de la plus ancienne à la plus récente. */

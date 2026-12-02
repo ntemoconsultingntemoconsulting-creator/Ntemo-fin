@@ -62,6 +62,7 @@ for (const titre of ['Journal d’audit', 'Alertes anti-blanchiment', 'Déclarat
   const avant = await p.evaluate(() => window.__exports.length);
   await cliquer(p, `//div[contains(@class,"carte-rapport")][h2[normalize-space()="${titre}"]]//button`);
   await p.waitForFunction((n) => window.__exports.length > n, { timeout: 15000 }, avant);
+  await p.waitForFunction(() => !document.body.innerText.includes('Préparation…'), { timeout: 15000 });
   await cliquer(p, '//body'); // laisse le message s'afficher
   fichiers[titre] = await p.evaluate(() => window.__exports.at(-1));
 }
@@ -85,6 +86,29 @@ await p.$eval('input[type=date]', (el) => {
 await p.waitForFunction(() => document.body.innerText.includes('Période invalide.'));
 const desactives = await p.$$eval('.carte-rapport button', (b) => b.every((x) => x.disabled));
 ok(`période invalide (début après la fin) : ${desactives ? 'exports désactivés' : 'EXPORTS POSSIBLES !'}`);
+
+// Journalisation des exports CSV côté serveur.
+await p.goto(`${BASE}/audit/journal`, { waitUntil: 'domcontentloaded' });
+await p.waitForFunction(() => document.body.innerText.includes('Rapport CSV exporté'), { timeout: 15000 });
+ok('exports CSV journalisés automatiquement dans le journal d’audit');
+
+// Registre financier de l'auditeur : vue d'ensemble, opérations, rapprochements EMF, relevés et factures (lecture seule).
+await p.goto(`${BASE}/audit/registre`, { waitUntil: 'domcontentloaded' });
+await p.waitForFunction(() => document.body.innerText.includes('déposés par mobile money'), { timeout: 15000 });
+await cliquer(p, '//button[normalize-space()="Rapprochements EMF"]');
+await p.waitForFunction(() => document.body.innerText.includes('EMF Démo'), { timeout: 15000 });
+await cliquer(p, '//tr[.//strong[normalize-space()="EMF Démo"]]//a[normalize-space()="Consulter"]');
+await p.waitForFunction(() => document.body.innerText.includes('Rapprochements · EMF Démo'), { timeout: 15000 });
+await p.goto(`${BASE}/audit/registre?onglet=facturation`, { waitUntil: 'domcontentloaded' });
+await p.waitForFunction(() => document.body.innerText.includes('Factures émises'), { timeout: 15000 });
+ok('auditeur : accès en lecture seule au registre financier, aux rapprochements EMF et aux factures');
+
+// Vue NTÊMO des rapprochements dans Supervision des opérations.
+const adm = await nouvellePage();
+await connexion(adm, 'admin@demo.local', 'Bonjour');
+await adm.goto(`${BASE}/admin/operations?onglet=rapprochements`, { waitUntil: 'domcontentloaded' });
+await adm.waitForFunction(() => document.body.innerText.includes('EMF Démo'), { timeout: 15000 });
+ok('administration NTÊMO : vue transversale des rapprochements de tous les EMF');
 
 // Un gestionnaire d'EMF n'a pas accès à l'espace d'audit.
 const g = await nouvellePage();

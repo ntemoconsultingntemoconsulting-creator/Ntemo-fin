@@ -122,6 +122,10 @@ export function AccueilAudit() {
           )}
 
           <div className="grille-rapports">
+            <Link to="/audit/registre" className="carte carte-module">
+              <strong>Registre financier</strong>
+              <span>Opérations, rapprochements quotidiens et factures en lecture seule.</span>
+            </Link>
             <Link to="/audit/journal" className="carte carte-module">
               <strong>Journal d’audit</strong>
               <span>Consulter chaque action, avec les valeurs avant et après.</span>

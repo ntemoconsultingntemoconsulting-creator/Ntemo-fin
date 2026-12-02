@@ -29,6 +29,7 @@ import { RapprochementModule } from './pages/emf/rapprochement/RapprochementModu
 import { FacturationModule } from './pages/admin/facturation/FacturationModule';
 import { RelevesCommissionsModule } from './pages/emf/commissions/RelevesCommissionsModule';
 import { RapportsAudit } from './pages/audit/RapportsAudit';
+import { RegistreAuditModule } from './pages/audit/RegistreAuditModule';
 import type { ReactElement, ReactNode } from 'react';
 import { useAuth } from './auth/AuthProvider';
 import { aUnRole, type Role } from './auth/roles';
@@ -72,6 +73,7 @@ const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
     commissions: <RelevesCommissionsModule />,
   },
   audit: {
+    registre: <RegistreAuditModule />,
     journal: <JournalAuditPage />,
     rapports: <RapportsAudit />,
   },

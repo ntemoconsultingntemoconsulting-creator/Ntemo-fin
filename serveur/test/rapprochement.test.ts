@@ -10,6 +10,7 @@ import {
   justifierEcart,
   listeJournees,
   statutSelonEcarts,
+  syntheseRapprochements,
   tauxCouverture,
   tresorerie,
   type LigneReleve,
@@ -151,5 +152,17 @@ describe('Rapprochement d’une journée (base)', () => {
     const t = await tresorerie(pool, EMF);
     assert.deepEqual(t.registre, { mtn: 70_000, airtel: 0, banque: 0, encours_clients: 70_000 });
     assert.equal(t.clotures[0].taux_couverture, 107.1);
+    const syn = await syntheseRapprochements(pool, hier, jour);
+    assert.deepEqual(syn, [
+      {
+        emf_id: EMF,
+        jours_activite: 1,
+        clotures: 1,
+        en_cours: 0,
+        ecarts_ouverts: 0,
+        derniere_cloture: jour,
+        dernier_taux_couverture: 107.1,
+      },
+    ]);
   });
 });

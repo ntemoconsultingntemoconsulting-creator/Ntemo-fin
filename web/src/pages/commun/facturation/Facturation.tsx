@@ -27,8 +27,8 @@ import { aujourdhui } from '../../../services/referentielEmf';
 import { dateHeureRegistre, messageErreurRegistre } from '../../../services/registre';
 import { useMessage } from '../../admin/plateforme/usePlateforme';
 
-/** Côté NTÊMO (établit, envoie, encaisse) ou côté EMF (valide ou conteste). */
-export type Cote = 'ntemo' | 'emf';
+/** Côté NTÊMO (établit, envoie, encaisse), côté EMF (valide ou conteste) ou audit (lecture seule). */
+export type Cote = 'ntemo' | 'emf' | 'audit';
 export type Noms = Record<string, string>;
 
 export function PastilleReleve({ statut }: { statut: Releve['statut'] }) {
@@ -151,7 +151,7 @@ export function TableLignes({
 
 // ---------------------------------------------------------------- Relevé
 
-export function PageReleve({ base, cote, noms }: { base: string; cote: Cote; noms: Noms }) {
+export function PageReleve({ base, retour, cote, noms }: { base: string; retour?: string; cote: Cote; noms: Noms }) {
   const { id = '' } = useParams();
   const { message, signaler } = useMessage();
   const [d, setD] = useState<DetailReleve | null>(null);
@@ -188,7 +188,7 @@ export function PageReleve({ base, cote, noms }: { base: string; cote: Cote; nom
   const r = d?.releve;
   return (
     <section>
-      <Link to={base} className="retour">
+      <Link to={retour ?? base} className="retour">
         ← Retour
       </Link>
       <MessageModule message={message} />
@@ -355,7 +355,7 @@ export function PageReleve({ base, cote, noms }: { base: string; cote: Cote; nom
 
 const champ = (o: Record<string, unknown>, k: string) => (typeof o[k] === 'string' && o[k] ? (o[k] as string) : null);
 
-export function PageFacture({ base, cote }: { base: string; cote: Cote }) {
+export function PageFacture({ base, retour, cote }: { base: string; retour?: string; cote: Cote }) {
   const { id = '' } = useParams();
   const { message, signaler } = useMessage();
   const [d, setD] = useState<{ facture: Facture; lignes: Omit<LigneReleve, 'detail'>[] } | null>(null);
@@ -395,7 +395,7 @@ export function PageFacture({ base, cote }: { base: string; cote: Cote }) {
   return (
     <section>
       <div className="sans-impression">
-        <Link to={base} className="retour">
+        <Link to={retour ?? base} className="retour">
           ← Retour
         </Link>
         <MessageModule message={message} />

@@ -39,6 +39,7 @@ export const MENUS: Record<Espace, EntreeMenu[]> = {
   ],
   audit: [
     { chemin: '', libelle: 'Accueil', etape: 12 },
+    { chemin: 'registre', libelle: 'Registre financier', etape: 5 },
     { chemin: 'journal', libelle: "Journal d'audit", etape: 1 },
     { chemin: 'rapports', libelle: 'Rapports', etape: 12 },
   ],
