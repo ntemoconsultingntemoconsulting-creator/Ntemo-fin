@@ -20,7 +20,7 @@ Le plan général (12 étapes pour l'interface web) se trouve dans [analyse-mode
 | 8 | Réclamations : support NTÊMO et escalade à l'EMF | ✅ Terminée |
 | 9 | Rapprochement quotidien et trésorerie des EMF (portail EMF, vue NTÊMO et audit) | ✅ Terminée |
 | 10 | Conformité anti-blanchiment : détection serveur, alertes, déclarations | ✅ Terminée |
-| 11 | Commissions et facturation des EMF (relevés, factures TVA, paiements) | ✅ Terminée (avoirs et envoi par e-mail à venir) |
+| 11 | Commissions et facturation des EMF (relevés, factures TVA, paiements, avoirs) | ✅ Terminée (envoi par e-mail à venir) |
 | 12 | Tableaux de bord (NTÊMO, EMF, Audit), rapports CSV journalisés, ambassadeurs | ✅ Terminée |
 
 ---
@@ -804,7 +804,7 @@ Chaque mois, NTÊMO facture à chaque EMF partenaire deux choses, selon la conve
 ### Les garanties, imposées par la base
 
 - **Numérotation continue, sans trou ni doublon** (NTF-2026-00001, 00002…). Deux validations au même instant reçoivent deux numéros consécutifs, et réserver un numéro sans émettre de facture est refusé.
-- **Une facture émise est figée.** Seuls son paiement ou son annulation s'enregistrent. Une facture annulée garde son numéro ; un avoir sera à établir en comptabilité.
+- **Une facture émise est figée.** Seuls son paiement ou son annulation s'enregistrent. Une facture annulée garde son numéro, et son annulation passe par un avoir total (voir la section des avoirs, 02/12/2026).
 - **Une opération n'est facturée qu'une fois.**
 - **Le contenu d'un relevé ne change plus** après son envoi.
 - **Pas de relevé pour le mois en cours.**
@@ -826,7 +826,7 @@ Chaque mois, NTÊMO facture à chaque EMF partenaire deux choses, selon la conve
 
 ### Ce qui reste
 
-- **Les avoirs** (annulation comptable d'une facture déjà émise).
+- ~~**Les avoirs**~~ : faits (02/12/2026).
 - **L'envoi des factures par e-mail,** et un PDF signé.
 - **Les factures d'abonnement des clients** (offres payantes) : elles viendront avec l'application mobile et le paiement des abonnements.
 - **À valider avec le fiscaliste :** le taux de TVA, les mentions obligatoires et le traitement des avoirs.
@@ -925,6 +925,69 @@ L'emplacement réservé sur la page d'accueil de l'administration est rempli. To
 
 ---
 
+## Les avoirs (02/12/2026)
+
+### Le principe
+
+Une facture émise ne se modifie pas. Pour la corriger, on émet un **avoir** : une pièce à part, avec sa propre numérotation (**AV-2026-00001**, 00002…), sans trou ni doublon, et figée dès son émission (FAC-05).
+
+| Situation | Effet de l'avoir |
+|---|---|
+| Facture à payer, avoir partiel | réduit ce que l'EMF doit payer ; la facture reste à payer |
+| Facture à payer, avoirs couvrant tout | la facture passe à « Annulée » |
+| Facture déjà payée | la somme est **due à l'EMF** (remboursement ou déduction d'une prochaine facture) |
+| Facture annulée avant l'existence des avoirs | un seul avoir total de régularisation |
+
+**« Annuler la facture » émet désormais un avoir total.** Le numéro de la facture reste attribué, et le motif de l'annulation renvoie à l'avoir.
+
+### Ce qu'on voit
+
+- **Sur la facture** (administration NTÊMO) : un bouton « Établir un avoir ».
+  - Le formulaire propose un avoir total ou partiel (montant hors taxes), avec un motif obligatoire.
+  - Il affiche le montant TTC avant validation.
+  - La facture liste ensuite ses avoirs et le **reste à payer**, à l'écran comme à l'impression.
+- **L'avoir s'imprime** ou s'enregistre en PDF, avec la même présentation que la facture :
+  - numéro et facture d'origine ;
+  - motif ;
+  - montants HT, TVA et TTC ;
+  - mention du remboursement si la facture était payée.
+- **Les listes de factures** (NTÊMO, EMF, audit) :
+  - affichent les avoirs de chaque facture ;
+  - listent tous les avoirs ;
+  - indiquent la somme à rembourser.
+  
+  Les montants **« à encaisser »** et **« à régler »** déduisent les avoirs, y compris sur le tableau de bord.
+- **Le gestionnaire de l'EMF et l'auditeur** consultent les avoirs. Seule l'administration NTÊMO les émet, et chaque avoir est inscrit au journal d'audit.
+
+### Les garanties, imposées par la base
+
+- **Le total des avoirs ne dépasse jamais la facture,** ni en hors taxes ni en TVA, même si deux avoirs sont émis au même instant.
+- **La TVA de l'avoir qui solde une facture est calculée par différence :** la somme des avoirs retombe exactement sur la TVA de la facture, sans écart d'arrondi.
+- **Un avoir ne se modifie ni ne se supprime,** et réserver un numéro sans émettre d'avoir est refusé.
+
+### Comment c'est vérifié
+
+- **84 tests du serveur,** dont 4 nouveaux :
+  - annulation par avoir total ;
+  - avoirs partiels sur une facture payée, puis sur une facture à payer ;
+  - TVA sans écart d'arrondi ;
+  - tentatives de contournement en SQL direct.
+- **Un parcours de 9 vérifications** (`parcours-avoirs.mjs`) :
+  - avoir partiel de 5 945 FCFA TTC sur la facture d'octobre ;
+  - avoir total sur la facture payée de septembre ;
+  - avoir imprimable ;
+  - montants à encaisser ;
+  - vues de l'EMF et de l'auditeur ;
+  - affichage sur téléphone.
+- Les parcours de facturation et d'audit passent toujours.
+
+### Ce qui reste
+
+- **Le remboursement effectif** d'un avoir sur facture payée, ou sa déduction d'une prochaine facture : à enregistrer comme un paiement, une fois la pratique choisie avec la comptabilité.
+- **À valider avec le fiscaliste :** les mentions obligatoires d'un avoir.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -976,6 +1039,7 @@ node parcours-tontines.mjs
 node parcours-validations.mjs
 node parcours-conformite.mjs
 node parcours-guichet.mjs
+node parcours-avoirs.mjs
 ```
 Les captures d'écran sont enregistrées dans `tests-e2e/captures/`.
 

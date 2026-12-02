@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { Champ } from '../../../components/Champ';
+import { Champ, ChampNombre } from '../../../components/Champ';
 import { MessageModule } from '../../../components/Onglets';
 import { formaterFcfa } from '../../../lib/format';
 import {
@@ -10,14 +10,20 @@ import {
   CLASSES_STATUT_RELEVE,
   dateCourte,
   deciderReleve,
+  emettreAvoir,
   envoyerReleve,
   libelleMois,
   LIBELLES_STATUT_FACTURE,
   LIBELLES_STATUT_RELEVE,
   LIBELLES_TYPE_COMMISSION,
+  lireAvoir,
   lireFacture,
+  listerAvoirs,
   lireReleve,
+  montantTvaAvoir,
   payerFacture,
+  resteAPayer,
+  type Avoir,
   type DetailReleve,
   type Facture,
   type LigneReleve,
@@ -358,10 +364,10 @@ const champ = (o: Record<string, unknown>, k: string) => (typeof o[k] === 'strin
 export function PageFacture({ base, retour, cote }: { base: string; retour?: string; cote: Cote }) {
   const { id = '' } = useParams();
   const { message, signaler } = useMessage();
-  const [d, setD] = useState<{ facture: Facture; lignes: Omit<LigneReleve, 'detail'>[] } | null>(null);
+  const [d, setD] = useState<{ facture: Facture; lignes: Omit<LigneReleve, 'detail'>[]; avoirs: Avoir[] } | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
-  const [saisie, setSaisie] = useState<'payer' | 'annuler' | null>(null);
+  const [saisie, setSaisie] = useState<'payer' | 'annuler' | 'avoir' | null>(null);
   const [payeeLe, setPayeeLe] = useState(aujourdhui);
   const [reference, setReference] = useState('');
   const [envoi, setEnvoi] = useState(false);
@@ -379,7 +385,7 @@ export function PageFacture({ base, retour, cote }: { base: string; retour?: str
     setEnvoi(true);
     try {
       await action();
-      signaler('ok', succes);
+      if (succes) signaler('ok', succes);
       setSaisie(null);
       setVersion((v) => v + 1);
     } catch (e) {
@@ -392,6 +398,9 @@ export function PageFacture({ base, retour, cote }: { base: string; retour?: str
   const f = d?.facture;
   const e = f?.emetteur ?? {};
   const dest = f?.destinataire ?? {};
+  const resteHt = f ? f.montant_ht - f.avoirs_ht : 0;
+  // Avoir possible : facture émise ou payée non entièrement couverte, ou facture annulée avant l'existence des avoirs (régularisation).
+  const avoirPossible = !!f && ((f.statut !== 'ANNULEE' && resteHt > 0) || (f.statut === 'ANNULEE' && f.avoirs_ht === 0));
   return (
     <section>
       <div className="sans-impression">
@@ -413,14 +422,19 @@ export function PageFacture({ base, retour, cote }: { base: string; retour?: str
               Imprimer ou enregistrer en PDF
             </button>
             {cote === 'ntemo' && f.statut === 'EMISE' && (
-              <>
-                <button type="button" className="btn btn-primaire" onClick={() => setSaisie('payer')}>
-                  Enregistrer le paiement
-                </button>
-                <button type="button" className="btn btn-secondaire" onClick={() => setSaisie('annuler')}>
-                  Annuler la facture
-                </button>
-              </>
+              <button type="button" className="btn btn-primaire" onClick={() => setSaisie('payer')}>
+                Enregistrer le paiement
+              </button>
+            )}
+            {cote === 'ntemo' && f.statut === 'EMISE' && f.avoirs_ht === 0 && (
+              <button type="button" className="btn btn-secondaire" onClick={() => setSaisie('annuler')}>
+                Annuler la facture
+              </button>
+            )}
+            {cote === 'ntemo' && avoirPossible && (
+              <button type="button" className="btn btn-secondaire" onClick={() => setSaisie('avoir')}>
+                {f.statut === 'ANNULEE' ? 'Établir l’avoir de régularisation' : 'Établir un avoir'}
+              </button>
             )}
           </div>
           {saisie === 'payer' && (
@@ -448,12 +462,37 @@ export function PageFacture({ base, retour, cote }: { base: string; retour?: str
           {saisie === 'annuler' && (
             <FormulaireMotif
               titre={`Annuler la facture ${f.numero}`}
-              aide="Raison de l’annulation (le numéro reste attribué ; un avoir sera à établir en comptabilité)"
+              aide="Raison de l’annulation. Un avoir total est émis automatiquement ; le numéro de la facture reste attribué."
               min={20}
               bouton="Annuler la facture"
               onAnnuler={() => setSaisie(null)}
-              onValider={(m) => agir(() => annulerFacture(f.id, m), `Facture ${f.numero} annulée.`)}
+              onValider={(m) => agir(() => annulerFacture(f.id, m), `Facture ${f.numero} annulée par avoir total.`)}
             />
+          )}
+          {saisie === 'avoir' && (
+            <FormulaireAvoir
+              facture={f}
+              resteHt={resteHt}
+              envoi={envoi}
+              onAnnuler={() => setSaisie(null)}
+              onValider={(ht, motif) =>
+                agir(async () => {
+                  const r = await emettreAvoir(f.id, ht, motif);
+                  signaler('ok', `Avoir ${r.numero} émis (${formaterFcfa(r.montant_ttc)} TTC)${r.a_rembourser ? ' : somme à rembourser à l’EMF.' : '.'}`);
+                }, '')
+              }
+            />
+          )}
+          {d.avoirs.length > 0 && (
+            <div className="carte sans-impression">
+              <h2>Avoirs sur cette facture</h2>
+              <TableAvoirs base={base} avoirs={d.avoirs} noms={{}} afficherEmf={false} sansCarte />
+              {f.statut === 'EMISE' && (
+                <p>
+                  Reste à payer par l’EMF : <strong>{formaterFcfa(resteAPayer(f))}</strong> TTC (sur {formaterFcfa(f.montant_ttc)}).
+                </p>
+              )}
+            </div>
           )}
 
           <article className="carte facture" aria-label={`Facture ${f.numero}`}>
@@ -522,11 +561,269 @@ export function PageFacture({ base, retour, cote }: { base: string; retour?: str
                 </p>
               )}
               {f.statut === 'ANNULEE' && <p>Facture annulée : {f.motif_annulation}</p>}
+              {d.avoirs.length > 0 && (
+                <p>
+                  Avoir{d.avoirs.length > 1 ? 's' : ''} émis : {d.avoirs.map((a) => `${a.numero} (${formaterFcfa(a.montant_ttc)} TTC)`).join(', ')}.
+                  {f.statut === 'EMISE' && ` Reste à payer : ${formaterFcfa(resteAPayer(f))} TTC.`}
+                </p>
+              )}
             </footer>
           </article>
         </div>
       )}
     </section>
+  );
+}
+
+/** Saisie d'un avoir : total ou partiel (montant HT), motif obligatoire ; TVA indicative, recalculée par le serveur. */
+function FormulaireAvoir({
+  facture: f,
+  resteHt,
+  envoi,
+  onAnnuler,
+  onValider,
+}: {
+  facture: Facture;
+  resteHt: number;
+  envoi: boolean;
+  onAnnuler: () => void;
+  onValider: (montantHt: number | null, motif: string) => void;
+}) {
+  // Avoir total possible seulement si aucun avoir n'existe encore (sinon on solde par un partiel).
+  const totalPossible = f.avoirs_ht === 0;
+  const [total, setTotal] = useState(totalPossible);
+  const [ht, setHt] = useState(NaN);
+  const [motif, setMotif] = useState('');
+  const montant = total ? f.montant_ht : ht;
+  const valide = Number.isSafeInteger(montant) && montant > 0 && montant <= resteHt;
+  const tva = valide ? montantTvaAvoir(f, montant) : 0;
+  return (
+    <div className="carte carte-edition sans-impression">
+      <h2>Établir un avoir sur la facture {f.numero}</h2>
+      <p className="doux">
+        {f.statut === 'PAYEE'
+          ? 'Cette facture est payée : le montant de l’avoir sera dû à l’EMF (remboursement ou déduction d’une prochaine facture).'
+          : f.statut === 'ANNULEE'
+            ? 'Cette facture a été annulée avant l’existence des avoirs : l’avoir total de régularisation complète la comptabilité.'
+            : 'L’avoir réduit ce que l’EMF doit payer. S’il couvre tout le reste, la facture est annulée.'}{' '}
+        Un avoir émis ne se modifie plus.
+      </p>
+      {totalPossible && f.statut !== 'ANNULEE' && (
+        <fieldset className="choix-radio">
+          <legend>Montant</legend>
+          <label>
+            <input type="radio" checked={total} onChange={() => setTotal(true)} /> Avoir total ({formaterFcfa(f.montant_ht)} HT)
+          </label>
+          <label>
+            <input type="radio" checked={!total} onChange={() => setTotal(false)} /> Avoir partiel
+          </label>
+        </fieldset>
+      )}
+      <div className="grille-champs">
+        {!total && (
+          <ChampNombre
+            libelle="Montant hors taxes"
+            valeur={ht}
+            onChange={setHt}
+            max={resteHt}
+            suffixe={`FCFA HT, au plus ${formaterFcfa(resteHt)}`}
+            erreur={Number.isFinite(ht) && ht > resteHt ? `Au plus ${formaterFcfa(resteHt)} HT.` : undefined}
+          />
+        )}
+        <Champ libelle="Motif" valeur={motif} onChange={setMotif} aide="20 caractères minimum ; il figure sur l’avoir." />
+      </div>
+      {valide && (
+        <p>
+          Avoir de <strong>{formaterFcfa(montant + tva)}</strong> TTC ({formaterFcfa(montant)} HT + TVA {formaterFcfa(tva)}).
+        </p>
+      )}
+      <div className="actions">
+        <button type="button" className="btn btn-primaire" disabled={envoi || !valide || motif.trim().length < 20} onClick={() => onValider(total ? null : ht, motif)}>
+          {envoi ? 'Émission…' : 'Émettre l’avoir'}
+        </button>
+        <button type="button" className="btn-lien" onClick={onAnnuler}>
+          Annuler
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Avoir imprimable (même présentation que la facture). */
+export function PageAvoir({ base, retour }: { base: string; retour?: string }) {
+  const { id = '' } = useParams();
+  const [a, setA] = useState<Avoir | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  useEffect(() => {
+    lireAvoir(id)
+      .then(setA)
+      .catch((e) => setErreur(messageErreurRegistre(e)));
+  }, [id]);
+  const e = a?.emetteur ?? {};
+  const dest = a?.destinataire ?? {};
+  return (
+    <section>
+      <div className="sans-impression">
+        <Link to={retour ?? (a ? `${base}/facture/${a.facture_id}` : base)} className="retour">
+          ← Retour
+        </Link>
+        {erreur && (
+          <p className="alerte alerte-erreur" role="alert">
+            {erreur}
+          </p>
+        )}
+        {!a && !erreur && <p className="doux">Chargement…</p>}
+      </div>
+      {a && (
+        <div className="pile">
+          <div className="actions sans-impression">
+            <button type="button" className="btn btn-secondaire" onClick={() => window.print()}>
+              Imprimer ou enregistrer en PDF
+            </button>
+          </div>
+          <article className="carte facture" aria-label={`Avoir ${a.numero}`}>
+            <header className="facture-entete">
+              <div>
+                <strong className="facture-emetteur">{champ(e, 'raison_sociale')}</strong>
+                <div>{[champ(e, 'forme_juridique'), champ(e, 'adresse')].filter(Boolean).join(' · ')}</div>
+                <div>{champ(e, 'ville')}</div>
+                <div className="doux">
+                  RCCM {champ(e, 'rccm')} · NIU {champ(e, 'niu')}
+                </div>
+              </div>
+              <div className="facture-titre">
+                <h1>Avoir</h1>
+                <div>
+                  <strong>{a.numero}</strong>
+                </div>
+                <div>Émis le {dateCourte(a.date_emission)}</div>
+                <div>
+                  Sur la facture{' '}
+                  <Link to={`${base}/facture/${a.facture_id}`}>
+                    <strong>{a.facture_numero}</strong>
+                  </Link>
+                </div>
+              </div>
+            </header>
+            <div className="facture-destinataire">
+              <span className="doux">Au bénéfice de</span>
+              <strong>{champ(dest, 'raison_sociale')}</strong>
+              <span>
+                {champ(dest, 'sigle')}
+                {champ(dest, 'numero_agrement_cobac') && ` · agrément COBAC ${champ(dest, 'numero_agrement_cobac')}`}
+              </span>
+            </div>
+            <p>
+              Objet : {a.total ? 'annulation totale' : 'rectification partielle'} de la facture {a.facture_numero}.
+            </p>
+            <p>
+              <strong>Motif :</strong> {a.motif}
+            </p>
+            <table className="tableau tableau-compact facture-totaux">
+              <tbody>
+                <tr>
+                  <td>Montant HT</td>
+                  <td className="num nowrap">{formaterFcfa(a.montant_ht)}</td>
+                </tr>
+                <tr>
+                  <td>TVA ({(a.taux_tva * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} %)</td>
+                  <td className="num nowrap">{formaterFcfa(a.montant_tva)}</td>
+                </tr>
+                <tr className="facture-ttc">
+                  <td>Total de l’avoir TTC</td>
+                  <td className="num nowrap">{formaterFcfa(a.montant_ttc)}</td>
+                </tr>
+              </tbody>
+            </table>
+            <footer className="facture-pied doux">
+              <p>
+                {a.a_rembourser
+                  ? 'La facture ayant été réglée, ce montant est dû à l’établissement : il lui sera remboursé ou déduit d’une prochaine facture.'
+                  : 'Ce montant est déduit de la somme due au titre de la facture.'}
+              </p>
+              <p>Établi par {a.emis_par_nom}.</p>
+            </footer>
+          </article>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function TableAvoirs({
+  base,
+  avoirs,
+  noms,
+  afficherEmf,
+  sansCarte,
+}: {
+  base: string;
+  avoirs: Avoir[];
+  noms: Noms;
+  afficherEmf: boolean;
+  sansCarte?: boolean;
+}) {
+  const table = (
+    <table className="tableau">
+      <thead>
+        <tr>
+          <th>Avoir</th>
+          {afficherEmf && <th>EMF</th>}
+          <th>Facture</th>
+          <th>Émis le</th>
+          <th>Motif</th>
+          <th className="num">Total TTC</th>
+          <th>Effet</th>
+        </tr>
+      </thead>
+      <tbody>
+        {avoirs.map((a) => (
+          <tr key={a.id}>
+            <td>
+              <Link to={`${base}/avoir/${a.id}`}>
+                <strong>{a.numero}</strong>
+              </Link>
+            </td>
+            {afficherEmf && <td>{noms[a.emf_id] ?? a.emf_id}</td>}
+            <td>
+              <Link to={`${base}/facture/${a.facture_id}`}>{a.facture_numero}</Link>
+            </td>
+            <td className="nowrap">{dateCourte(a.date_emission)}</td>
+            <td>{a.motif}</td>
+            <td className="num nowrap">{formaterFcfa(a.montant_ttc)}</td>
+            <td>
+              <span className={`pastille ${a.a_rembourser ? 'pastille-avert' : 'pastille-neutre'}`}>
+                {a.a_rembourser ? 'À rembourser' : a.total ? 'Annulation' : 'Déduit'}
+              </span>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+  return sansCarte ? <div className="defilement-x">{table}</div> : <div className="carte carte-tableau">{table}</div>;
+}
+
+/** Liste des avoirs du périmètre (chargée à part), affichée seulement s'il y en a. */
+export function ListeAvoirs({ base, noms, afficherEmf }: { base: string; noms: Noms; afficherEmf: boolean }) {
+  const [avoirs, setAvoirs] = useState<Avoir[]>([]);
+  useEffect(() => {
+    listerAvoirs()
+      .then(setAvoirs)
+      .catch(console.error);
+  }, []);
+  if (avoirs.length === 0) return null;
+  const aRembourser = avoirs.filter((a) => a.a_rembourser).reduce((s, a) => s + a.montant_ttc, 0);
+  return (
+    <>
+      <h2>Avoirs</h2>
+      {aRembourser > 0 && (
+        <p className="doux">
+          Dont <strong>{formaterFcfa(aRembourser)}</strong> sur des factures déjà payées (à rembourser ou à déduire d’une prochaine facture).
+        </p>
+      )}
+      <TableAvoirs base={base} avoirs={avoirs} noms={noms} afficherEmf={afficherEmf} />
+    </>
   );
 }
 
@@ -559,7 +856,10 @@ export function TableFactures({ base, factures, noms, afficherEmf }: { base: str
               <td className="premiere-majuscule">{libelleMois(f.periode)}</td>
               <td className="nowrap">{dateCourte(f.date_emission)}</td>
               <td className="nowrap">{dateCourte(f.date_echeance)}</td>
-              <td className="num nowrap">{formaterFcfa(f.montant_ttc)}</td>
+              <td className="num nowrap">
+                {formaterFcfa(f.montant_ttc)}
+                {f.avoirs_ttc > 0 && <div className="doux">avoirs {formaterFcfa(f.avoirs_ttc)}</div>}
+              </td>
               <td>
                 <PastilleFacture f={f} />
               </td>

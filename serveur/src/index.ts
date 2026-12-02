@@ -44,6 +44,9 @@ import {
 } from './rapprochement.ts';
 import {
   annulerFacture,
+  detailAvoir,
+  emettreAvoir,
+  listerAvoirs,
   annulerReleve,
   apercuReleve,
   bornesPeriode,
@@ -468,10 +471,37 @@ export const facturationAnnulerFacture = appel(async (req) => {
   const id = texte(req.data?.id, 36);
   const motif = typeof req.data?.motif === 'string' ? req.data.motif : '';
   if (!id) throw new HttpsError('invalid-argument', 'Facture invalide.');
-  await annulerFacture(registre(), id, motif, await personne(j));
+  const avoir = await annulerFacture(registre(), id, motif, await personne(j), aujourdhuiBrazzaville());
   const f = await detailFacture(registre(), id, null);
-  await journaliser(j, f?.facture.emf_id ?? '', 'FACTURE_ANNULEE', id, { numero: f?.facture.numero, motif: motif.trim() }, 'FACTURATION');
-  return { statut: 'ANNULEE' };
+  await journaliser(j, f?.facture.emf_id ?? '', 'FACTURE_ANNULEE', id, { numero: f?.facture.numero, motif: motif.trim(), avoir: avoir.numero }, 'FACTURATION');
+  return { statut: 'ANNULEE', avoir };
+});
+
+/** Avoir sur une facture [FAC-05] : partiel (montant HT) ou total (montantHt absent). */
+export const facturationAvoir = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  exigerAdmin(j);
+  const id = texte(req.data?.factureId, 36);
+  const motif = typeof req.data?.motif === 'string' ? req.data.motif : '';
+  const m = req.data?.montantHt;
+  if (!id) throw new HttpsError('invalid-argument', 'Facture invalide.');
+  if (m !== undefined && m !== null && typeof m !== 'number') throw new HttpsError('invalid-argument', 'Montant invalide.');
+  const avoir = await emettreAvoir(registre(), { factureId: id, montantHt: (m as number | null | undefined) ?? null, motif, aujourdhui: aujourdhuiBrazzaville(), par: await personne(j) });
+  const f = await detailFacture(registre(), id, null);
+  await journaliser(j, f?.facture.emf_id ?? '', 'AVOIR_EMIS', avoir.id, { ...avoir, facture: f?.facture.numero, motif: motif.trim() }, 'FACTURATION');
+  return avoir;
+});
+
+export const facturationAvoirs = appel(async (req) => {
+  const p = perimetreFacturation(lireJeton(req.auth), texte(req.data?.emfId, 64));
+  return listerAvoirs(registre(), p.emfId);
+});
+
+export const facturationAvoirDetail = appel(async (req) => {
+  const p = perimetreFacturation(lireJeton(req.auth), null);
+  const a = await detailAvoir(registre(), texte(req.data?.id, 36) ?? '', p.emfId);
+  if (!a) throw new HttpsError('not-found', 'Avoir introuvable.');
+  return a;
 });
 
 // ---------------------------------------------------------------- Personnel et rôles [ADM-02]

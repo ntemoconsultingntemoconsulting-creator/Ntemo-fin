@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { formatCompact, formaterFcfa } from '../lib/format';
-import { listerFactures, type Facture } from '../services/facturation';
+import { listerFactures, resteAPayer, type Facture } from '../services/facturation';
 import { libelleMois, moisDe, synthetiser, type SyntheseFinanciere } from '../services/indicateursFinanciers';
 import { lireComptes, lireIndicateurs, lireSupervision, type ComptesEmf, type Supervision } from '../services/registre';
 import { Colonnes } from './Graphiques';
@@ -87,7 +87,7 @@ export function FinancesNtemo({ jour, noms = {} }: { jour: string; noms?: Record
   const { courant, variationActifs } = ind;
   const somme = (k: 'reussies' | 'echouees') => (s ? s.parEmf.reduce((x, l) => x + l[k], 0) : 0);
   const taux = s ? part(somme('echouees'), somme('reussies') + somme('echouees')) : null;
-  const aEncaisser = (factures ?? []).filter((f) => f.statut === 'EMISE').reduce((x, f) => x + f.montant_ttc, 0);
+  const aEncaisser = (factures ?? []).reduce((x, f) => x + resteAPayer(f), 0);
   const nomMois = libelleMois(courant.mois);
 
   return (

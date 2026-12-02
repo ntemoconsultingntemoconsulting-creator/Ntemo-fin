@@ -6,7 +6,7 @@ import { listerFactures, listerReleves, type Facture, type Releve } from '../../
 import { nomsDesGroupes } from '../../services/groupes';
 import { messageErreurRegistre } from '../../services/registre';
 import { VueEnsembleSupervision } from '../admin/operations/SupervisionModule';
-import { PageFacture, PageReleve, TableFactures, TableReleves, type Noms } from '../commun/facturation/Facturation';
+import { ListeAvoirs, PageAvoir, PageFacture, PageReleve, TableFactures, TableReleves, type Noms } from '../commun/facturation/Facturation';
 import { DetailJourneeLecture, RapprochementsEmfLecture, VueRapprochements } from '../commun/rapprochement/VueRapprochements';
 import { DetailOperationPage, JournalOperations } from '../commun/registre/Operations';
 
@@ -36,6 +36,7 @@ export function RegistreAuditModule() {
       <Route path="rapprochement/:emfId/:jour" element={<DetailJourneeLecture base={BASE} noms={noms} />} />
       <Route path="releve/:id" element={<PageReleve base={BASE} retour={`${BASE}?onglet=facturation`} cote="audit" noms={noms} />} />
       <Route path="facture/:id" element={<PageFacture base={BASE} retour={`${BASE}?onglet=facturation`} cote="audit" />} />
+      <Route path="avoir/:id" element={<PageAvoir base={BASE} />} />
     </Routes>
   );
 }
@@ -101,6 +102,7 @@ function OngletFacturationAudit({ noms }: { noms: Noms }) {
       <TableReleves base={BASE} releves={releves} noms={noms} afficherEmf />
       <h2>Factures émises</h2>
       <TableFactures base={BASE} factures={factures} noms={noms} afficherEmf />
+      <ListeAvoirs base={BASE} noms={noms} afficherEmf />
     </div>
   );
 }

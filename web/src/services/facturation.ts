@@ -97,7 +97,49 @@ export interface Facture {
   reference_paiement: string | null;
   motif_annulation: string | null;
   modifie_par_nom: string | null;
+  /** Total des avoirs émis sur la facture. */
+  avoirs_ht: number;
+  avoirs_ttc: number;
 }
+
+/** Avoir [FAC-05] : pièce numérotée qui corrige tout ou partie d'une facture émise. */
+export interface Avoir {
+  id: string;
+  numero: string;
+  facture_id: string;
+  facture_numero: string;
+  emf_id: string;
+  date_emission: string;
+  /** Avoir total : annule toute la facture. */
+  total: boolean;
+  motif: string;
+  montant_ht: number;
+  taux_tva: number;
+  montant_tva: number;
+  montant_ttc: number;
+  /** La facture était déjà payée : NTÊMO doit cette somme à l'EMF. */
+  a_rembourser: boolean;
+  emetteur: Record<string, string | number | null>;
+  destinataire: Record<string, string | null>;
+  emis_par_nom: string;
+}
+
+export interface ResultatAvoir {
+  id: string;
+  numero: string;
+  montant_ttc: number;
+  facture_statut: StatutFacture;
+  a_rembourser: boolean;
+}
+
+/** TVA indicative d'un avoir (le serveur la recalcule ; l'avoir qui solde la facture reprend le reste exact). */
+export function montantTvaAvoir(f: Pick<Facture, 'montant_ht' | 'montant_tva' | 'taux_tva' | 'avoirs_ht' | 'avoirs_ttc'>, ht: number): number {
+  const dejaTva = f.avoirs_ttc - f.avoirs_ht;
+  return ht === f.montant_ht - f.avoirs_ht ? f.montant_tva - dejaTva : Math.min(Math.round(ht * f.taux_tva), f.montant_tva - dejaTva);
+}
+
+/** Ce que l'EMF doit encore sur une facture émise, avoirs déduits. */
+export const resteAPayer = (f: Pick<Facture, 'statut' | 'montant_ttc' | 'avoirs_ttc'>) => (f.statut === 'EMISE' ? f.montant_ttc - f.avoirs_ttc : 0);
 
 async function appeler<S>(nom: string, donnees: unknown): Promise<S> {
   if (!functions) throw new Error('Firebase non configuré');
@@ -113,9 +155,13 @@ export const deciderReleve = (releveId: string, valider: boolean, motif?: string
 export const listerReleves = (f: { emfId?: string; periode?: string } = {}) => appeler<Releve[]>('facturationReleves', f);
 export const lireReleve = (id: string) => appeler<DetailReleve>('facturationReleve', { id });
 export const listerFactures = (emfId?: string) => appeler<Facture[]>('facturationFactures', { emfId });
-export const lireFacture = (id: string) => appeler<{ facture: Facture; lignes: Omit<LigneReleve, 'detail'>[] }>('facturationFacture', { id });
+export const lireFacture = (id: string) => appeler<{ facture: Facture; lignes: Omit<LigneReleve, 'detail'>[]; avoirs: Avoir[] }>('facturationFacture', { id });
 export const payerFacture = (id: string, payeeLe: string, reference: string) => appeler<unknown>('facturationPayer', { id, payeeLe, reference });
-export const annulerFacture = (id: string, motif: string) => appeler<unknown>('facturationAnnulerFacture', { id, motif });
+export const annulerFacture = (id: string, motif: string) => appeler<{ statut: StatutFacture; avoir: ResultatAvoir }>('facturationAnnulerFacture', { id, motif });
+/** `montantHt` null : avoir total. */
+export const emettreAvoir = (factureId: string, montantHt: number | null, motif: string) => appeler<ResultatAvoir>('facturationAvoir', { factureId, montantHt, motif });
+export const listerAvoirs = (emfId?: string) => appeler<Avoir[]>('facturationAvoirs', { emfId });
+export const lireAvoir = (id: string) => appeler<Avoir>('facturationAvoirDetail', { id });
 
 const formatMois = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 /** « 2026-10 » → « octobre 2026 ». */

@@ -6,10 +6,10 @@ import { UiIcon } from '../../../components/UiIcon';
 import { formaterFcfa } from '../../../lib/format';
 import { lireEmf } from '../../../services/emf';
 import { nomsDesGroupes } from '../../../services/groupes';
-import { libelleMois, listerFactures, listerReleves, type Facture, type Releve } from '../../../services/facturation';
+import { libelleMois, listerFactures, listerReleves, resteAPayer, type Facture, type Releve } from '../../../services/facturation';
 import { aujourdhui } from '../../../services/referentielEmf';
 import { messageErreurRegistre } from '../../../services/registre';
-import { PageFacture, PageReleve, TableFactures, TableReleves, type Noms } from '../../commun/facturation/Facturation';
+import { ListeAvoirs, PageAvoir, PageFacture, PageReleve, TableFactures, TableReleves, type Noms } from '../../commun/facturation/Facturation';
 
 const BASE = '/emf/commissions';
 
@@ -32,6 +32,7 @@ export function RelevesCommissionsModule() {
       <Route index element={<Accueil noms={noms} />} />
       <Route path="releve/:id" element={<PageReleve base={BASE} cote="emf" noms={noms} />} />
       <Route path="facture/:id" element={<PageFacture base={BASE} cote="emf" />} />
+      <Route path="avoir/:id" element={<PageAvoir base={BASE} />} />
     </Routes>
   );
 }
@@ -89,7 +90,7 @@ function Accueil({ noms }: { noms: Noms }) {
             <CarteIndicateur
               titre="À régler"
               icone="wallet"
-              valeur={formaterFcfa(aPayer.reduce((s, f) => s + f.montant_ttc, 0))}
+              valeur={formaterFcfa(aPayer.reduce((s, f) => s + resteAPayer(f), 0))}
               meta={`à régler à NTÊMO (${aPayer.length} facture(s))`}
               principal={!aPayer.some((f) => f.date_echeance < jour)}
               alerte={aPayer.some((f) => f.date_echeance < jour)}
@@ -106,6 +107,7 @@ function Accueil({ noms }: { noms: Noms }) {
           <TableReleves base={BASE} releves={releves} noms={noms} afficherEmf={false} />
           <h2>Factures</h2>
           <TableFactures base={BASE} factures={factures} noms={noms} afficherEmf={false} />
+          <ListeAvoirs base={BASE} noms={noms} afficherEmf={false} />
         </div>
       )}
     </section>

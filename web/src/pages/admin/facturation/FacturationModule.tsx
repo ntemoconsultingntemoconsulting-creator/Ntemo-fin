@@ -9,6 +9,7 @@ import {
   etablirReleve,
   libelleMois,
   listerFactures,
+  resteAPayer,
   listerReleves,
   type ApercuEmf,
   type Facture,
@@ -17,7 +18,7 @@ import {
 import { nomsDesGroupes } from '../../../services/groupes';
 import { aujourdhui } from '../../../services/referentielEmf';
 import { messageErreurRegistre } from '../../../services/registre';
-import { PageFacture, PageReleve, PastilleReleve, TableFactures, TableReleves, type Noms } from '../../commun/facturation/Facturation';
+import { ListeAvoirs, PageAvoir, PageFacture, PageReleve, PastilleReleve, TableFactures, TableReleves, type Noms } from '../../commun/facturation/Facturation';
 import { useMessage } from '../plateforme/usePlateforme';
 
 const BASE = '/admin/facturation';
@@ -35,6 +36,7 @@ export function FacturationModule() {
       <Route index element={<Accueil noms={noms} />} />
       <Route path="releve/:id" element={<PageReleve base={BASE} cote="ntemo" noms={noms} />} />
       <Route path="facture/:id" element={<PageFacture base={BASE} cote="ntemo" />} />
+      <Route path="avoir/:id" element={<PageAvoir base={BASE} />} />
     </Routes>
   );
 }
@@ -243,11 +245,12 @@ function OngletFactures({ noms }: { noms: Noms }) {
   return (
     <div className="pile">
       <div className="grille-indicateurs grille-indicateurs-larges">
-        <CarteIndicateur titre="À encaisser" icone="wallet" valeur={formaterFcfa(aEncaisser.reduce((s, f) => s + f.montant_ttc, 0))} meta={`à encaisser (${aEncaisser.length} facture(s))`} principal />
-        <CarteIndicateur titre="Échus" icone="alert" valeur={formaterFcfa(enRetard.reduce((s, f) => s + f.montant_ttc, 0))} meta={`échus et impayés (${enRetard.length})`} alerte={enRetard.length > 0} />
+        <CarteIndicateur titre="À encaisser" icone="wallet" valeur={formaterFcfa(aEncaisser.reduce((s, f) => s + resteAPayer(f), 0))} meta={`à encaisser (${aEncaisser.length} facture(s))`} principal />
+        <CarteIndicateur titre="Échus" icone="alert" valeur={formaterFcfa(enRetard.reduce((s, f) => s + resteAPayer(f), 0))} meta={`échus et impayés (${enRetard.length})`} alerte={enRetard.length > 0} />
         <CarteIndicateur titre="Encaissés" icone="shield" valeur={formaterFcfa(encaisse)} meta="encaissés" iconeVerte />
       </div>
       <TableFactures base={BASE} factures={factures} noms={noms} afficherEmf />
+      <ListeAvoirs base={BASE} noms={noms} afficherEmf />
     </div>
   );
 }

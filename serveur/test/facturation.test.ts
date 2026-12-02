@@ -11,7 +11,10 @@ import {
   deciderReleve,
   detailFacture,
   detailReleve,
+  emettreAvoir,
   envoyerReleve,
+  listerAvoirs,
+  numeroAvoir,
   etablirReleve,
   listerFactures,
   marquerPayee,
@@ -205,9 +208,67 @@ describe('Relevés et factures (base)', () => {
     const [f] = (await listerFactures(pool, 'emf-f'));
     await assert.rejects(marquerPayee(pool, f.id, '2000-01-01', 'VIR-001', MOI), /antérieure/);
     await marquerPayee(pool, f.id, aujourdhui, 'VIR-2026-1188', MOI);
-    await assert.rejects(annulerFacture(pool, f.id, 'Annulation demandée après coup par erreur.', MOI), /non payée/);
+    await assert.rejects(annulerFacture(pool, f.id, 'Annulation demandée après coup par erreur.', MOI, aujourdhui), /non payée/);
     const g = (await listerFactures(pool, 'emf-g'))[0];
-    await annulerFacture(pool, g.id, 'Erreur sur le destinataire, avoir à établir.', MOI);
-    assert.equal((await detailFacture(pool, g.id, null))?.facture.statut, 'ANNULEE');
+    const av = await annulerFacture(pool, g.id, 'Erreur sur le destinataire, avoir à établir.', MOI, aujourdhui);
+    const d = await detailFacture(pool, g.id, null);
+    assert.equal(d?.facture.statut, 'ANNULEE');
+    assert.match(d!.facture.motif_annulation!, /^Avoir AV-/);
+    // Annuler = émettre l'avoir total : mêmes montants que la facture, rien à rembourser.
+    assert.equal(av.numero, numeroAvoir(Number(aujourdhui.slice(0, 4)), 1));
+    assert.equal(d!.avoirs.length, 1);
+    assert.equal(d!.avoirs[0].total, true);
+    assert.equal(d!.avoirs[0].montant_ttc, d!.facture.montant_ttc);
+    assert.equal(d!.avoirs[0].a_rembourser, false);
+    assert.equal(d!.facture.avoirs_ttc, d!.facture.montant_ttc);
+    await assert.rejects(emettreAvoir(pool, { factureId: g.id, montantHt: null, motif: 'Deuxième avoir total sur la même facture.', aujourdhui, par: MOI }), /annulée/);
+  });
+
+  test('avoirs partiels sur une facture payée : à rembourser, TVA soldée sans écart d’arrondi', async () => {
+    const f = (await listerFactures(pool, 'emf-f'))[0];
+    assert.equal(f.statut, 'PAYEE');
+    await assert.rejects(emettreAvoir(pool, { factureId: f.id, montantHt: 1_001, motif: 'trop court', aujourdhui, par: MOI }), /trop court/);
+    const a1 = await emettreAvoir(pool, { factureId: f.id, montantHt: 1_001, motif: 'Commission d’un tour versé par erreur, à rembourser.', aujourdhui, par: MOI });
+    assert.equal(a1.a_rembourser, true);
+    assert.equal(a1.facture_statut, 'PAYEE', 'une facture payée reste payée');
+    await assert.rejects(emettreAvoir(pool, { factureId: f.id, montantHt: null, motif: 'Avoir total alors que des partiels existent.', aujourdhui, par: MOI }), /partiels existent/);
+    await assert.rejects(emettreAvoir(pool, { factureId: f.id, montantHt: f.montant_ht, motif: 'Avoir supérieur au reste de la facture.', aujourdhui, par: MOI }), /reste de la facture/);
+    await emettreAvoir(pool, { factureId: f.id, montantHt: f.montant_ht - 1_001, motif: 'Solde de la facture : convention résiliée au 1er du mois.', aujourdhui, par: MOI });
+    const d = (await detailFacture(pool, f.id, null))!;
+    assert.equal(d.avoirs.length, 2);
+    assert.equal(d.avoirs.reduce((x, a) => x + a.montant_tva, 0), d.facture.montant_tva, 'la TVA des avoirs retombe exactement sur celle de la facture');
+    assert.equal(d.facture.avoirs_ttc, d.facture.montant_ttc);
+    await assert.rejects(emettreAvoir(pool, { factureId: f.id, montantHt: 1, motif: 'Encore un avoir sur une facture déjà soldée.', aujourdhui, par: MOI }), /entièrement couverte/);
+  });
+
+  test('avoirs partiels sur une facture émise : elle passe à ANNULEE quand ils couvrent tout', async () => {
+    const h = (await listerFactures(pool, 'emf-h'))[0];
+    assert.equal(h.statut, 'EMISE');
+    const a = await emettreAvoir(pool, { factureId: h.id, montantHt: 5_000, motif: 'Licence d’un client compté deux fois dans le relevé.', aujourdhui, par: MOI });
+    assert.equal(a.facture_statut, 'EMISE');
+    assert.equal(a.a_rembourser, false);
+    const b = await emettreAvoir(pool, { factureId: h.id, montantHt: h.montant_ht - 5_000, motif: 'Reste de la facture : relevé repris intégralement.', aujourdhui, par: MOI });
+    assert.equal(b.facture_statut, 'ANNULEE');
+    assert.equal((await listerAvoirs(pool, 'emf-h')).length, 2);
+    assert.deepEqual((await listerAvoirs(pool, null)).map((x) => x.numero), [5, 4, 3, 2, 1].map((n) => numeroAvoir(Number(aujourdhui.slice(0, 4)), n)));
+  });
+
+  test('la base interdit : avoir modifié ou supprimé, trou de numérotation, avoirs au-delà de la facture', async () => {
+    await assert.rejects(pool.query('UPDATE avoirs SET montant_ht = 1'), /ne se modifie ni ne se supprime/);
+    await assert.rejects(pool.query('DELETE FROM avoirs'), /ne se modifie ni ne se supprime/);
+    await assert.rejects(enTransaction(pool, (c) => c.query('UPDATE compteurs_avoirs SET dernier = dernier + 1')), /trou dans la numérotation/);
+    const h = (await listerFactures(pool, 'emf-h'))[0];
+    await assert.rejects(
+      enTransaction(pool, async (c) => {
+        const an = Number(aujourdhui.slice(0, 4));
+        const r = (await c.query<{ dernier: number }>('UPDATE compteurs_avoirs SET dernier = dernier + 1 WHERE annee = $1 RETURNING dernier', [an])).rows[0].dernier;
+        await c.query(
+          `INSERT INTO avoirs (numero, annee, rang, facture_id, emf_id, date_emission, total, motif, montant_ht, taux_tva, montant_tva, montant_ttc, a_rembourser, emetteur, destinataire, emis_par, emis_par_nom)
+           VALUES ($1, $2, $3, $4, 'emf-h', $5, false, 'Tentative directe en SQL au-delà du montant.', 1, 0.189, 0, 1, false, '{}', '{}', 'x', 'x')`,
+          [`AV-X-${r}`, an, r, h.id, aujourdhui],
+        );
+      }),
+      /facture annulée|dépasserait/,
+    );
   });
 });
