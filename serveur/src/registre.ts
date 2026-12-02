@@ -73,6 +73,7 @@ export type CodeErreur =
   | 'COMPTE_INVALIDE'
   | 'OPERATION_INTROUVABLE'
   | 'OPERATION_TERMINEE'
+  | 'PLAFOND_DEPASSE'
   | 'REGLE_REGISTRE';
 
 export class ErreurRegistre extends Error {
@@ -454,6 +455,231 @@ export async function alimenterCoffre(
       [
         { compteId: p.compteClientId, sens: 'DEBIT', montant: p.montant },
         { compteId: p.coffreId, sens: 'CREDIT', montant: p.montant },
+      ],
+    );
+    if (!res.deja) res.operation = (await comptabiliser(c, res.operation.id)).operation;
+    return res;
+  });
+}
+
+/** Compte banque / caisse principale de l'EMF, créé au besoin. */
+export async function compteBanqueEmf(c: Client, emfId: string): Promise<Compte> {
+  const existant = await c.query<Compte>(
+    `SELECT * FROM comptes WHERE emf_id = $1 AND type = 'BANQUE_EMF' ORDER BY ouvert_le LIMIT 1`,
+    [emfId],
+  );
+  if (existant.rowCount) return existant.rows[0];
+  return ouvrirCompte(c, { emfId, type: 'BANQUE_EMF', titulaireType: 'EMF', titulaireId: emfId });
+}
+
+/** Compte d'une collecte dans le registre de l'EMF, créé au besoin. */
+export async function compteCollecte(c: Client, emfId: string, collecteId: string): Promise<Compte> {
+  const existant = await c.query<Compte>(
+    `SELECT * FROM comptes WHERE emf_id = $1 AND type = 'GROUPE_COLLECTE' AND titulaire_id = $2 FOR UPDATE`,
+    [emfId, collecteId],
+  );
+  if (existant.rowCount) return existant.rows[0];
+  return ouvrirCompte(c, { emfId, type: 'GROUPE_COLLECTE', titulaireType: 'COLLECTE', titulaireId: collecteId });
+}
+
+/** Plafonds du niveau KYC du client (emf/{code}/plafonds_kyc), appliqués à un dépôt [KYC-07]. */
+export interface PlafondsDepot {
+  niveau: number;
+  solde_max: number;
+  depot_max_operation: number;
+  cumul_max_jour: number;
+  cumul_max_mois: number;
+  nb_operations_max_jour: number;
+}
+
+const fcfa = (n: number) => `${n.toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ')} FCFA`;
+
+/**
+ * Vérifie un dépôt contre les plafonds du client. À appeler dans la transaction, après avoir
+ * verrouillé le compte : deux dépôts simultanés ne peuvent pas dépasser ensemble le plafond.
+ * Cumuls comptés sur les opérations du compte non échouées, en heure de Brazzaville.
+ */
+export async function controlerPlafondsDepot(c: Client, compte: Compte, credit: number, montant: number, pl: PlafondsDepot): Promise<void> {
+  const refus = (m: string) => {
+    throw new ErreurRegistre('PLAFOND_DEPASSE', `${m} (plafonds du niveau ${pl.niveau}).`);
+  };
+  if (montant > pl.depot_max_operation) refus(`Le dépôt dépasse le maximum par opération de ${fcfa(pl.depot_max_operation)}`);
+  if (Number(compte.solde) + credit > pl.solde_max) refus(`Le solde du client dépasserait ${fcfa(pl.solde_max)}`);
+  const r = await c.query<{ nb_jour: string; cumul_jour: string; cumul_mois: string }>(
+    `WITH bornes AS (
+       SELECT date_trunc('day', now() AT TIME ZONE 'Africa/Brazzaville') AT TIME ZONE 'Africa/Brazzaville' AS jour,
+              date_trunc('month', now() AT TIME ZONE 'Africa/Brazzaville') AT TIME ZONE 'Africa/Brazzaville' AS mois
+     ), ops AS (
+       SELECT DISTINCT o.id, o.montant, o.initiee_le
+         FROM operations o JOIN mouvements_prevus m ON m.operation_id = o.id
+        WHERE m.compte_id = $1 AND o.statut NOT IN ('ECHOUEE', 'ANNULEE')
+          AND o.initiee_le >= (SELECT mois FROM bornes)
+     )
+     SELECT count(*) FILTER (WHERE initiee_le >= (SELECT jour FROM bornes)) AS nb_jour,
+            coalesce(sum(montant) FILTER (WHERE initiee_le >= (SELECT jour FROM bornes)), 0) AS cumul_jour,
+            coalesce(sum(montant), 0) AS cumul_mois
+       FROM ops`,
+    [compte.id],
+  );
+  const { nb_jour, cumul_jour, cumul_mois } = r.rows[0];
+  if (Number(nb_jour) + 1 > pl.nb_operations_max_jour) refus(`Le client a atteint ${pl.nb_operations_max_jour} opérations aujourd’hui`);
+  if (Number(cumul_jour) + montant > pl.cumul_max_jour) refus(`Le cumul du jour dépasserait ${fcfa(pl.cumul_max_jour)}`);
+  if (Number(cumul_mois) + montant > pl.cumul_max_mois) refus(`Le cumul du mois dépasserait ${fcfa(pl.cumul_max_mois)}`);
+}
+
+/**
+ * Dépôt en espèces enregistré au guichet de l'EMF [EMF-02, LBC].
+ * Les espèces ayant été encaissées physiquement, l'écriture est comptabilisée immédiatement
+ * au débit de BANQUE_EMF et au crédit du compte d'épargne client.
+ */
+export async function deposerEspecesGuichet(
+  pool: Pool,
+  p: {
+    reference: string;
+    emfId: string;
+    compteClientId: string;
+    montant: number;
+    frais?: number;
+    initiateur: Initiateur;
+    note?: string;
+    /** Plafonds du niveau KYC du client : obligatoires pour un dépôt de guichet. */
+    plafonds: PlafondsDepot | null;
+  },
+): Promise<{ operation: Operation; deja: boolean }> {
+  const frais = p.frais ?? 0;
+  if (!Number.isSafeInteger(p.montant) || p.montant <= 0) {
+    throw new ErreurRegistre('MONTANT_INVALIDE', 'Le montant du dépôt doit être un entier positif.');
+  }
+  if (!Number.isSafeInteger(frais) || frais < 0 || frais >= p.montant) {
+    throw new ErreurRegistre('MONTANT_INVALIDE', 'Les frais doivent être positifs ou nuls et inférieurs au montant.');
+  }
+  const note = p.note?.trim().slice(0, 120) || null;
+  return enTransaction(pool, async (c) => {
+    const client = await compteDuClient(c, p.emfId, p.compteClientId);
+    if (client.statut !== 'OUVERT') throw new ErreurRegistre('COMPTE_INVALIDE', 'Le compte du client est gelé ou clôturé.');
+    const rejeu = await c.query('SELECT 1 FROM operations WHERE reference_unique = $1', [p.reference]);
+    if (!rejeu.rowCount) {
+      if (!p.plafonds) throw new ErreurRegistre('PLAFOND_DEPASSE', 'Aucun plafond défini pour le niveau du client : opération impossible.');
+      // Verrou du compte : les dépôts simultanés d'un même client passent l'un après l'autre.
+      const verrouille = (await c.query<Compte>('SELECT * FROM comptes WHERE id = $1 FOR UPDATE', [client.id])).rows[0];
+      await controlerPlafondsDepot(c, verrouille, p.montant - frais, p.montant, p.plafonds);
+    }
+    const banque = await compteBanqueEmf(c, p.emfId);
+    const mouvements: Mouvement[] = [
+      { compteId: banque.id, sens: 'DEBIT', montant: p.montant },
+      { compteId: p.compteClientId, sens: 'CREDIT', montant: p.montant - frais },
+    ];
+    if (frais > 0) {
+      const produits = await compteTechnique(c, p.emfId, 'PRODUITS_EMF');
+      mouvements.push({ compteId: produits.id, sens: 'CREDIT', montant: frais });
+    }
+    const res = await creerOperation(
+      c,
+      {
+        reference: p.reference,
+        emfId: p.emfId,
+        type: 'DEPOT_ESPECES',
+        montant: p.montant,
+        frais,
+        canal: 'WEB',
+        initiateur: p.initiateur,
+        contexte: note ? { type: 'GUICHET', id: note } : undefined,
+      },
+      mouvements,
+    );
+    if (!res.deja) res.operation = (await comptabiliser(c, res.operation.id)).operation;
+    return res;
+  });
+}
+
+/**
+ * Contribution à une collecte via Mobile Money [COT-02, RG-02] :
+ * crée un DEPOT_MM en attente de confirmation signée sur le compte GROUPE_COLLECTE.
+ */
+export async function demanderContributionCollecteMobileMoney(
+  pool: Pool,
+  p: {
+    reference: string;
+    emfId: string;
+    collecteId: string;
+    operateur: Operateur;
+    numero: string;
+    montant: number;
+    frais?: number;
+    initiateur: Initiateur;
+  },
+): Promise<{ operation: Operation; deja: boolean }> {
+  const frais = p.frais ?? 0;
+  if (!Number.isSafeInteger(p.montant) || p.montant <= 0) {
+    throw new ErreurRegistre('MONTANT_INVALIDE', 'Le montant de la contribution doit être un entier positif.');
+  }
+  if (!Number.isSafeInteger(frais) || frais < 0 || frais >= p.montant) {
+    throw new ErreurRegistre('MONTANT_INVALIDE', 'Frais invalides.');
+  }
+  return enTransaction(pool, async (c) => {
+    const collecte = await compteCollecte(c, p.emfId, p.collecteId);
+    const marchand = await compteTechnique(c, p.emfId, p.operateur === 'MTN' ? 'MARCHAND_MTN' : 'MARCHAND_AIRTEL');
+    const mouvements: Mouvement[] = [
+      { compteId: marchand.id, sens: 'DEBIT', montant: p.montant },
+      { compteId: collecte.id, sens: 'CREDIT', montant: p.montant - frais },
+    ];
+    if (frais > 0) {
+      const produits = await compteTechnique(c, p.emfId, 'PRODUITS_EMF');
+      mouvements.push({ compteId: produits.id, sens: 'CREDIT', montant: frais });
+    }
+    const res = await creerOperation(
+      c,
+      {
+        reference: p.reference,
+        emfId: p.emfId,
+        type: 'DEPOT_MM',
+        montant: p.montant,
+        frais,
+        canal: 'WEB',
+        initiateur: p.initiateur,
+        operateur: p.operateur,
+        numero: p.numero,
+        contexte: { type: 'COLLECTE', id: p.collecteId },
+      },
+      mouvements,
+    );
+    if (!res.deja) res.operation = await mettreEnAttente(c, res.operation.id);
+    return res;
+  });
+}
+
+/** Contribution immédiate à une collecte par débit du compte d'épargne d'un client NTÊMO [COT-02]. */
+export async function contribuerCollecteDepuisEpargne(
+  pool: Pool,
+  p: {
+    reference: string;
+    emfId: string;
+    collecteId: string;
+    compteClientId: string;
+    montant: number;
+    initiateur: Initiateur;
+  },
+): Promise<{ operation: Operation; deja: boolean }> {
+  if (!Number.isSafeInteger(p.montant) || p.montant <= 0) {
+    throw new ErreurRegistre('MONTANT_INVALIDE', 'Le montant de la contribution doit être un entier positif.');
+  }
+  return enTransaction(pool, async (c) => {
+    await compteDuClient(c, p.emfId, p.compteClientId);
+    const collecte = await compteCollecte(c, p.emfId, p.collecteId);
+    const res = await creerOperation(
+      c,
+      {
+        reference: p.reference,
+        emfId: p.emfId,
+        type: 'CONTRIBUTION_COLLECTE',
+        montant: p.montant,
+        canal: 'WEB',
+        initiateur: p.initiateur,
+        contexte: { type: 'COLLECTE', id: p.collecteId },
+      },
+      [
+        { compteId: p.compteClientId, sens: 'DEBIT', montant: p.montant },
+        { compteId: collecte.id, sens: 'CREDIT', montant: p.montant },
       ],
     );
     if (!res.deja) res.operation = (await comptabiliser(c, res.operation.id)).operation;

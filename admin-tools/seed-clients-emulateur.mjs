@@ -48,6 +48,13 @@ for (const [code, sigle, nom] of [
       cumul_max_jour: v[3], cumul_max_mois: v[4], nb_operations_max_jour: v[5], ...meta,
     });
   }
+  // Grille des dépôts en espèces au guichet [CPT-04] : 100 FCFA jusqu'à 10 000, puis 1 % (200 à 2 000).
+  for (const [id, ligne] of Object.entries({
+    'especes-1': { mode: 'FIXE', valeur: 100, minimum: null, maximum: null, tranche_min: 1, tranche_max: 10000 },
+    'especes-2': { mode: 'POURCENTAGE', valeur: 1, minimum: 200, maximum: 2000, tranche_min: 10001, tranche_max: null },
+  })) {
+    await db.doc(`emf/${code}/grilles_frais/${id}`).set({ type_operation: 'DEPOT_ESPECES', operateur: 'TOUS', payeur: 'CLIENT', actif: true, ...ligne, ...meta });
+  }
 }
 
 // ---------- Fausses pièces (SVG) ----------

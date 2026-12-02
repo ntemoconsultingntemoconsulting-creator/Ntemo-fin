@@ -11,12 +11,13 @@ import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
-import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https';
 import { setGlobalOptions } from 'firebase-functions/v2/options';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import {
   AccesRefuse,
   emfDuGestionnaire,
+  emfDuGuichet,
   emfPourAnalyseLbc,
   estAdminNtemo,
   exigerSuperAdmin,
@@ -64,7 +65,9 @@ import {
   validerModificationPersonnel,
   verifierDesactivationPersonnel,
 } from './personnel.ts';
-import { ErreurRegistre } from './registre.ts';
+import { calculerFrais, type LigneFrais } from './frais.ts';
+import { deposerEspecesGuichet, ErreurRegistre, lireCompte, type PlafondsDepot } from './registre.ts';
+import { signatureDepuisEntetes, traiterWebhookOperateur } from './webhooks.ts';
 
 initializeApp();
 
@@ -786,3 +789,105 @@ export const lbcAnalyserNuit = onSchedule({ schedule: 'every day 02:00', timeZon
     }
   }
 });
+
+// ---------------------------------------------------------------- Guichet de l'EMF [EMF-02, CPT-04, KYC-07]
+
+/** Grille de frais active de l'EMF (référentiel Firestore). */
+async function grilleFrais(emfId: string): Promise<LigneFrais[]> {
+  const snap = await getFirestore().collection(`emf/${emfId}/grilles_frais`).get();
+  return snap.docs.map((d) => d.data() as LigneFrais);
+}
+
+/** Plafonds du niveau KYC d'un client, ou null s'ils ne sont pas définis. */
+async function plafondsDuNiveau(emfId: string, niveau: number): Promise<PlafondsDepot | null> {
+  const snap = await getFirestore().collection(`emf/${emfId}/plafonds_kyc`).where('niveau', '==', niveau).limit(1).get();
+  return snap.empty ? null : (snap.docs[0].data() as PlafondsDepot);
+}
+
+/** Client titulaire d'un compte d'épargne de l'EMF (niveau de vérification et nom pour le journal). */
+async function clientDuCompte(emfId: string, compteId: string) {
+  const compte = await lireCompte(registre(), compteId);
+  if (compte.emf_id !== emfId || compte.type !== 'EPARGNE_CLIENT') throw new HttpsError('invalid-argument', 'Ce compte n’est pas un compte d’épargne de votre EMF.');
+  const fiche = (await getFirestore().doc(`utilisateurs/${compte.titulaire_id}`).get()).data();
+  if (!fiche) throw new HttpsError('failed-precondition', 'Client introuvable.');
+  return { compte, uid: compte.titulaire_id, niveau: Number(fiche.niveau_kyc ?? 0), statut: fiche.statut as string | undefined };
+}
+
+/** Aperçu avant validation : frais selon la grille et somme créditée au client. */
+export const guichetApercu = appel(async (req) => {
+  const emfId = emfDuGuichet(lireJeton(req.auth));
+  const montant = req.data?.montant;
+  if (typeof montant !== 'number' || !Number.isSafeInteger(montant) || montant <= 0) throw new HttpsError('invalid-argument', 'Montant invalide.');
+  const f = calculerFrais(await grilleFrais(emfId), 'DEPOT_ESPECES', null, montant);
+  if (!f) return { possible: false, message: 'La grille de frais de l’EMF ne couvre pas ce montant pour un dépôt en espèces.' };
+  return { possible: true, frais: f.frais, payeur: f.payeur, fraisClient: f.fraisClient, credit: montant - f.fraisClient };
+});
+
+/**
+ * Dépôt en espèces encaissé au guichet. Les frais sont recalculés ici, les plafonds du niveau KYC
+ * vérifiés dans la transaction. `reference` (générée par le navigateur) rend le double clic sans effet.
+ */
+export const guichetDeposer = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  const emfId = emfDuGuichet(j);
+  const d = req.data ?? {};
+  const reference = texte(d.reference, 80);
+  const compteId = texte(d.compteId, 36);
+  const montant = d.montant;
+  if (!reference || reference.length < 8 || !compteId) throw new HttpsError('invalid-argument', 'Demande incomplète.');
+  if (typeof montant !== 'number' || !Number.isSafeInteger(montant) || montant <= 0) throw new HttpsError('invalid-argument', 'Montant invalide.');
+  const note = typeof d.note === 'string' ? d.note.trim().slice(0, 120) : undefined;
+
+  const client = await clientDuCompte(emfId, compteId);
+  if (client.statut && client.statut !== 'ACTIF') throw new HttpsError('failed-precondition', 'Le client n’est pas actif.');
+  const f = calculerFrais(await grilleFrais(emfId), 'DEPOT_ESPECES', null, montant);
+  if (!f) throw new HttpsError('failed-precondition', 'La grille de frais de l’EMF ne couvre pas ce montant pour un dépôt en espèces.');
+
+  const { operation, deja } = await deposerEspecesGuichet(registre(), {
+    reference: `guichet-${reference}`,
+    emfId,
+    compteClientId: compteId,
+    montant,
+    frais: f.fraisClient,
+    initiateur: { type: 'PERSONNEL', id: j.uid },
+    note,
+    plafonds: await plafondsDuNiveau(emfId, client.niveau),
+  });
+  if (!deja) {
+    await journaliser(j, emfId, 'DEPOT_GUICHET', operation.id, { client_uid: client.uid, montant, frais: f.fraisClient, note: note ?? null }, 'OPERATION');
+  }
+  return { operationId: operation.id, statut: operation.statut, frais: f.fraisClient, credit: montant - f.fraisClient, deja };
+});
+
+// ---------------------------------------------------------------- Confirmations des opérateurs [RG-02, SFD-01, SFD-02]
+
+/**
+ * Point d'entrée HTTP des notifications MTN MoMo et Airtel Money. Seul un message signé avec le
+ * secret partagé (WEBHOOK_SECRET_MTN / WEBHOOK_SECRET_AIRTEL, Secret Manager en ligne) crédite un compte.
+ */
+function webhook(operateur: 'MTN' | 'AIRTEL') {
+  return onRequest({ maxInstances: 20 }, async (req, res) => {
+    if (req.method !== 'POST') {
+      res.status(405).json({ resultat: 'METHODE_NON_AUTORISEE' });
+      return;
+    }
+    try {
+      const r = await traiterWebhookOperateur(registre(), {
+        operateur,
+        corpsBrut: req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {})),
+        corps: req.body,
+        signatureRecue: signatureDepuisEntetes(req.headers, operateur),
+        secret: process.env[operateur === 'MTN' ? 'WEBHOOK_SECRET_MTN' : 'WEBHOOK_SECRET_AIRTEL'],
+      });
+      if (r.codeHttp >= 400) console.warn(`Webhook ${operateur} refusé`, r.resultat, r.message ?? '');
+      res.status(r.codeHttp).json({ resultat: r.resultat });
+    } catch (e) {
+      console.error(`Webhook ${operateur} en erreur`, e);
+      // 500 : l'opérateur renverra la notification ; le traitement est idempotent.
+      res.status(500).json({ resultat: 'ERREUR_INTERNE' });
+    }
+  });
+}
+
+export const webhookMtn = webhook('MTN');
+export const webhookAirtel = webhook('AIRTEL');

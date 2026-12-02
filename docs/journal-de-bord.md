@@ -14,7 +14,7 @@ Le plan général (12 étapes pour l'interface web) se trouve dans [analyse-mode
 | 2 | EMF partenaires : fiche, paramètres, plafonds KYC, frais, agences, comptes, convention | ✅ Terminée |
 | 3 | Offres et commissions, TVA, documents légaux, FAQ, annonces | ✅ Terminée |
 | 4 | Clients et KYC dans le portail EMF (avec ouverture automatique du compte dans le registre) | ✅ Terminée |
-| 5 | Registre financier (cœur PostgreSQL, Cloud Functions, comptes, supervision, accès auditeur) | 🟡 Terminée côté web et local (mise en ligne Blaze / Cloud SQL à venir) |
+| 5 | Registre financier (cœur PostgreSQL, Cloud Functions, comptes, supervision, accès auditeur, dépôts au guichet, confirmations signées des opérateurs) | 🟡 Terminée côté web et local (mise en ligne Blaze / Cloud SQL à venir) |
 | 6 | Tontines et collectes : moteur, supervision EMF, litiges | ✅ Terminée (lecture ; création depuis l'application mobile) |
 | 7 | Validations à deux personnes dans le portail EMF (et exécution automatique au registre) | ✅ Terminée |
 | 8 | Réclamations : support NTÊMO et escalade à l'EMF | ✅ Terminée |
@@ -715,7 +715,7 @@ Sur la fiche d'un retrait, le client n'apparaissait pas, et le filtre « opérat
 ### Ce qui reste
 
 - **La mise en ligne.** Elle demande le forfait Blaze (Cloud Functions et Cloud SQL), et l'adresse du registre devra être gardée dans le gestionnaire de secrets de Google.
-- **Les écritures depuis le site** : dépôts au guichet, réapprovisionnement des comptes marchands après double validation. Elles passeront par les mêmes fonctions.
+- ~~**Les écritures depuis le site**~~ : faites. Les dépôts au guichet sont décrits plus bas (02/12/2026) ; le réapprovisionnement des comptes marchands s'exécute après la double validation.
 - **L'accès de l'auditeur au registre** depuis son espace. Le serveur l'autorise déjà ; il reste à ajouter l'écran.
 
 ---
@@ -833,6 +833,55 @@ Chaque mois, NTÊMO facture à chaque EMF partenaire deux choses, selon la conve
 
 ---
 
+## Dépôts en espèces au guichet et confirmations des opérateurs (02/12/2026)
+
+### Le dépôt au guichet
+
+Dans **Portail EMF > Comptes et opérations**, chaque compte d'épargne ouvert propose **« Dépôt en espèces »**. Le gestionnaire saisit le montant encaissé et, s'il le souhaite, une note (agence, numéro du bordereau).
+
+- **Les frais s'affichent avant la validation.** Ils sont calculés par le serveur à partir de la grille de l'EMF (ligne « Dépôt en espèces »), jamais par le navigateur. Si la grille ne couvre pas le montant, le dépôt est impossible (CPT-04).
+- **Les plafonds du client sont vérifiés** au moment de l'enregistrement, selon son niveau de vérification : maximum par opération, solde maximum, cumul du jour et du mois, nombre d'opérations par jour (KYC-07). Si aucun plafond n'est défini pour son niveau, le dépôt est refusé.
+- **Deux dépôts simultanés pour un même client** passent l'un après l'autre : ensemble, ils ne peuvent pas dépasser le plafond.
+- **Un double clic ne crédite qu'une fois.** Chaque formulaire porte une référence unique, et la base refuse un second dépôt sous la même référence.
+- **Le client est crédité aussitôt,** puisque les espèces sont déjà en caisse. Les frais vont aux produits de l'EMF, et le montant encaissé augmente le compte « Banque ».
+- **Chaque dépôt est inscrit au journal d'audit** (gestionnaire, client, montant, frais, note).
+- Seul le **gestionnaire de l'EMF** peut enregistrer un dépôt, et seulement pour son EMF.
+
+> Cette fonction est la première à vérifier les plafonds côté serveur. Les dépôts et retraits faits depuis l'application mobile devront appliquer la même vérification.
+
+### Les confirmations de MTN et d'Airtel
+
+Deux adresses reçoivent les notifications des opérateurs : `webhookMtn` et `webhookAirtel`. Un message ne crédite un compte que si sa **signature** est valide. Elle est calculée avec un secret partagé (`WEBHOOK_SECRET_MTN` / `WEBHOOK_SECRET_AIRTEL`), que le gestionnaire de secrets de Google gardera une fois le service en ligne.
+
+| Cas | Réponse |
+|---|---|
+| Confirmation valide | crédit, une seule fois même si l'opérateur renvoie le message |
+| Signature fausse ou absente | refus (401), rien n'est crédité |
+| Montant ou opérateur différent de l'opération | refus (409) |
+| Opération inconnue | 404 |
+| Paiement encore en cours | accusé de réception (202), l'opération reste en attente |
+| Secret non configuré | 503, l'opérateur réessaiera plus tard |
+
+Le registre sait aussi recevoir une **contribution à une collecte**, par mobile money ou depuis l'épargne du client. L'application mobile s'en servira.
+
+### Comment c'est vérifié
+
+- **80 tests du serveur,** dont 20 nouveaux : dépôt, plafonds, dépôts simultanés, double envoi, calcul des frais, signatures, messages MTN et Airtel, collectes.
+- **Un parcours de 5 vérifications** (`parcours-guichet.mjs`) :
+  - aperçu des frais (500 FCFA pour 50 000) ;
+  - crédit unique malgré un double clic ;
+  - refus pour un client dont le solde dépasserait son plafond ;
+  - présence du dépôt dans le journal des opérations ;
+  - affichage sur téléphone.
+- **Les données de démonstration** contiennent une grille de frais pour les dépôts en espèces : 100 FCFA jusqu'à 10 000 FCFA, puis 1 % (entre 200 et 2 000 FCFA).
+
+### Ce qui reste
+
+- **Brancher les vrais opérateurs** : format exact des messages et de la signature, à confirmer dans les environnements de test (sandbox) de MTN et d'Airtel.
+- **À valider avec l'EMF :** la grille de frais des dépôts en espèces, et ce qu'on fait des données de démonstration où un client dépasse déjà son plafond.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -883,6 +932,7 @@ node parcours-kyc.mjs
 node parcours-tontines.mjs
 node parcours-validations.mjs
 node parcours-conformite.mjs
+node parcours-guichet.mjs
 ```
 Les captures d'écran sont enregistrées dans `tests-e2e/captures/`.
 

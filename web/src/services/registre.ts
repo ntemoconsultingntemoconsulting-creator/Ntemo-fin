@@ -155,7 +155,8 @@ export const lireSupervision = (du: string, au: string, emfId?: string | null) =
 /** Message lisible pour une erreur d'appel (refus de droits, registre indisponible…). */
 export function messageErreurRegistre(e: unknown): string {
   const code = (e as { code?: string }).code ?? '';
-  const message = (e as { message?: string }).message ?? '';
+  // Le SDK Firebase ajoute parfois le statut HTTP (« … [400] ») : sans intérêt pour l'utilisateur.
+  const message = ((e as { message?: string }).message ?? '').replace(/\s*\[\d{3}\]$/, '');
   if (code.endsWith('permission-denied') || code.endsWith('unauthenticated')) return message || 'Accès refusé.';
   if (code.endsWith('not-found')) return 'Opération introuvable.';
   if (code.endsWith('invalid-argument') || code.endsWith('failed-precondition')) return message || 'Demande invalide.';
@@ -261,3 +262,27 @@ export interface SyntheseRapprochementEmf {
 
 export const lireSyntheseRapprochements = (du: string, au: string) =>
   appeler<{ du: string; au: string }, SyntheseRapprochementEmf[]>('rapprochementSynthese', { du, au });
+
+// ---------------------------------------------------------------- Guichet de l'EMF [EMF-02, CPT-04, KYC-07]
+
+export type ApercuGuichet =
+  | { possible: false; message: string }
+  | { possible: true; frais: number; payeur: 'CLIENT' | 'NTEMO' | 'EMF'; fraisClient: number; credit: number };
+
+export interface ResultatDepotGuichet {
+  operationId: string;
+  statut: StatutOperation;
+  frais: number;
+  credit: number;
+  deja: boolean;
+}
+
+/** Frais calculés par le serveur selon la grille de l'EMF, avant validation du dépôt. */
+export const apercuDepotGuichet = (montant: number) => appeler<{ montant: number }, ApercuGuichet>('guichetApercu', { montant });
+
+/**
+ * Dépôt en espèces encaissé au guichet. `reference` est fixée à l'ouverture du formulaire :
+ * un double clic ou une nouvelle tentative après une coupure ne crédite qu'une fois.
+ */
+export const deposerAuGuichet = (p: { reference: string; compteId: string; montant: number; note?: string }) =>
+  appeler<typeof p, ResultatDepotGuichet>('guichetDeposer', p);

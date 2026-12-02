@@ -6,12 +6,13 @@ import { Onglets } from '../../../components/Onglets';
 import { formaterFcfa } from '../../../lib/format';
 import { clientsDeLEmf, type Client } from '../../../services/clients';
 import { lireEmf } from '../../../services/emf';
-import { dateHeureRegistre, LIBELLES_TYPE_COMPTE, lireComptes, messageErreurRegistre, type ComptesEmf } from '../../../services/registre';
+import { dateHeureRegistre, LIBELLES_TYPE_COMPTE, lireComptes, messageErreurRegistre, type CompteRegistre, type ComptesEmf } from '../../../services/registre';
+import { DepotGuichet } from './DepotGuichet';
 import { DetailOperationPage, JournalOperations, type Noms } from '../../commun/registre/Operations';
 
 const BASE = '/emf/comptes';
 
-/** Comptes et opérations de l'EMF [EMF-02, CPT-01] : lecture du registre financier, sans aucune écriture. */
+/** Comptes et opérations de l'EMF [EMF-02, CPT-01] : lecture du registre et dépôts en espèces au guichet. */
 export function ComptesModule() {
   const { session } = useAuth();
   const emfId = session?.emfId ?? '';
@@ -85,13 +86,15 @@ const TYPES_TRESORERIE = ['MARCHAND_MTN', 'MARCHAND_AIRTEL', 'BANQUE_EMF', 'CAIS
 function OngletComptes({ emfId, noms, voirOperations }: { emfId: string; noms: Noms; voirOperations: (uid: string) => void }) {
   const [d, setD] = useState<ComptesEmf | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [depot, setDepot] = useState<CompteRegistre | null>(null);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     if (!emfId) return;
     lireComptes(emfId)
       .then(setD)
       .catch((e) => setErreur(messageErreurRegistre(e)));
-  }, [emfId]);
+  }, [emfId, version]);
 
   if (erreur)
     return (
@@ -116,6 +119,14 @@ function OngletComptes({ emfId, noms, voirOperations }: { emfId: string; noms: N
 
   return (
     <div className="pile">
+      {depot && (
+        <DepotGuichet
+          compte={depot}
+          nomClient={noms[depot.titulaire_id] ?? depot.titulaire_id}
+          onFermer={() => setDepot(null)}
+          onDepose={() => setVersion((v) => v + 1)}
+        />
+      )}
       <div className="grille-indicateurs grille-indicateurs-larges">
         <CarteIndicateur titre="Encours clients" icone="wallet" valeur={formaterFcfa(d.totaux.encours_clients)} meta="encours dû aux clients (épargne, coffres, groupes, retraits en cours)" principal />
         <CarteIndicateur titre="Comptes" icone="users" valeur={epargnes.length} meta={`comptes d’épargne ouverts · ${coffres.length} coffre(s)`} />
@@ -164,6 +175,11 @@ function OngletComptes({ emfId, noms, voirOperations }: { emfId: string; noms: N
                 </td>
                 <td className="nowrap">{dateHeureRegistre(derniere)}</td>
                 <td className="actions-ligne">
+                  {e.statut === 'OUVERT' && (
+                    <button type="button" className="btn-lien" onClick={() => setDepot(e)}>
+                      Dépôt en espèces
+                    </button>
+                  )}
                   <button type="button" className="btn-lien" onClick={() => voirOperations(e.titulaire_id)}>
                     Opérations
                   </button>

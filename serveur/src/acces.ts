@@ -105,3 +105,9 @@ export function perimetreFacturation(j: Jeton, emfDemande: string | null): { emf
   }
   throw new AccesRefuse('Votre rôle ne donne pas accès à la facturation.');
 }
+
+/** Enregistrer un dépôt en espèces au guichet : le gestionnaire de l'EMF, pour son EMF uniquement. */
+export function emfDuGuichet(j: Jeton): string {
+  if (!a(j, 'GESTIONNAIRE_EMF') || !j.emf_id) throw new AccesRefuse('Seul le gestionnaire de l’EMF peut enregistrer un dépôt au guichet.');
+  return j.emf_id;
+}

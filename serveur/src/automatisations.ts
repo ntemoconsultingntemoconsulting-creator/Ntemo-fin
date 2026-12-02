@@ -3,9 +3,10 @@
  * - ouverture automatique du compte d'épargne client lors de la validation du KYC ;
  * - exécution dans le registre des demandes approuvées par double validation.
  */
-import { enTransaction, type Client, type Pool } from './base.ts';
+import { enTransaction, type Pool } from './base.ts';
 import {
   comptabiliser,
+  compteBanqueEmf,
   compteTechnique,
   creerOperation,
   demanderRetraitMobileMoney,
@@ -14,15 +15,6 @@ import {
   type Compte,
   type Operateur,
 } from './registre.ts';
-
-async function compteBanqueEmf(c: Client, emfId: string): Promise<Compte> {
-  const existant = await c.query<Compte>(
-    `SELECT * FROM comptes WHERE emf_id = $1 AND type = 'BANQUE_EMF' ORDER BY ouvert_le LIMIT 1`,
-    [emfId],
-  );
-  if (existant.rowCount) return existant.rows[0];
-  return ouvrirCompte(c, { emfId, type: 'BANQUE_EMF', titulaireType: 'EMF', titulaireId: emfId });
-}
 
 /**
  * Ouvre le compte d'épargne d'un client dans PostgreSQL à la validation de son dossier KYC.
