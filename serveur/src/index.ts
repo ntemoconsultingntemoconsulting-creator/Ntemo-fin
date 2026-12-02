@@ -8,10 +8,11 @@
  * - En ligne : secret Secret Manager (Cloud SQL), à brancher avec le passage au forfait Blaze.
  */
 import { initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { setGlobalOptions } from 'firebase-functions/v2/options';
-import { AccesRefuse, emfDuGestionnaire, estAdminNtemo, lireJeton, perimetreFacturation, perimetreRegistre, peutSuperviser, type Jeton } from './acces.ts';
+import { AccesRefuse, emfDuGestionnaire, estAdminNtemo, exigerSuperAdmin, lireJeton, perimetreFacturation, perimetreRegistre, peutSuperviser, type Jeton } from './acces.ts';
 import { creerPool, type Pool } from './base.ts';
 import { comptesEmf, detailOperation, operations, supervision, type FiltresOperations } from './lectures.ts';
 import {
@@ -40,6 +41,13 @@ import {
   type ConditionsConvention,
   type ModeLicence,
 } from './facturation.ts';
+import {
+  ErreurPersonnel,
+  validerAffectation,
+  validerCreationPersonnel,
+  validerModificationPersonnel,
+  verifierDesactivationPersonnel,
+} from './personnel.ts';
 import { ErreurRegistre } from './registre.ts';
 
 initializeApp();
@@ -74,6 +82,7 @@ function appel<T>(fn: (req: CallableRequest<Record<string, unknown>>) => Promise
     } catch (e) {
       if (e instanceof HttpsError) throw e;
       if (e instanceof AccesRefuse) throw new HttpsError('permission-denied', e.message);
+      if (e instanceof ErreurPersonnel) throw new HttpsError('invalid-argument', e.message);
       // Règle métier refusée (écart non justifié, journée clôturée…) : le message est fait pour l'utilisateur.
       if (e instanceof ErreurRegistre) throw new HttpsError('failed-precondition', e.message);
       console.error(e);
@@ -142,7 +151,15 @@ async function personne(j: Jeton): Promise<Personne> {
  * Journal d'audit (Firestore), écrit par le serveur après chaque action de rapprochement.
  * Échec d'écriture du journal : signalé dans les journaux techniques, sans annuler l'action déjà validée en base.
  */
-async function journaliser(j: Jeton, emfId: string, action: string, objetId: string, apres: unknown, objetType = 'RAPPROCHEMENT') {
+async function journaliser(
+  j: Jeton,
+  emfId: string | null,
+  action: string,
+  objetId: string,
+  apres: unknown,
+  objetType = 'RAPPROCHEMENT',
+  avant: unknown = null,
+) {
   try {
     await getFirestore().collection('journal_audit').add({
       horodatage: FieldValue.serverTimestamp(),
@@ -151,9 +168,9 @@ async function journaliser(j: Jeton, emfId: string, action: string, objetId: str
       action,
       objet_type: objetType,
       objet_id: objetId,
-      valeur_avant: null,
+      valeur_avant: avant,
       valeur_apres: apres,
-      emf_id: emfId,
+      ...(emfId ? { emf_id: emfId } : {}),
     });
   } catch (e) {
     console.error('Journal d’audit non écrit', action, objetId, e);
@@ -397,4 +414,205 @@ export const facturationAnnulerFacture = appel(async (req) => {
   const f = await detailFacture(registre(), id, null);
   await journaliser(j, f?.facture.emf_id ?? '', 'FACTURE_ANNULEE', id, { numero: f?.facture.numero, motif: motif.trim() }, 'FACTURATION');
   return { statut: 'ANNULEE' };
+});
+
+// ---------------------------------------------------------------- Personnel et rôles [ADM-02]
+
+async function verifierEmfExistant(emfId: string | null): Promise<void> {
+  if (!emfId) return;
+  const snap = await getFirestore().doc(`emf/${emfId}`).get();
+  if (!snap.exists) throw new HttpsError('not-found', `EMF « ${emfId} » introuvable.`);
+  if (snap.data()?.statut === 'RESILIE') throw new HttpsError('failed-precondition', 'Impossible de rattacher un compte à un EMF résilié.');
+}
+
+async function lireFichePersonnel(uid: string): Promise<Record<string, unknown>> {
+  const snap = await getFirestore().doc(`personnel/${uid}`).get();
+  if (!snap.exists) throw new HttpsError('not-found', 'Membre du personnel introuvable.');
+  return snap.data() as Record<string, unknown>;
+}
+
+/** Crée un compte personnel (Firebase Auth + claims + fiche Firestore), réservé au SUPER_ADMIN. */
+export const personnelCreer = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  exigerSuperAdmin(j);
+  const v = validerCreationPersonnel(req.data ?? {});
+  await verifierEmfExistant(v.emf_id);
+
+  const auth = getAuth();
+  const deja = await auth.getUserByEmail(v.email).catch((e: { code?: string }) => {
+    if (e.code === 'auth/user-not-found') return null;
+    throw e;
+  });
+  if (deja) throw new HttpsError('already-exists', 'Un compte existe déjà pour cette adresse e-mail.');
+
+  const u = await auth.createUser({
+    email: v.email,
+    emailVerified: false,
+    displayName: `${v.prenoms} ${v.nom}`,
+  });
+  await auth.setCustomUserClaims(u.uid, { roles: v.roles, emf_id: v.emf_id });
+
+  await getFirestore().doc(`personnel/${u.uid}`).set({
+    email: v.email,
+    nom: v.nom,
+    prenoms: v.prenoms,
+    fonction: v.fonction,
+    organisation: v.organisation,
+    emf_id: v.emf_id,
+    roles: v.roles,
+    statut: 'INVITE',
+    created_at: FieldValue.serverTimestamp(),
+    updated_at: FieldValue.serverTimestamp(),
+  });
+  const lienMotDePasse = await auth.generatePasswordResetLink(v.email).catch(() => null);
+  await journaliser(
+    j,
+    v.emf_id,
+    'PERSONNEL_CREE',
+    u.uid,
+    { email: v.email, nom: v.nom, prenoms: v.prenoms, organisation: v.organisation, emf_id: v.emf_id, roles: v.roles },
+    'PERSONNEL',
+  );
+  return { uid: u.uid, lienMotDePasse };
+});
+
+/** Modifie la fiche et les rôles d'un membre du personnel actif ou invité, et révoque ses jetons. */
+export const personnelModifier = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  exigerSuperAdmin(j);
+  const uid = texte(req.data?.uid, 128);
+  if (!uid) throw new HttpsError('invalid-argument', 'Compte invalide.');
+  const avant = await lireFichePersonnel(uid);
+  if (avant.statut === 'DESACTIVE') throw new HttpsError('failed-precondition', 'Réactivez ce compte avant de modifier ses rôles.');
+
+  const v = validerModificationPersonnel(req.data ?? {}, { acteurUid: j.uid, cibleUid: uid });
+  await verifierEmfExistant(v.emf_id);
+
+  const auth = getAuth();
+  await auth.updateUser(uid, { displayName: `${v.prenoms} ${v.nom}` });
+  await auth.setCustomUserClaims(uid, { roles: v.roles, emf_id: v.emf_id });
+  await auth.revokeRefreshTokens(uid);
+
+  await getFirestore().doc(`personnel/${uid}`).update({
+    nom: v.nom,
+    prenoms: v.prenoms,
+    fonction: v.fonction,
+    organisation: v.organisation,
+    emf_id: v.emf_id,
+    roles: v.roles,
+    updated_at: FieldValue.serverTimestamp(),
+  });
+  await journaliser(
+    j,
+    v.emf_id ?? (typeof avant.emf_id === 'string' ? avant.emf_id : null),
+    'ROLES_MODIFIES',
+    uid,
+    { nom: v.nom, prenoms: v.prenoms, fonction: v.fonction, organisation: v.organisation, emf_id: v.emf_id, roles: v.roles },
+    'PERSONNEL',
+    {
+      nom: avant.nom ?? null,
+      prenoms: avant.prenoms ?? null,
+      fonction: avant.fonction ?? null,
+      organisation: avant.organisation ?? null,
+      emf_id: avant.emf_id ?? null,
+      roles: Array.isArray(avant.roles) ? avant.roles : [],
+    },
+  );
+  return { ok: true };
+});
+
+/** Désactive un compte du personnel et révoque immédiatement ses sessions. */
+export const personnelDesactiver = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  exigerSuperAdmin(j);
+  const uid = texte(req.data?.uid, 128);
+  if (!uid) throw new HttpsError('invalid-argument', 'Compte invalide.');
+  verifierDesactivationPersonnel(j.uid, uid);
+
+  const avant = await lireFichePersonnel(uid);
+  if (avant.statut === 'DESACTIVE') throw new HttpsError('failed-precondition', 'Ce compte est déjà désactivé.');
+
+  const auth = getAuth();
+  await auth.updateUser(uid, { disabled: true });
+  await auth.setCustomUserClaims(uid, {});
+  await auth.revokeRefreshTokens(uid);
+
+  await getFirestore().doc(`personnel/${uid}`).update({
+    statut: 'DESACTIVE',
+    roles: [],
+    updated_at: FieldValue.serverTimestamp(),
+  });
+  await journaliser(
+    j,
+    typeof avant.emf_id === 'string' ? avant.emf_id : null,
+    'PERSONNEL_DESACTIVE',
+    uid,
+    { statut: 'DESACTIVE', roles: [] },
+    'PERSONNEL',
+    { statut: avant.statut ?? null, roles: Array.isArray(avant.roles) ? avant.roles : [] },
+  );
+  return { statut: 'DESACTIVE' };
+});
+
+/** Réactive un compte désactivé en lui attribuant ses rôles. */
+export const personnelReactiver = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  exigerSuperAdmin(j);
+  const uid = texte(req.data?.uid, 128);
+  if (!uid) throw new HttpsError('invalid-argument', 'Compte invalide.');
+  const avant = await lireFichePersonnel(uid);
+  if (avant.statut !== 'DESACTIVE') throw new HttpsError('failed-precondition', 'Ce compte n’est pas désactivé.');
+
+  const v = validerAffectation(req.data?.roles, req.data?.emf_id, { acteurUid: j.uid, cibleUid: uid });
+  await verifierEmfExistant(v.emf_id);
+
+  const auth = getAuth();
+  await auth.updateUser(uid, { disabled: false });
+  await auth.setCustomUserClaims(uid, { roles: v.roles, emf_id: v.emf_id });
+  await auth.revokeRefreshTokens(uid);
+
+  await getFirestore().doc(`personnel/${uid}`).update({
+    statut: 'ACTIF',
+    organisation: v.organisation,
+    emf_id: v.emf_id,
+    roles: v.roles,
+    updated_at: FieldValue.serverTimestamp(),
+  });
+  await journaliser(
+    j,
+    v.emf_id,
+    'PERSONNEL_REACTIVE',
+    uid,
+    { statut: 'ACTIF', organisation: v.organisation, emf_id: v.emf_id, roles: v.roles },
+    'PERSONNEL',
+    { statut: 'DESACTIVE', roles: [] },
+  );
+  return { statut: 'ACTIF' };
+});
+
+/** Génère un lien de définition/réinitialisation de mot de passe pour un compte actif ou invité. */
+export const personnelLienMotDePasse = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  exigerSuperAdmin(j);
+  const uid = texte(req.data?.uid, 128);
+  if (!uid) throw new HttpsError('invalid-argument', 'Compte invalide.');
+  const avant = await lireFichePersonnel(uid);
+  if (avant.statut === 'DESACTIVE') throw new HttpsError('failed-precondition', 'Ce compte est désactivé.');
+  const email = typeof avant.email === 'string' ? avant.email : null;
+  if (!email) throw new HttpsError('failed-precondition', 'Adresse e-mail absente.');
+  const lienMotDePasse = await getAuth().generatePasswordResetLink(email);
+  return { lienMotDePasse };
+});
+
+/** Passe un compte « INVITE » à « ACTIF » lors de sa première connexion réussie. */
+export const personnelConfirmerAcces = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  if (j.roles.length === 0) throw new AccesRefuse('Aucun rôle attribué.');
+  const ref = getFirestore().doc(`personnel/${j.uid}`);
+  const snap = await ref.get();
+  if (snap.exists && snap.data()?.statut === 'INVITE') {
+    await ref.update({ statut: 'ACTIF', updated_at: FieldValue.serverTimestamp() });
+    return { statut: 'ACTIF' };
+  }
+  return { statut: snap.data()?.statut ?? null };
 });

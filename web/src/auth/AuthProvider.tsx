@@ -8,6 +8,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
+import { confirmerAccesPersonnel } from '../services/personnel';
 import { estRole, ROLES_EMF, type Role } from './roles';
 
 /** Fiche `personnel/{uid}` dans Firestore (lecture seule côté web). */
@@ -60,6 +61,13 @@ async function chargerSession(utilisateur: User): Promise<{ session: Session | n
     fiche = snap.exists() ? (snap.data() as FichePersonnel) : null;
   }
   if (fiche?.statut === 'DESACTIVE') return { session: null, refus: 'COMPTE_DESACTIVE' };
+  if (fiche?.statut === 'INVITE') {
+    await confirmerAccesPersonnel()
+      .then((r) => {
+        if (fiche && r.statut === 'ACTIF') fiche = { ...fiche, statut: 'ACTIF' };
+      })
+      .catch(() => {});
+  }
 
   return { session: { utilisateur, roles, emfId, fiche }, refus: null };
 }

@@ -74,6 +74,11 @@ export function estAdminNtemo(j: Jeton): boolean {
   return a(j, 'SUPER_ADMIN', 'ADMIN_NTEMO');
 }
 
+/** Gérer les comptes du personnel et attribuer les rôles : réservé au super administrateur. */
+export function exigerSuperAdmin(j: Jeton): void {
+  if (!a(j, 'SUPER_ADMIN')) throw new AccesRefuse('Seul le super administrateur peut gérer le personnel et les rôles.');
+}
+
 /**
  * Lecture des relevés et factures. Le gestionnaire ne voit que son EMF et jamais les brouillons
  * (un relevé n'existe pour l'EMF qu'une fois envoyé) ; l'auditeur voit tout sauf les brouillons.

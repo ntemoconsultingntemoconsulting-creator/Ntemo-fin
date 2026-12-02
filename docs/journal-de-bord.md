@@ -10,7 +10,7 @@ Le plan général (12 étapes pour l'interface web) se trouve dans [analyse-mode
 
 | Étape | Contenu | État |
 |---|---|---|
-| 1 | Socle : connexion du personnel, rôles, espaces, journal d'audit | ✅ Terminée (sauf modification des rôles depuis le web) |
+| 1 | Socle : connexion du personnel, rôles, espaces, gestion des comptes depuis le web, journal d'audit | ✅ Terminée (second facteur à la connexion à venir avec Identity Platform) |
 | 2 | EMF partenaires : fiche, paramètres, plafonds KYC, frais, agences, comptes, convention | ✅ Terminée |
 | 3 | Offres et commissions, TVA, documents légaux, FAQ, annonces | ✅ Terminée |
 | 4 | Clients et KYC dans le portail EMF | ✅ Terminée |
@@ -59,7 +59,7 @@ L'outil crée le compte si besoin, pose les rôles, inscrit l'action au journal 
 
 ### Ce qui reste pour clore l'étape 1
 
-- Ajouter ou modifier un rôle **depuis l'écran web** (nécessite les Cloud Functions).
+- **Gestion depuis l'écran web** *(ajoutée ensuite via Cloud Functions)* : dans **Administration NTÊMO > Personnel et rôles**, le super administrateur crée les comptes (avec lien d'initialisation du mot de passe), modifie les fiches/rôles (cloisonnement strict NTÊMO / EMF / Auditeur), désactive et réactive les accès avec révocation immédiate des jetons et écriture automatique au journal d'audit.
 - **Second facteur** à la connexion du personnel (nécessite Identity Platform).
 
 ---

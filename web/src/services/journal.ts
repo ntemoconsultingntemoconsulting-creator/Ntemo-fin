@@ -19,6 +19,7 @@ export const LIBELLES_ACTIONS: Record<string, string> = {
   PERSONNEL_CREE: 'Personnel créé',
   ROLES_MODIFIES: 'Rôles modifiés',
   PERSONNEL_DESACTIVE: 'Personnel désactivé',
+  PERSONNEL_REACTIVE: 'Personnel réactivé',
   EMF_CREE: 'EMF créé',
   EMF_MODIFIE: 'Fiche EMF modifiée',
   EMF_PARAMETRES_MODIFIES: 'Paramètres EMF modifiés',
