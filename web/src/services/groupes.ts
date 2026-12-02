@@ -161,3 +161,16 @@ export async function lireCollecte(id: string): Promise<{ collecte: Collecte; co
     retraits: r.docs.map((d) => avecId<RetraitCollecte>(d.id, d.data())),
   };
 }
+
+/**
+ * Noms des tontines et collectes (identifiant → nom), pour afficher les groupes cités par le registre.
+ * Avec un EMF : ses groupes ; sans : tous ceux que le rôle permet de lire. Ce qui est refusé est ignoré.
+ */
+export async function nomsDesGroupes(emfId?: string): Promise<Record<string, string>> {
+  const lire = (nom: 'tontines' | 'collectes') =>
+    getDocs(emfId ? query(collection(base(), nom), where('emf_id', '==', emfId)) : collection(base(), nom))
+      .then((s) => s.docs.map((d) => [d.id, String(d.data().nom ?? d.data().titre ?? d.id)] as const))
+      .catch(() => []);
+  const [t, c] = await Promise.all([lire('tontines'), lire('collectes')]);
+  return Object.fromEntries([...t, ...c]);
+}

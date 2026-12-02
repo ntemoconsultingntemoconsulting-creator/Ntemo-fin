@@ -2,11 +2,15 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../../auth/AuthProvider';
 import { ROLES } from '../../../auth/roles';
+import { CarteIndicateur } from '../../../components/CarteIndicateur';
 import { Barres, Colonnes } from '../../../components/Graphiques';
 import { FinancesEmf } from '../../../components/IndicateursFinanciers';
+import { UiIcon } from '../../../components/UiIcon';
+import { listerReleves } from '../../../services/facturation';
 import { formaterDuree } from '../../../services/reclamationsRegles';
 import { aujourdhui } from '../../../services/referentielEmf';
-import { parNiveau, parSemaine, part } from '../../../services/tableauDeBord';
+import { lireJournees } from '../../../services/registre';
+import { decalerJour, parNiveau, parSemaine, part } from '../../../services/tableauDeBord';
 import { chargerTableauEmf, type DonneesTableauEmf } from '../../../services/tableauEmfDonnees';
 import { raisonDeNePasSigner } from '../../../services/validationsRegles';
 
@@ -22,6 +26,7 @@ export function TableauDeBordEmf() {
   const [jour] = useState(aujourdhui);
   const [maintenant] = useState(() => new Date());
   const [d, setD] = useState<DonneesTableauEmf | null>(null);
+  const [rappelsRegistre, setRappelsRegistre] = useState<{ aRapprocher: number; relevesAValider: number }>({ aRapprocher: 0, relevesAValider: 0 });
   const [erreur, setErreur] = useState(false);
   const emfId = session?.emfId ?? null;
   const roles = session?.roles;
@@ -32,6 +37,16 @@ export function TableauDeBordEmf() {
     chargerTableauEmf(emfId, roles, jour)
       .then(setD)
       .catch(() => setErreur(true));
+    if (roles.includes(ROLES.GESTIONNAIRE_EMF)) {
+      void Promise.allSettled([lireJournees(decalerJour(jour, -30), decalerJour(jour, -1), emfId), listerReleves({ emfId })]).then(([j, r]) => {
+        const aRapprocher =
+          j.status === 'fulfilled'
+            ? j.value.filter((x) => x.statut === 'ECARTS' || x.statut === 'JUSTIFIE' || x.statut === 'EN_COURS' || (!x.statut && x.operations > 0)).length
+            : 0;
+        const relevesAValider = r.status === 'fulfilled' ? r.value.filter((x) => x.statut === 'ENVOYE').length : 0;
+        setRappelsRegistre({ aRapprocher, relevesAValider });
+      });
+    }
   }, [emfId, roles, jour]);
 
   const calc = useMemo(() => {
@@ -100,14 +115,50 @@ export function TableauDeBordEmf() {
           <Link to="/emf/groupes">{pluriel(calc.aRisque.length, 'tontine')} à risque</Link> : un membre déjà servi ne paie plus ({calc.aRisque.map((t) => t.tontine.nom).join(', ')})
         </li>,
       );
+    if (rappelsRegistre.aRapprocher > 0)
+      attention.push(
+        <li key="rap">
+          <Link to="/emf/rapprochement">{pluriel(rappelsRegistre.aRapprocher, 'journée')} à rapprocher ou à clôturer</Link>
+        </li>,
+      );
+    if (rappelsRegistre.relevesAValider > 0)
+      attention.push(
+        <li key="com">
+          <Link to="/emf/commissions">{pluriel(rappelsRegistre.relevesAValider, 'relevé')} de commissions à valider</Link>
+        </li>,
+      );
   }
 
   return (
-    <section>
-      <h1>Bonjour{prenom ? ` ${prenom}` : ''}</h1>
-      <p className="sous-titre">
-        Portail {nomEmf} · données au {jourMois(jour)}/{jour.slice(0, 4)}
-      </p>
+    <section className="dashboard">
+      <div className="entete-dashboard">
+        <div>
+          <h1>Bonjour{prenom ? ` ${prenom}` : ''}</h1>
+          <p className="sous-titre">
+            Portail {nomEmf} · données au {jourMois(jour)}/{jour.slice(0, 4)}
+          </p>
+        </div>
+        <div className="actions-rapides">
+          {roles?.some((r) => r === ROLES.GESTIONNAIRE_EMF || r === ROLES.CONFORMITE_EMF) && (
+            <Link to="/emf/clients" className="btn btn-primaire">
+              <UiIcon nom="users" taille={16} />
+              <span>Clients et KYC</span>
+            </Link>
+          )}
+          {roles?.includes(ROLES.GESTIONNAIRE_EMF) && (
+            <Link to="/emf/rapprochement" className="btn btn-secondaire">
+              <UiIcon nom="activity" taille={16} />
+              <span>Rapprochement</span>
+            </Link>
+          )}
+          {roles?.some((r) => r === ROLES.GESTIONNAIRE_EMF || r === ROLES.VALIDEUR_EMF) && (
+            <Link to="/emf/validations" className="btn btn-secondaire">
+              <UiIcon nom="shield" taille={16} />
+              <span>Validations</span>
+            </Link>
+          )}
+        </div>
+      </div>
       {erreur && <p className="alerte alerte-erreur">Impossible de charger le tableau de bord.</p>}
       {!calc && !erreur && <p className="doux">Chargement…</p>}
 
@@ -115,7 +166,10 @@ export function TableauDeBordEmf() {
         <div className="pile">
           {attention.length > 0 ? (
             <div className="carte carte-attention">
-              <h2>À traiter aujourd’hui</h2>
+              <h2 className="titre-avec-icone">
+                <UiIcon nom="alert" taille={18} />
+                <span>À traiter aujourd’hui</span>
+              </h2>
               <ul>{attention}</ul>
             </div>
           ) : (
@@ -127,43 +181,50 @@ export function TableauDeBordEmf() {
 
           <div className="grille-indicateurs grille-indicateurs-larges">
             {d.clients && (
-              <div className="carte indicateur indicateur-principal">
-                <strong>{calc.clients.length.toLocaleString('fr-FR')}</strong>
-                <span>
-                  clients · {calc.actifs} actifs, {pluriel(calc.comptes, 'compte')} d’épargne
-                </span>
-              </div>
+              <CarteIndicateur
+                titre="Clients"
+                icone="users"
+                valeur={calc.clients.length.toLocaleString('fr-FR')}
+                meta={`clients · ${calc.actifs} actifs, ${pluriel(calc.comptes, 'compte')} d’épargne`}
+                principal
+              />
             )}
             {d.clients && (
-              <div className="carte indicateur">
-                <strong>{part(calc.verifies, calc.clients.length) ?? '—'} %</strong>
-                <span>identité vérifiée ({calc.verifies})</span>
-              </div>
+              <CarteIndicateur
+                titre="Identité vérifiée"
+                icone="shield"
+                valeur={`${part(calc.verifies, calc.clients.length) ?? '—'} %`}
+                meta={`identité vérifiée (${calc.verifies})`}
+                iconeVerte
+              />
             )}
             {d.validations && (
-              <div className="carte indicateur">
-                <strong>{calc.enAttente.length}</strong>
-                <span>
-                  {s(calc.enAttente.length, 'demande', 'demandes')} en attente de signature, dont {calc.aSigner.length} pour vous
-                </span>
-              </div>
+              <CarteIndicateur
+                titre="Signatures"
+                icone="clock"
+                valeur={calc.enAttente.length}
+                meta={`${s(calc.enAttente.length, 'demande', 'demandes')} en attente de signature, dont ${calc.aSigner.length} pour vous`}
+                principal={!d.clients}
+                alerte={calc.aSigner.length > 0}
+              />
             )}
             {d.tontines && (
-              <div className={`carte indicateur ${(calc.tauxDefaut ?? 0) > 0 ? 'indicateur-alerte' : ''}`}>
-                <strong>{calc.tauxDefaut === null ? '—' : `${calc.tauxDefaut} %`}</strong>
-                <span>
-                  taux de défaut · {pluriel(calc.tontinesActives.length, 'tontine')} en cours, {pluriel(calc.collectesOuvertes, 'collecte')} {s(calc.collectesOuvertes, 'ouverte', 'ouvertes')}
-                </span>
-              </div>
+              <CarteIndicateur
+                titre="Taux de défaut"
+                icone="alert"
+                valeur={calc.tauxDefaut === null ? '—' : `${calc.tauxDefaut} %`}
+                meta={`taux de défaut · ${pluriel(calc.tontinesActives.length, 'tontine')} en cours, ${pluriel(calc.collectesOuvertes, 'collecte')} ${s(calc.collectesOuvertes, 'ouverte', 'ouvertes')}`}
+                alerte={(calc.tauxDefaut ?? 0) > 0}
+              />
             )}
             {d.alertes && (
-              <div className={`carte indicateur ${calc.alertesNouvelles > 0 ? 'indicateur-alerte' : ''}`}>
-                <strong>{calc.alertesNouvelles + calc.alertesEnAnalyse}</strong>
-                <span>
-                  {s(calc.alertesNouvelles + calc.alertesEnAnalyse, 'alerte anti-blanchiment ouverte', 'alertes anti-blanchiment ouvertes')} · {calc.alertesNouvelles}{' '}
-                  {s(calc.alertesNouvelles, 'nouvelle', 'nouvelles')}, {calc.alertesEnAnalyse} en analyse
-                </span>
-              </div>
+              <CarteIndicateur
+                titre="Anti-blanchiment"
+                icone="shield"
+                valeur={calc.alertesNouvelles + calc.alertesEnAnalyse}
+                meta={`${s(calc.alertesNouvelles + calc.alertesEnAnalyse, 'alerte anti-blanchiment ouverte', 'alertes anti-blanchiment ouvertes')} · ${calc.alertesNouvelles} ${s(calc.alertesNouvelles, 'nouvelle', 'nouvelles')}, ${calc.alertesEnAnalyse} en analyse`}
+                alerte={calc.alertesNouvelles > 0}
+              />
             )}
           </div>
 

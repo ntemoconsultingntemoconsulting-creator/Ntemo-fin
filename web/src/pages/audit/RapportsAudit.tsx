@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Champ } from '../../components/Champ';
+import { UiIcon } from '../../components/UiIcon';
 import { nomFichier, versCsv } from '../../services/csv';
 import { aujourdhui } from '../../services/referentielEmf';
 import { produireRapport, type CodeRapport } from '../../services/rapports';
@@ -129,7 +130,8 @@ export function RapportsAudit() {
                 <p className="doux">{r.description}</p>
                 <div className="carte-rapport-pied">
                   <button type="button" className="btn btn-primaire" disabled={!periodeValide || enCours !== null} onClick={() => void exporter(r)}>
-                    {enCours === r.code ? 'Préparation…' : 'Télécharger (CSV)'}
+                    <UiIcon nom="download" taille={16} />
+                    <span>{enCours === r.code ? 'Préparation…' : 'Télécharger (CSV)'}</span>
                   </button>
                   {res && (
                     <span

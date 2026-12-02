@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { formaterFcfa } from '../lib/format';
+import { listerFactures, type Facture } from '../services/facturation';
 import { lireComptes, lireSupervision, type ComptesEmf, type Supervision } from '../services/registre';
 import { decalerJour, part } from '../services/tableauDeBord';
 
@@ -11,8 +12,11 @@ import { decalerJour, part } from '../services/tableauDeBord';
 
 function Indisponible({ titre }: { titre: string }) {
   return (
-    <div className="carte carte-info">
-      <h2>{titre}</h2>
+    <div className="carte">
+      <div className="entete-carte">
+        <h2>{titre}</h2>
+        <span className="pastille pastille-avert">Registre hors ligne</span>
+      </div>
       <p className="doux">Le registre financier ne répond pas pour le moment : ces chiffres réapparaîtront à son retour.</p>
     </div>
   );
@@ -57,16 +61,22 @@ export function FinancesEmf({ emfId }: { emfId: string }) {
 /** Administration NTÊMO : activité mobile money des 30 derniers jours, tous EMF. */
 export function FinancesNtemo({ jour }: { jour: string }) {
   const [s, setS] = useState<Supervision | null>(null);
+  const [factures, setFactures] = useState<Facture[] | null>(null);
   const [erreur, setErreur] = useState(false);
   useEffect(() => {
     lireSupervision(decalerJour(jour, -29), jour)
       .then(setS)
       .catch(() => setErreur(true));
+    listerFactures()
+      .then(setFactures)
+      .catch(() => setFactures(null));
   }, [jour]);
   if (erreur) return <Indisponible titre="Indicateurs financiers" />;
   if (!s) return null;
   const somme = (k: 'volume_depots' | 'volume_retraits' | 'frais' | 'reussies' | 'echouees') => s.parEmf.reduce((x, l) => x + l[k], 0);
   const taux = part(somme('echouees'), somme('reussies') + somme('echouees'));
+  const encaisse = (factures ?? []).filter((f) => f.statut === 'PAYEE').reduce((x, f) => x + f.montant_ttc, 0);
+  const aEncaisser = (factures ?? []).filter((f) => f.statut === 'EMISE').reduce((x, f) => x + f.montant_ttc, 0);
   return (
     <div className="carte">
       <div className="entete-carte">
@@ -97,7 +107,12 @@ export function FinancesNtemo({ jour }: { jour: string }) {
           {s.attentesAnormales.length > 0 && `${s.attentesAnormales.length} opération(s) sans réponse de l’opérateur depuis plus de 15 minutes.`}
         </p>
       )}
-      <p className="doux">Les revenus des abonnements et les commissions de NTÊMO s’ajouteront avec la facturation.</p>
+      {factures && (
+        <p className="doux">
+          Facturation EMF : <strong>{formaterFcfa(encaisse)}</strong> encaissés, <strong>{formaterFcfa(aEncaisser)}</strong> à encaisser ·{' '}
+          <Link to="/admin/facturation">Voir la facturation</Link>
+        </p>
+      )}
     </div>
   );
 }

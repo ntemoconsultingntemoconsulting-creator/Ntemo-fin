@@ -36,8 +36,9 @@ await tableau(s, 'superadmin@demo.local');
 // Les chiffres financiers viennent du registre (Cloud Functions), chargés à part.
 await s.waitForFunction(() => document.body.innerText.includes('déposés par mobile money'), { timeout: 15000 });
 const t = await texte(s);
-for (const attendu of ['clients inscrits', 'identité vérifiée', 'EMF partenaires actifs', 'réclamations résolues sous 48 h', 'taux de défaut des tontines', 'Inscriptions par semaine', 'Clients par niveau', 'Par EMF partenaire', 'Indicateurs financiers · 30 derniers jours', 'déposés par mobile money']) {
-  if (!t.includes(attendu)) throw new Error(`absent du tableau de bord : ${attendu}`);
+// Comparaison sans tenir compte des majuscules : les libellés suivent le design, pas le contenu.
+for (const attendu of ['clients inscrits', 'identité vérifiée', 'EMF partenaires', 'réclamations < 48 h', 'taux de défaut tontines', 'Inscriptions par semaine', 'Clients par niveau', 'Par EMF partenaire', 'Indicateurs financiers · 30 derniers jours', 'déposés par mobile money']) {
+  if (!t.toLowerCase().includes(attendu.toLowerCase())) throw new Error(`absent du tableau de bord : ${attendu}`);
 }
 ok('super admin : indicateurs clés, deux graphiques, tableau par EMF et indicateurs financiers du registre (30 jours)');
 const nbColonnes = await s.$$eval('.colonne', (c) => c.length);
@@ -54,7 +55,7 @@ await s.screenshot({ path: `${OUT}tableau-01-superadmin.png`, fullPage: true });
 const c = await nouvellePage();
 await tableau(c, 'commercial@demo.local');
 const tc = await texte(c);
-ok(`commercial : réclamations ${tc.includes('réclamations traitées') ? 'VISIBLES !' : 'masquées'}, validations ${tc.includes('Validations en attente') ? 'VISIBLES !' : 'masquées'}`);
+ok(`commercial : réclamations ${tc.toLowerCase().includes('réclamations < 48 h') ? 'VISIBLES !' : 'masquées'}, validations ${tc.includes('Validations en attente') ? 'VISIBLES !' : 'masquées'}`);
 
 // Sombre et téléphone.
 const d = await nouvellePage(1280, 900, true);

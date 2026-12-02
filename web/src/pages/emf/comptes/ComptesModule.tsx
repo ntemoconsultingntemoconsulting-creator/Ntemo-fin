@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Route, Routes, useSearchParams } from 'react-router';
 import { useAuth } from '../../../auth/AuthProvider';
+import { CarteIndicateur } from '../../../components/CarteIndicateur';
 import { Onglets } from '../../../components/Onglets';
 import { formaterFcfa } from '../../../lib/format';
 import { clientsDeLEmf, type Client } from '../../../services/clients';
@@ -116,22 +117,10 @@ function OngletComptes({ emfId, noms, voirOperations }: { emfId: string; noms: N
   return (
     <div className="pile">
       <div className="grille-indicateurs grille-indicateurs-larges">
-        <div className="carte indicateur indicateur-principal">
-          <strong>{formaterFcfa(d.totaux.encours_clients)}</strong>
-          <span>encours dû aux clients (épargne, coffres, groupes, retraits en cours)</span>
-        </div>
-        <div className="carte indicateur">
-          <strong>{epargnes.length}</strong>
-          <span>comptes d’épargne ouverts · {coffres.length} coffre(s)</span>
-        </div>
-        <div className="carte indicateur">
-          <strong>{formaterFcfa(d.totaux.tresorerie)}</strong>
-          <span>trésorerie selon le registre (comptes marchands, banque, caisses)</span>
-        </div>
-        <div className="carte indicateur">
-          <strong>{formaterFcfa(d.totaux.produits)}</strong>
-          <span>frais perçus</span>
-        </div>
+        <CarteIndicateur titre="Encours clients" icone="wallet" valeur={formaterFcfa(d.totaux.encours_clients)} meta="encours dû aux clients (épargne, coffres, groupes, retraits en cours)" principal />
+        <CarteIndicateur titre="Comptes" icone="users" valeur={epargnes.length} meta={`comptes d’épargne ouverts · ${coffres.length} coffre(s)`} />
+        <CarteIndicateur titre="Trésorerie" icone="building" valeur={formaterFcfa(d.totaux.tresorerie)} meta="trésorerie selon le registre (comptes marchands, banque, caisses)" iconeVerte />
+        <CarteIndicateur titre="Frais perçus" icone="layers" valeur={formaterFcfa(d.totaux.produits)} meta="frais perçus" />
       </div>
 
       <div className="carte carte-tableau">

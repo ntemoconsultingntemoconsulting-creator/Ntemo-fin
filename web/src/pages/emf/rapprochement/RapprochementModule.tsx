@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Route, Routes, useParams, useSearchParams } from 'react-router';
+import { CarteIndicateur } from '../../../components/CarteIndicateur';
 import { ChampNombre } from '../../../components/Champ';
 import { Colonnes } from '../../../components/Graphiques';
 import { MessageModule, Onglets } from '../../../components/Onglets';
@@ -105,18 +106,9 @@ function ListeJournees() {
   return (
     <div className="pile">
       <div className="grille-indicateurs grille-indicateurs-larges">
-        <div className={`carte indicateur ${aFaire.length ? 'indicateur-alerte' : ''}`}>
-          <strong>{aFaire.length}</strong>
-          <span>journée(s) à rapprocher ou à clôturer</span>
-        </div>
-        <div className={`carte indicateur ${ouverts ? 'indicateur-alerte' : ''}`}>
-          <strong>{ouverts}</strong>
-          <span>écart(s) en attente de justification</span>
-        </div>
-        <div className="carte indicateur">
-          <strong>{derniere ? `${derniere.journee.slice(8, 10)}/${derniere.journee.slice(5, 7)}` : '—'}</strong>
-          <span>dernière journée clôturée</span>
-        </div>
+        <CarteIndicateur titre="À rapprocher" icone="clock" valeur={aFaire.length} meta="journée(s) à rapprocher ou à clôturer" alerte={aFaire.length > 0} />
+        <CarteIndicateur titre="Écarts ouverts" icone="alert" valeur={ouverts} meta="écart(s) en attente de justification" alerte={ouverts > 0} />
+        <CarteIndicateur titre="Dernière clôture" icone="shield" valeur={derniere ? `${derniere.journee.slice(8, 10)}/${derniere.journee.slice(5, 7)}` : '—'} meta="dernière journée clôturée" iconeVerte />
       </div>
 
       <div className="carte carte-tableau">
@@ -559,22 +551,16 @@ function OngletTresorerie() {
         </p>
       )}
       <div className="grille-indicateurs grille-indicateurs-larges">
-        <div className="carte indicateur indicateur-principal">
-          <strong>{derniere?.taux_couverture === null || !derniere ? '—' : `${derniere.taux_couverture.toLocaleString('fr-FR')} %`}</strong>
-          <span>taux de couverture à la dernière clôture{derniere ? ` (${derniere.journee.slice(8, 10)}/${derniere.journee.slice(5, 7)})` : ''}</span>
-        </div>
-        <div className="carte indicateur">
-          <strong>{formaterFcfa(t.registre.encours_clients)}</strong>
-          <span>encours dû aux clients, à l’instant</span>
-        </div>
-        <div className="carte indicateur">
-          <strong>{formaterFcfa(t.registre.mtn)}</strong>
-          <span>compte marchand MTN selon le registre</span>
-        </div>
-        <div className="carte indicateur">
-          <strong>{formaterFcfa(t.registre.airtel)}</strong>
-          <span>compte marchand Airtel selon le registre</span>
-        </div>
+        <CarteIndicateur
+          titre="Couverture"
+          icone="shield"
+          valeur={derniere?.taux_couverture === null || !derniere ? '—' : `${derniere.taux_couverture.toLocaleString('fr-FR')} %`}
+          meta={`taux de couverture à la dernière clôture${derniere ? ` (${derniere.journee.slice(8, 10)}/${derniere.journee.slice(5, 7)})` : ''}`}
+          principal
+        />
+        <CarteIndicateur titre="Encours clients" icone="users" valeur={formaterFcfa(t.registre.encours_clients)} meta="encours dû aux clients, à l’instant" />
+        <CarteIndicateur titre="Marchand MTN" icone="wallet" valeur={formaterFcfa(t.registre.mtn)} meta="compte marchand MTN selon le registre" />
+        <CarteIndicateur titre="Marchand Airtel" icone="wallet" valeur={formaterFcfa(t.registre.airtel)} meta="compte marchand Airtel selon le registre" iconeVerte />
       </div>
 
       {serie.length > 0 ? (

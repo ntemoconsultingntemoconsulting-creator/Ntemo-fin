@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { CarteIndicateur } from '../../../components/CarteIndicateur';
 import { formaterFcfa } from '../../../lib/format';
 import { LIBELLES_FREQUENCE, type Tontine } from '../../../services/groupes';
 import { etatCycle, garantiesARestituer, type Paiement, type StatutCotisation, type StatutTour } from '../../../services/moteurTontine';
@@ -46,24 +47,27 @@ export function TableauCycle({ tontine, paiements, aujourdhui }: { tontine: Tont
   return (
     <div className="pile">
       <div className="grille-indicateurs">
-        <div className="carte indicateur">
-          <strong>{formaterFcfa(tontine.montant_cotisation)}</strong>
-          <span>cotisation {LIBELLES_FREQUENCE[tontine.frequence].toLowerCase()}</span>
-        </div>
-        <div className="carte indicateur">
-          <strong>{formaterFcfa(cagnotte)}</strong>
-          <span>
-            par tour, dont {formaterFcfa(etat.tours[0]?.commission ?? 0)} de commission ({tontine.taux_commission.toLocaleString('fr-FR')} %)
-          </span>
-        </div>
-        <div className="carte indicateur">
-          <strong>{etat.termine ? 'Terminé' : `Tour ${etat.tour_courant} / ${etat.tours.length}`}</strong>
-          <span>{tourCourant ? `${dateFr(tourCourant.date)} · pour ${nom(tourCourant.beneficiaire_uid)}` : 'cycle achevé'}</span>
-        </div>
-        <div className={`carte indicateur ${(etat.taux_defaut ?? 0) > 0 ? 'indicateur-alerte' : ''}`}>
-          <strong>{etat.taux_defaut === null ? '—' : `${etat.taux_defaut} %`}</strong>
-          <span>cotisations échues non payées à temps</span>
-        </div>
+        <CarteIndicateur titre="Cotisation" icone="wallet" valeur={formaterFcfa(tontine.montant_cotisation)} meta={`cotisation ${LIBELLES_FREQUENCE[tontine.frequence].toLowerCase()}`} />
+        <CarteIndicateur
+          titre="Cagnotte"
+          icone="layers"
+          valeur={formaterFcfa(cagnotte)}
+          meta={`par tour, dont ${formaterFcfa(etat.tours[0]?.commission ?? 0)} de commission (${tontine.taux_commission.toLocaleString('fr-FR')} %)`}
+        />
+        <CarteIndicateur
+          titre="Avancement"
+          icone="clock"
+          valeur={etat.termine ? 'Terminé' : `Tour ${etat.tour_courant} / ${etat.tours.length}`}
+          meta={tourCourant ? `${dateFr(tourCourant.date)} · pour ${nom(tourCourant.beneficiaire_uid)}` : 'cycle achevé'}
+          principal
+        />
+        <CarteIndicateur
+          titre="Taux de défaut"
+          icone="alert"
+          valeur={etat.taux_defaut === null ? '—' : `${etat.taux_defaut} %`}
+          meta="cotisations échues non payées à temps"
+          alerte={(etat.taux_defaut ?? 0) > 0}
+        />
       </div>
 
       {aRisque.map((m) => {

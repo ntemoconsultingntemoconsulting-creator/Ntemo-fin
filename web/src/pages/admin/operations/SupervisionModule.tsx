@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Route, Routes, useSearchParams } from 'react-router';
 import { Barres, Colonnes } from '../../../components/Graphiques';
+import { CarteIndicateur } from '../../../components/CarteIndicateur';
 import { Onglets } from '../../../components/Onglets';
 import { formatCompact, formaterFcfa } from '../../../lib/format';
 import { listerEmf, type Emf } from '../../../services/emf';
@@ -178,24 +179,16 @@ function VueEnsemble({ emfs, noms }: { emfs: Emf[]; noms: Noms }) {
           )}
 
           <div className="grille-indicateurs grille-indicateurs-larges">
-            <div className="carte indicateur indicateur-principal">
-              <strong>{formaterFcfa(t.depots)}</strong>
-              <span>déposés par mobile money</span>
-            </div>
-            <div className="carte indicateur">
-              <strong>{formaterFcfa(t.retraits)}</strong>
-              <span>retirés par mobile money</span>
-            </div>
-            <div className="carte indicateur">
-              <strong>{formaterFcfa(t.frais)}</strong>
-              <span>frais perçus par les EMF</span>
-            </div>
-            <div className={`carte indicateur ${(t.tauxEchec ?? 0) >= 10 ? 'indicateur-alerte' : ''}`}>
-              <strong>{t.tauxEchec === null ? '—' : `${t.tauxEchec} %`}</strong>
-              <span>
-                d’échecs · {t.reussies} réussie(s), {t.echouees} échouée(s)
-              </span>
-            </div>
+            <CarteIndicateur titre="Dépôts" icone="activity" valeur={formaterFcfa(t.depots)} meta="déposés par mobile money" principal />
+            <CarteIndicateur titre="Retraits" icone="wallet" valeur={formaterFcfa(t.retraits)} meta="retirés par mobile money" />
+            <CarteIndicateur titre="Frais perçus" icone="layers" valeur={formaterFcfa(t.frais)} meta="frais perçus par les EMF" iconeVerte />
+            <CarteIndicateur
+              titre="Taux d’échec"
+              icone="alert"
+              valeur={t.tauxEchec === null ? '—' : `${t.tauxEchec} %`}
+              meta={`d’échecs · ${t.reussies} réussie(s), ${t.echouees} échouée(s)`}
+              alerte={(t.tauxEchec ?? 0) >= 10}
+            />
           </div>
 
           <div className="grille-graphiques">

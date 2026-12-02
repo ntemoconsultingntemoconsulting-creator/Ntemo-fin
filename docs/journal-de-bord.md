@@ -14,12 +14,14 @@ Le plan général (12 étapes pour l'interface web) se trouve dans [analyse-mode
 | 2 | EMF partenaires : fiche, paramètres, plafonds KYC, frais, agences, comptes, convention | ✅ Terminée |
 | 3 | Offres et commissions, TVA, documents légaux, FAQ, annonces | ✅ Terminée |
 | 4 | Clients et KYC dans le portail EMF | ✅ Terminée |
-| 5 | Registre financier (cœur, PostgreSQL) | 🟡 Partie 1 terminée : le registre et ses garanties |
+| 5 | Registre financier (cœur PostgreSQL, Cloud Functions, comptes et supervision) | 🟡 Terminée côté web et local (mise en ligne Blaze / Cloud SQL et écritures depuis le site à venir) |
 | 6 | Tontines et collectes : moteur, supervision EMF, litiges | ✅ Terminée (lecture ; création depuis l'application mobile) |
 | 7 | Validations à deux personnes dans le portail EMF | ✅ Terminée (signature et refus ; exécution par le serveur) |
 | 8 | Réclamations : support NTÊMO et escalade à l'EMF | ✅ Terminée |
+| 9 | Rapprochement quotidien et trésorerie des EMF | ✅ Terminée côté EMF (vue globale NTÊMO / audit à ajouter) |
 | 10 | Conformité anti-blanchiment : détection, alertes, déclarations | ✅ Terminée (détection exécutée par le serveur) |
-| 5 (suite), 9, 11, 12 | Mise en ligne du registre, écrans des opérations, rapprochement, facturation, tableaux de bord | À venir |
+| 11 | Commissions et facturation des EMF (relevés, factures TVA, paiements) | ✅ Terminée (avoirs et envoi par e-mail à venir) |
+| 12 | Tableaux de bord (NTÊMO, EMF, Audit), rapports CSV, ambassadeurs | ✅ Terminée (journalisation des exports CSV par Cloud Function à ajouter) |
 
 ---
 
@@ -770,6 +772,67 @@ Comme pour le registre, ces règles ne dépendent pas seulement de l'écran : **
 
 ---
 
+## Étape 11 : les commissions et la facturation des EMF (29/11/2026)
+
+### Le principe
+
+Chaque mois, NTÊMO facture à chaque EMF partenaire deux choses, selon la convention signée :
+1. **Sa part des commissions** prélevées sur les tours de tontine et les retraits de collecte. On prend le montant **réellement prélevé**, inscrit dans le registre, et non un montant recalculé. La part de NTÊMO est fixée par la convention (40 % pour EMF Démo). Elle est arrondie au franc inférieur, et le franc restant revient à l'EMF.
+2. **La licence de la plateforme :** un forfait mensuel, un prix par client actif (un compte qui a bougé dans le mois), ou les deux.
+
+### Le circuit
+
+1. **NTÊMO établit le relevé** d'un mois terminé. Il est d'abord enregistré en brouillon, invisible pour l'EMF.
+2. **NTÊMO le vérifie,** puis l'envoie à l'EMF.
+3. **L'EMF voit le détail,** opération par opération, puis :
+   - soit il **valide** : **la facture est émise immédiatement** ;
+   - soit il **conteste** en expliquant pourquoi (20 caractères au moins).
+4. **En cas de contestation,** NTÊMO annule le relevé. Ses opérations redeviennent facturables, et NTÊMO établit un relevé corrigé.
+5. **NTÊMO enregistre le paiement** de la facture (date et référence du virement), ou l'annule avec un motif.
+
+### La facture
+
+- **Elle comporte les mentions obligatoires :**
+  - émetteur : raison sociale, adresse, RCCM et NIU de NTÊMO ;
+  - destinataire : l'EMF, avec son agrément COBAC ;
+  - numéro, dates d'émission et d'échéance, période facturée ;
+  - lignes, total HT, **TVA à 18,9 %**, total TTC ;
+  - conditions de paiement et coordonnées bancaires.
+- **L'identité de NTÊMO** se renseigne dans « Offres et commissions », onglet « TVA et facturation ». Tant qu'elle n'est pas renseignée, aucune facture ne peut être émise.
+- **La facture peut être imprimée ou enregistrée en PDF** depuis le navigateur. À l'impression, le menu et les boutons disparaissent.
+
+### Les garanties, imposées par la base
+
+- **Numérotation continue, sans trou ni doublon** (NTF-2026-00001, 00002…). Deux validations au même instant reçoivent deux numéros consécutifs, et réserver un numéro sans émettre de facture est refusé.
+- **Une facture émise est figée.** Seuls son paiement ou son annulation s'enregistrent. Une facture annulée garde son numéro ; un avoir sera à établir en comptabilité.
+- **Une opération n'est facturée qu'une fois.**
+- **Le contenu d'un relevé ne change plus** après son envoi.
+- **Pas de relevé pour le mois en cours.**
+
+### Qui fait quoi
+
+- **L'administration NTÊMO** établit, envoie et annule les relevés, et enregistre les paiements.
+- **Le gestionnaire de l'EMF** voit ses relevés une fois envoyés, les valide ou les conteste, et consulte ses factures.
+- **L'auditeur** consulte, côté serveur.
+- **Chaque étape est inscrite au journal d'audit.**
+
+### Comment c'est vérifié
+
+- **51 tests du serveur,** dont 10 nouveaux. Ils couvrent les calculs, le circuit complet, la validation simultanée de deux relevés et les tentatives de contournement en SQL direct.
+- **86 tests des règles de sécurité,** dont un nouveau sur l'identité de NTÊMO.
+- **Un parcours de 12 vérifications** (`parcours-facturation.mjs`). Il suit le relevé d'octobre d'EMF Démo : établi, envoyé, contesté, annulé, rétabli, puis validé. La facture NTF-2026-00003 est émise (27 760 FCFA HT, TVA 5 247 FCFA, 33 007 FCFA TTC), puis payée. Il vérifie aussi les droits, les 7 étapes inscrites au journal et l'affichage sur téléphone.
+- **Les données de démonstration** contiennent maintenant 100 jours d'activité, avec une tontine et une collecte. Les relevés d'août et de septembre sont facturés, et celui d'août est payé.
+- **Les douze parcours rejoués** sur des données neuves : 110 vérifications, aucune erreur.
+
+### Ce qui reste
+
+- **Les avoirs** (annulation comptable d'une facture déjà émise).
+- **L'envoi des factures par e-mail,** et un PDF signé.
+- **Les factures d'abonnement des clients** (offres payantes) : elles viendront avec l'application mobile et le paiement des abonnements.
+- **À valider avec le fiscaliste :** le taux de TVA, les mentions obligatoires et le traitement des avoirs.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -813,6 +876,7 @@ node parcours-tableau-emf.mjs
 node parcours-audit.mjs
 node parcours-registre.mjs
 node parcours-rapprochement.mjs
+node parcours-facturation.mjs
 # Puis ceux qui modifient les données (dossiers validés, réclamations traitées…) :
 node parcours-reclamations.mjs
 node parcours-kyc.mjs

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CarteIndicateur } from '../../../components/CarteIndicateur';
 import { Champ, ChampNombre } from '../../../components/Champ';
 import { CarteEdition } from '../../../components/Edition';
 import { MessageModule } from '../../../components/Onglets';
@@ -74,26 +75,11 @@ export function AmbassadeursModule() {
       <MessageModule message={message} />
 
       <div className="grille-indicateurs">
-        <div className="carte indicateur">
-          <strong>{lignes.filter((l) => l.a.statut === 'ACTIF').length}</strong>
-          <span>ambassadeurs actifs</span>
-        </div>
-        <div className="carte indicateur">
-          <strong>{total.inscrits}</strong>
-          <span>clients parrainés</span>
-        </div>
-        <div className="carte indicateur">
-          <strong>{total.inscrits ? `${Math.round((total.verifies / total.inscrits) * 100)} %` : '—'}</strong>
-          <span>dont identité vérifiée ({total.verifies})</span>
-        </div>
-        <div className="carte indicateur">
-          <strong>{inscritsSansParrain(clients)}</strong>
-          <span>clients venus sans parrain</span>
-        </div>
-        <div className="carte indicateur">
-          <strong>{formaterFcfa(total.prime)}</strong>
-          <span>primes acquises</span>
-        </div>
+        <CarteIndicateur titre="Réseau actif" icone="users" valeur={lignes.filter((l) => l.a.statut === 'ACTIF').length} meta="ambassadeurs actifs" principal />
+        <CarteIndicateur titre="Parrainages" icone="activity" valeur={total.inscrits} meta="clients parrainés" />
+        <CarteIndicateur titre="Taux KYC" icone="shield" valeur={total.inscrits ? `${Math.round((total.verifies / total.inscrits) * 100)} %` : '—'} meta={`dont identité vérifiée (${total.verifies})`} iconeVerte />
+        <CarteIndicateur titre="Direct" icone="layers" valeur={inscritsSansParrain(clients)} meta="clients venus sans parrain" />
+        <CarteIndicateur titre="Primes" icone="wallet" valeur={formaterFcfa(total.prime)} meta="primes acquises" />
       </div>
 
       {edition && (

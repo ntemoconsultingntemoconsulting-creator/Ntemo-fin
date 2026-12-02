@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { collection, getDocs, type Timestamp } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { estRole, ROLE_LIBELLES, type Role } from '../../auth/roles';
+import { UiIcon } from '../../components/UiIcon';
 import { formaterDateHeure } from '../../lib/format';
 
 interface MembrePersonnel {
@@ -63,6 +64,10 @@ export function PersonnelPage() {
     );
   }, [membres, recherche, organisation, voirDesactives]);
 
+  const actifs = membres.filter((m) => m.statut === 'ACTIF').length;
+  const invites = membres.filter((m) => m.statut === 'INVITE').length;
+  const ntemo = membres.filter((m) => m.organisation === 'NTEMO' && m.statut !== 'DESACTIVE').length;
+
   return (
     <section>
       <div className="entete-page">
@@ -74,10 +79,46 @@ export function PersonnelPage() {
         </div>
       </div>
 
+      <div className="grille-indicateurs grille-indicateurs-larges" style={{ marginBottom: '1rem' }}>
+        <div className="carte indicateur indicateur-principal">
+          <div className="indicateur-entete">
+            <span className="indicateur-titre">Comptes actifs</span>
+            <span className="indicateur-icone">
+              <UiIcon nom="users" taille={18} />
+            </span>
+          </div>
+          <strong>{actifs}</strong>
+          <span className="indicateur-meta">sur {membres.length} compte(s) enregistré(s)</span>
+        </div>
+        <div className="carte indicateur">
+          <div className="indicateur-entete">
+            <span className="indicateur-titre">Équipe NTÊMO</span>
+            <span className="indicateur-icone">
+              <UiIcon nom="shield" taille={18} />
+            </span>
+          </div>
+          <strong>{ntemo}</strong>
+          <span className="indicateur-meta">administrateurs et support</span>
+        </div>
+        <div className="carte indicateur">
+          <div className="indicateur-entete">
+            <span className="indicateur-titre">Invitations en attente</span>
+            <span className="indicateur-icone indicateur-icone-vert">
+              <UiIcon nom="clock" taille={18} />
+            </span>
+          </div>
+          <strong>{invites}</strong>
+          <span className="indicateur-meta">première connexion attendue</span>
+        </div>
+      </div>
+
       <div className="carte carte-info">
-        <p>
-          <strong>Ajouter ou modifier un rôle</strong> se fait pour l’instant avec l’outil
-          d’administration (la modification depuis cet écran arrivera avec les Cloud Functions) :
+        <p className="titre-avec-icone">
+          <UiIcon nom="info" taille={18} />
+          <span>
+            <strong>Ajouter ou modifier un rôle</strong> se fait pour l’instant avec l’outil
+            d’administration (la modification depuis cet écran arrivera avec les Cloud Functions) :
+          </span>
         </p>
         <pre>
           node admin-tools/definir-role.mjs --projet &lt;ID&gt; --email &lt;email&gt; --roles GESTIONNAIRE_EMF --emf &lt;id_emf&gt; --prenoms … --nom …
@@ -85,13 +126,16 @@ export function PersonnelPage() {
       </div>
 
       <div className="barre-filtres">
-        <input
-          type="search"
-          placeholder="Rechercher un nom, un e-mail, un EMF…"
-          aria-label="Rechercher"
-          value={recherche}
-          onChange={(e) => setRecherche(e.target.value)}
-        />
+        <div className="champ-recherche">
+          <UiIcon nom="search" taille={16} />
+          <input
+            type="search"
+            placeholder="Rechercher un nom, un e-mail, un EMF…"
+            aria-label="Rechercher"
+            value={recherche}
+            onChange={(e) => setRecherche(e.target.value)}
+          />
+        </div>
         <select
           aria-label="Organisation"
           value={organisation}

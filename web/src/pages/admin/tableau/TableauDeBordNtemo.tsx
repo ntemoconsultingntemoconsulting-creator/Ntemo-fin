@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useAuth } from '../../../auth/AuthProvider';
 import { Barres, Colonnes } from '../../../components/Graphiques';
 import { FinancesNtemo } from '../../../components/IndicateursFinanciers';
+import { UiIcon } from '../../../components/UiIcon';
 import { indicateurs as indicateursReclamations, formaterDuree } from '../../../services/reclamationsRegles';
 import { aujourdhui } from '../../../services/referentielEmf';
 import { parNiveau, parSemaine, part } from '../../../services/tableauDeBord';
@@ -66,9 +67,28 @@ export function TableauDeBordNtemo() {
   const prenom = session?.fiche?.prenoms ?? '';
 
   return (
-    <section>
-      <h1>Bonjour{prenom ? ` ${prenom}` : ''}</h1>
-      <p className="sous-titre">Tableau de bord de la plateforme · données au {jourMois(jour)}/{jour.slice(0, 4)}</p>
+    <section className="dashboard">
+      <div className="entete-dashboard">
+        <div>
+          <h1>Bonjour{prenom ? ` ${prenom}` : ''}</h1>
+          <p className="sous-titre">Tableau de bord de la plateforme · données au {jourMois(jour)}/{jour.slice(0, 4)}</p>
+        </div>
+        <div className="actions-rapides">
+          <Link to="/admin/emf" className="btn btn-primaire">
+            <UiIcon nom="building" taille={16} />
+            <span>EMF partenaires</span>
+          </Link>
+          <Link to="/admin/operations" className="btn btn-secondaire">
+            <UiIcon nom="activity" taille={16} />
+            <span>Supervision</span>
+          </Link>
+          <Link to="/admin/facturation" className="btn btn-secondaire">
+            <UiIcon nom="wallet" taille={16} />
+            <span>Facturation</span>
+          </Link>
+        </div>
+      </div>
+
       {erreur && <p className="alerte alerte-erreur">Impossible de charger le tableau de bord.</p>}
       {!calc && !erreur && <p className="doux">Chargement…</p>}
 
@@ -77,7 +97,10 @@ export function TableauDeBordNtemo() {
           {/* Points d'attention : ce qui demande une action aujourd'hui. */}
           {((calc.rec?.enRetard ?? 0) > 0 || calc.aRisque.length > 0 || (calc.validationsEnAttente ?? 0) > 0) && (
             <div className="carte carte-attention">
-              <h2>À surveiller aujourd’hui</h2>
+              <h2 className="titre-avec-icone">
+                <UiIcon nom="alert" taille={18} />
+                <span>À surveiller aujourd’hui</span>
+              </h2>
               <ul>
                 {(calc.rec?.enRetard ?? 0) > 0 && (
                   <li>
@@ -97,36 +120,66 @@ export function TableauDeBordNtemo() {
           <div className="grille-indicateurs grille-indicateurs-larges">
             {d.clients && (
               <div className="carte indicateur indicateur-principal">
+                <div className="indicateur-entete">
+                  <span className="indicateur-titre">Clients inscrits</span>
+                  <span className="indicateur-icone">
+                    <UiIcon nom="users" taille={18} />
+                  </span>
+                </div>
                 <strong>{calc.clients.length.toLocaleString('fr-FR')}</strong>
-                <span>clients inscrits · +{calc.nouveaux30} en 30 jours</span>
+                <span className="indicateur-meta">+{calc.nouveaux30} en 30 jours</span>
               </div>
             )}
             {d.clients && (
               <div className="carte indicateur">
+                <div className="indicateur-entete">
+                  <span className="indicateur-titre">Identité vérifiée</span>
+                  <span className="indicateur-icone">
+                    <UiIcon nom="shield" taille={18} />
+                  </span>
+                </div>
                 <strong>{part(calc.verifies, calc.clients.length) ?? '—'} %</strong>
-                <span>identité vérifiée ({calc.verifies})</span>
+                <span className="indicateur-meta">{calc.verifies} client(s) KYC ≥ 2</span>
               </div>
             )}
             {d.emfs && (
-              <div className="carte indicateur">
+              <div className={`carte indicateur ${!d.clients ? 'indicateur-principal' : ''}`}>
+                <div className="indicateur-entete">
+                  <span className="indicateur-titre">EMF partenaires</span>
+                  <span className="indicateur-icone">
+                    <UiIcon nom="building" taille={18} />
+                  </span>
+                </div>
                 <strong>{d.emfs.filter((e) => e.statut === 'ACTIF').length}</strong>
-                <span>EMF partenaires actifs · {d.emfs.filter((e) => e.statut === 'EN_ONBOARDING').length} en intégration</span>
+                <span className="indicateur-meta">actifs · {d.emfs.filter((e) => e.statut === 'EN_ONBOARDING').length} en intégration</span>
               </div>
             )}
             {calc.rec && (
               <div className={`carte indicateur ${calc.rec.enRetard > 0 ? 'indicateur-alerte' : ''}`}>
+                <div className="indicateur-entete">
+                  <span className="indicateur-titre">Réclamations &lt; 48 h</span>
+                  <span className="indicateur-icone">
+                    <UiIcon nom="clock" taille={18} />
+                  </span>
+                </div>
                 <strong>{calc.rec.tauxDansLeDelai === null ? '—' : `${calc.rec.tauxDansLeDelai} %`}</strong>
-                <span>
-                  réclamations résolues sous 48 h · {calc.rec.ouvertes} en cours
-                  {calc.rec.enRetard > 0 && <span className="texte-alerte">, dont {calc.rec.enRetard} en retard</span>}
-                  {calc.rec.delaiMoyenMinutes !== null && ` · délai moyen ${formaterDuree(calc.rec.delaiMoyenMinutes)}`}
+                <span className="indicateur-meta">
+                  {calc.rec.ouvertes} en cours
+                  {calc.rec.enRetard > 0 && <span className="texte-alerte"> · {calc.rec.enRetard} en retard</span>}
+                  {calc.rec.delaiMoyenMinutes !== null && ` · moy. ${formaterDuree(calc.rec.delaiMoyenMinutes)}`}
                 </span>
               </div>
             )}
             {d.tontines && (
               <div className={`carte indicateur ${(calc.tauxDefaut ?? 0) > 0 ? 'indicateur-alerte' : ''}`}>
+                <div className="indicateur-entete">
+                  <span className="indicateur-titre">Taux de défaut tontines</span>
+                  <span className="indicateur-icone">
+                    <UiIcon nom="alert" taille={18} />
+                  </span>
+                </div>
                 <strong>{calc.tauxDefaut === null ? '—' : `${calc.tauxDefaut} %`}</strong>
-                <span>taux de défaut des tontines · {calc.tontinesActives.length} en cours</span>
+                <span className="indicateur-meta">{calc.tontinesActives.length} tontine(s) en cours</span>
               </div>
             )}
           </div>
@@ -158,14 +211,20 @@ export function TableauDeBordNtemo() {
             </div>
           )}
 
+          {session?.roles.some((r) => r === 'SUPER_ADMIN' || r === 'ADMIN_NTEMO') && <FinancesNtemo jour={jour} />}
+
           {d.emfs && (
             <div className="carte">
-              <h2>Par EMF partenaire</h2>
+              <div className="entete-carte">
+                <h2>Par EMF partenaire</h2>
+                <Link to="/admin/emf">Gérer les EMF</Link>
+              </div>
               <div className="carte-tableau">
                 <table className="tableau tableau-compact">
                   <thead>
                     <tr>
                       <th>EMF</th>
+                      <th>Statut</th>
                       {d.clients && <th>Clients</th>}
                       {d.clients && <th>Identité vérifiée</th>}
                       {d.tontines && <th>Tontines en cours</th>}
@@ -174,26 +233,36 @@ export function TableauDeBordNtemo() {
                     </tr>
                   </thead>
                   <tbody>
-                    {calc.parEmf.map((l) => (
-                      <tr key={l.emf.code}>
-                        <td>
-                          <strong>{l.emf.sigle}</strong>
-                          <div className="doux">{l.emf.statut === 'ACTIF' ? 'Actif' : l.emf.statut === 'EN_ONBOARDING' ? 'En intégration' : l.emf.statut}</div>
+                    {calc.parEmf.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="vide">
+                          Aucun EMF partenaire enregistré pour le moment.
                         </td>
-                        {d.clients && <td>{l.clients}</td>}
-                        {d.clients && <td>{l.clients ? `${l.verifies} (${part(l.verifies, l.clients)} %)` : '—'}</td>}
-                        {d.tontines && <td>{l.tontines}</td>}
-                        {d.reclamations && <td>{l.reclamations}</td>}
-                        {d.validations && <td>{l.validations}</td>}
                       </tr>
-                    ))}
+                    ) : (
+                      calc.parEmf.map((l) => (
+                        <tr key={l.emf.code}>
+                          <td>
+                            <strong>{l.emf.sigle}</strong>
+                          </td>
+                          <td>
+                            <span className={`pastille ${l.emf.statut === 'ACTIF' ? 'pastille-ok' : 'pastille-avert'}`}>
+                              {l.emf.statut === 'ACTIF' ? 'Actif' : l.emf.statut === 'EN_ONBOARDING' ? 'En intégration' : l.emf.statut}
+                            </span>
+                          </td>
+                          {d.clients && <td>{l.clients}</td>}
+                          {d.clients && <td>{l.clients ? `${l.verifies} (${part(l.verifies, l.clients)} %)` : '—'}</td>}
+                          {d.tontines && <td>{l.tontines}</td>}
+                          {d.reclamations && <td>{l.reclamations}</td>}
+                          {d.validations && <td>{l.validations}</td>}
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
             </div>
           )}
-
-          {session?.roles.some((r) => r === 'SUPER_ADMIN' || r === 'ADMIN_NTEMO') && <FinancesNtemo jour={jour} />}
         </div>
       )}
     </section>

@@ -85,6 +85,20 @@ export interface ParametresFiscaux {
   taux_tva: number;
 }
 
+/** Identité de NTÊMO portée sur les factures aux EMF [FAC-05] (parametres_plateforme/societe). */
+export interface IdentiteSociete {
+  raison_sociale: string;
+  forme_juridique: string | null;
+  adresse: string;
+  ville: string;
+  rccm: string;
+  niu: string;
+  telephone: string | null;
+  email: string | null;
+  coordonnees_bancaires: string | null;
+  delai_paiement_jours: number;
+}
+
 // ---------- Accès aux données ----------
 
 export const COLLECTIONS_PLATEFORME = {
@@ -101,7 +115,7 @@ export type CollectionPlateforme = keyof typeof COLLECTIONS_PLATEFORME;
 export interface TypesPlateforme {
   offres: Offre;
   regles_commission: RegleCommission;
-  parametres_plateforme: ParametresFiscaux;
+  parametres_plateforme: ParametresFiscaux | IdentiteSociete;
   documents_legaux: DocumentLegal;
   faq: QuestionFaq;
   annonces: Annonce;
@@ -130,6 +144,11 @@ export async function lireParametresFiscaux(): Promise<ParametresFiscaux & { def
   return snap.exists()
     ? { ...sansMeta<ParametresFiscaux>(snap.data()), defini: true }
     : { taux_tva: TAUX_TVA_PAR_DEFAUT, defini: false };
+}
+
+export async function lireIdentiteSociete(): Promise<IdentiteSociete | null> {
+  const snap = await getDoc(doc(base(), 'parametres_plateforme', 'societe'));
+  return snap.exists() ? sansMeta<IdentiteSociete>(snap.data()) : null;
 }
 
 /** L'objet visé par le journal : le TYPE pour un document légal (voir firestore.rules), l'identifiant sinon. */

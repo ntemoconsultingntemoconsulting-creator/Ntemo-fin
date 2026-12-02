@@ -53,10 +53,10 @@ await connexion(g, 'gestionnaire@demo.local');
 await aller(g, '/emf/comptes');
 await texteVisible(g, 'Paul MAKAYA');
 const tc = await texte(g);
-for (const x of ['1 955 800 FCFA', 'EMFD-000102', 'EMFD-000087', '1 652 950 FCFA', '45 000 FCFA', 'Compte marchand MTN', 'Compte marchand Airtel']) {
+for (const x of ['2 846 900 FCFA', 'EMFD-000102', 'EMFD-000087', '2 257 550 FCFA', '45 000 FCFA', 'Compte marchand MTN', 'Compte marchand Airtel']) {
   if (!tc.includes(x)) throw new Error(`comptes : absent ${x}`);
 }
-ok('comptes : encours dû aux clients 1 955 800 FCFA (épargne + coffre), comptes de Paul et Sarah, comptes marchands de l’EMF');
+ok('comptes : encours dû aux clients 2 846 900 FCFA (épargne, coffre, groupes), comptes de Paul et Sarah, comptes marchands de l’EMF');
 await capture(g, 'comptes');
 
 await cliquer(g, '//tr[.//strong[normalize-space()="Sarah LOEMBA"]]//button[normalize-space()="Opérations"]');

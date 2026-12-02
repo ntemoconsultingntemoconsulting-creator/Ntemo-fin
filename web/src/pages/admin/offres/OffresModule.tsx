@@ -4,6 +4,7 @@ import { aUnRole, ROLES } from '../../../auth/roles';
 import { Champ, ChampCase, ChampNombre, ChampSelect } from '../../../components/Champ';
 import { CarteEdition, PastilleActif, ouNull, ouVide } from '../../../components/Edition';
 import { MessageModule, Onglets } from '../../../components/Onglets';
+import { UiIcon } from '../../../components/UiIcon';
 import { formaterFcfa } from '../../../lib/format';
 import {
   LIBELLES_TYPE_COMMISSION,
@@ -25,7 +26,7 @@ import {
   type Droits,
   type Offre,
 } from '../../../services/offres';
-import { enregistrerPlateforme, lireParametresFiscaux } from '../../../services/plateforme';
+import { enregistrerPlateforme, lireIdentiteSociete, lireParametresFiscaux, type IdentiteSociete } from '../../../services/plateforme';
 import { aujourdhui, MOTIF_DATE, sansId } from '../../../services/referentielEmf';
 import { useCollectionPlateforme, useMessage, type Signaler } from '../plateforme/usePlateforme';
 
@@ -66,7 +67,7 @@ export function OffresModule() {
         onglets={[
           { id: 'offres', libelle: 'Offres d’abonnement' },
           { id: 'commissions', libelle: 'Commissions' },
-          { id: 'fiscalite', libelle: 'TVA' },
+          { id: 'fiscalite', libelle: 'TVA et facturation' },
         ]}
         actif={onglet}
         onChange={(o) => {
@@ -87,6 +88,7 @@ export function OffresModule() {
           />
         )}
       </div>
+      {onglet === 'fiscalite' && <CarteIdentite peutModifier={peutModifier} signaler={signaler} />}
     </section>
   );
 }
@@ -124,12 +126,49 @@ function OngletOffres({ peutModifier, signaler, tauxTva }: { peutModifier: boole
     }
   }
 
+  const actives = offres.filter((o) => o.actif).length;
+
   return (
     <div className="pile">
-      <p className="doux">
-        Prix saisis <strong>hors taxes</strong> ; le prix TTC est calculé avec la TVA de {(tauxTva * 100).toLocaleString('fr-FR')} %. Les
-        droits de chaque offre sont des réglages : on peut les ajuster pendant le pilote sans redéveloppement.
-        Commission de 1 % sur chaque tour de tontine et chaque collecte, quelle que soit l’offre (onglet Commissions).
+      <div className="grille-indicateurs grille-indicateurs-larges">
+        <div className="carte indicateur">
+          <div className="indicateur-entete">
+            <span className="indicateur-titre">Offres actives</span>
+            <span className="indicateur-icone">
+              <UiIcon nom="layers" taille={18} />
+            </span>
+          </div>
+          <strong>{actives}</strong>
+          <span className="indicateur-meta">sur {offres.length} formule(s) configurée(s)</span>
+        </div>
+        <div className="carte indicateur">
+          <div className="indicateur-entete">
+            <span className="indicateur-titre">TVA appliquée</span>
+            <span className="indicateur-icone">
+              <UiIcon nom="wallet" taille={18} />
+            </span>
+          </div>
+          <strong>{(tauxTva * 100).toLocaleString('fr-FR')} %</strong>
+          <span className="indicateur-meta">calcul automatique du prix TTC</span>
+        </div>
+        <div className="carte indicateur">
+          <div className="indicateur-entete">
+            <span className="indicateur-titre">Commission standard</span>
+            <span className="indicateur-icone indicateur-icone-vert">
+              <UiIcon nom="activity" taille={18} />
+            </span>
+          </div>
+          <strong>1 %</strong>
+          <span className="indicateur-meta">sur chaque tour de tontine et collecte</span>
+        </div>
+      </div>
+
+      <p className="doux titre-avec-icone note-offres">
+        <UiIcon nom="info" taille={16} />
+        <span>
+          Prix saisis <strong>hors taxes</strong> ; le prix TTC inclut la TVA de {(tauxTva * 100).toLocaleString('fr-FR')} %. Les
+          droits de chaque offre sont ajustables sans redéveloppement.
+        </span>
       </p>
 
       {offres.length === 0 && (
@@ -159,25 +198,28 @@ function OngletOffres({ peutModifier, signaler, tauxTva }: { peutModifier: boole
         {offres.map((o) => (
           <article key={o.id} className={`carte-offre ${COULEURS_OFFRE[o.code] ?? ''} ${o.actif ? '' : 'inactive'}`}>
             <header>
+              <span className="offre-cible">{o.cible === 'COMMUNAUTE' ? 'Communautés' : 'Particuliers'}</span>
               <h3>{o.nom}</h3>
               <span className="prix">{o.prix_mensuel_ht === 0 ? (o.code === 'GRATUIT' ? '0 FCFA' : 'Prix à fixer') : `${formaterFcfa(o.prix_mensuel_ht)} HT / mois`}</span>
               {o.prix_mensuel_ht > 0 && <span className="prix-ttc">{formaterFcfa(prixTtc(o.prix_mensuel_ht, tauxTva))} TTC</span>}
             </header>
             <div className="corps-offre">
-              <p className="doux">{o.description}</p>
+              <p className="offre-description">{o.description}</p>
               <ul className="liste-droits">
                 {CATALOGUE_DROITS.filter((d) => droitAccorde(d, o.droits[d.code])).map((d) => (
                   <li key={d.code}>
-                    {d.libelle}
-                    {d.type === 'limite' && <strong> : {decrireDroit(d, o.droits[d.code])}</strong>}
+                    <span className="droit-coche" aria-hidden="true">✓</span>
+                    <span>
+                      {d.libelle}
+                      {d.type === 'limite' && <strong> : {decrireDroit(d, o.droits[d.code])}</strong>}
+                    </span>
                   </li>
                 ))}
               </ul>
               <div className="pied-offre">
                 <PastilleActif actif={o.actif} />
-                <span className="doux">{o.cible === 'COMMUNAUTE' ? 'Communautés' : 'Particuliers'}</span>
                 {peutModifier && !edition && (
-                  <button type="button" className="btn-lien" onClick={() => setEdition(sansId(o))}>
+                  <button type="button" className="btn btn-secondaire btn-petit" onClick={() => setEdition(sansId(o))}>
                     Modifier
                   </button>
                 )}
@@ -194,7 +236,7 @@ function OngletOffres({ peutModifier, signaler, tauxTva }: { peutModifier: boole
 
 function TableauComparatif({ offres }: { offres: Offre[] }) {
   return (
-    <>
+    <div className="pile">
       <h3>Comparatif des droits</h3>
       <div className="carte-tableau">
         <table className="tableau tableau-compact">
@@ -213,8 +255,16 @@ function TableauComparatif({ offres }: { offres: Offre[] }) {
                 {offres.map((o) => {
                   const texte = decrireDroit(d, o.droits[d.code]);
                   return (
-                    <td key={o.code} className={texte === 'Non' ? 'doux' : ''}>
-                      {texte}
+                    <td key={o.code}>
+                      {texte === 'Oui' ? (
+                        <span className="texte-ok" aria-label="Inclus">✓</span>
+                      ) : texte === 'Illimité' ? (
+                        <span className="comparatif-illimite">Illimité</span>
+                      ) : texte === 'Non' ? (
+                        <span className="doux">—</span>
+                      ) : (
+                        <strong>{texte}</strong>
+                      )}
                     </td>
                   );
                 })}
@@ -223,7 +273,7 @@ function TableauComparatif({ offres }: { offres: Offre[] }) {
           </tbody>
         </table>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -625,6 +675,120 @@ function OngletFiscalite({
             }}
           >
             {envoi ? 'Enregistrement…' : 'Enregistrer le taux'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- Identité de NTÊMO sur les factures ----------
+
+/** Mentions légales et conditions de paiement imprimées sur chaque facture aux EMF [FAC-05]. */
+function CarteIdentite({ peutModifier, signaler }: { peutModifier: boolean; signaler: Signaler }) {
+  const [avant, setAvant] = useState<IdentiteSociete | null | undefined>(undefined);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    lireIdentiteSociete()
+      .then(setAvant)
+      .catch(() => setAvant(null));
+  }, [version]);
+  if (avant === undefined) return null;
+  return <FormulaireIdentite key={version} avant={avant} peutModifier={peutModifier} signaler={signaler} onEnregistre={() => setVersion((v) => v + 1)} />;
+}
+
+function FormulaireIdentite({
+  avant,
+  peutModifier,
+  signaler,
+  onEnregistre,
+}: {
+  avant: IdentiteSociete | null;
+  peutModifier: boolean;
+  signaler: Signaler;
+  onEnregistre: () => void;
+}) {
+  const [v, setV] = useState<IdentiteSociete>(
+    avant ?? { raison_sociale: '', forme_juridique: null, adresse: '', ville: 'Brazzaville', rccm: '', niu: '', telephone: null, email: null, coordonnees_bancaires: null, delai_paiement_jours: 30 },
+  );
+  const [tentative, setTentative] = useState(false);
+  const [envoi, setEnvoi] = useState(false);
+  const maj = (k: keyof IdentiteSociete) => (x: string) => setV({ ...v, [k]: x });
+  const erreurs: Partial<Record<keyof IdentiteSociete, string>> = {};
+  if (v.raison_sociale.trim().length < 2) erreurs.raison_sociale = 'Obligatoire.';
+  if (v.adresse.trim().length < 3) erreurs.adresse = 'Obligatoire.';
+  if (v.ville.trim().length < 2) erreurs.ville = 'Obligatoire.';
+  if (v.rccm.trim().length < 3) erreurs.rccm = 'Obligatoire sur une facture.';
+  if (v.niu.trim().length < 3) erreurs.niu = 'Obligatoire sur une facture.';
+  if (!Number.isInteger(v.delai_paiement_jours) || v.delai_paiement_jours < 0 || v.delai_paiement_jours > 120) erreurs.delai_paiement_jours = 'Entre 0 et 120 jours.';
+  const visibles = tentative ? erreurs : {};
+
+  return (
+    <div className="carte">
+      <h2>Identité de NTÊMO sur les factures</h2>
+      <p className="doux">
+        Ces mentions sont reprises sur chaque facture émise aux EMF. Une facture déjà émise garde les mentions du jour de son émission.
+      </p>
+      {!avant && <p className="alerte alerte-avertissement">Non renseignée : les EMF ne peuvent pas encore valider de relevé (aucune facture ne peut être émise).</p>}
+      <div className="grille-champs">
+        <Champ libelle="Raison sociale" required valeur={v.raison_sociale} onChange={maj('raison_sociale')} erreur={visibles.raison_sociale} disabled={!peutModifier} />
+        <Champ libelle="Forme juridique" valeur={v.forme_juridique ?? ''} onChange={maj('forme_juridique')} placeholder="SA, SAS, SARL…" disabled={!peutModifier} />
+        <Champ libelle="Adresse" required valeur={v.adresse} onChange={maj('adresse')} erreur={visibles.adresse} disabled={!peutModifier} />
+        <Champ libelle="Ville" required valeur={v.ville} onChange={maj('ville')} erreur={visibles.ville} disabled={!peutModifier} />
+        <Champ libelle="RCCM" required valeur={v.rccm} onChange={maj('rccm')} erreur={visibles.rccm} disabled={!peutModifier} />
+        <Champ libelle="NIU (numéro d’identification unique)" required valeur={v.niu} onChange={maj('niu')} erreur={visibles.niu} disabled={!peutModifier} />
+        <Champ libelle="Téléphone" type="tel" valeur={v.telephone ?? ''} onChange={maj('telephone')} disabled={!peutModifier} />
+        <Champ libelle="E-mail de facturation" type="email" valeur={v.email ?? ''} onChange={maj('email')} disabled={!peutModifier} />
+        <Champ libelle="Coordonnées bancaires (pour le règlement)" valeur={v.coordonnees_bancaires ?? ''} onChange={maj('coordonnees_bancaires')} disabled={!peutModifier} />
+        <ChampNombre
+          libelle="Délai de paiement"
+          valeur={v.delai_paiement_jours}
+          onChange={(n) => setV({ ...v, delai_paiement_jours: n })}
+          suffixe="jours après émission"
+          max={120}
+          erreur={visibles.delai_paiement_jours}
+          disabled={!peutModifier}
+        />
+      </div>
+      {peutModifier && (
+        <div className="actions-formulaire">
+          <button
+            type="button"
+            className="btn btn-primaire"
+            disabled={envoi}
+            onClick={async () => {
+              setTentative(true);
+              if (Object.keys(erreurs).length) return;
+              setEnvoi(true);
+              try {
+                const net = (x: string | null) => (x && x.trim() ? x.trim() : null);
+                await enregistrerPlateforme(
+                  'parametres_plateforme',
+                  'societe',
+                  {
+                    raison_sociale: v.raison_sociale.trim(),
+                    forme_juridique: net(v.forme_juridique),
+                    adresse: v.adresse.trim(),
+                    ville: v.ville.trim(),
+                    rccm: v.rccm.trim(),
+                    niu: v.niu.trim(),
+                    telephone: net(v.telephone),
+                    email: net(v.email),
+                    coordonnees_bancaires: net(v.coordonnees_bancaires),
+                    delai_paiement_jours: v.delai_paiement_jours,
+                  },
+                  avant,
+                );
+                signaler('ok', 'Identité de NTÊMO enregistrée.');
+                onEnregistre();
+              } catch (e) {
+                signaler('erreur', messageErreurEcriture(e));
+              } finally {
+                setEnvoi(false);
+              }
+            }}
+          >
+            {envoi ? 'Enregistrement…' : 'Enregistrer l’identité'}
           </button>
         </div>
       )}

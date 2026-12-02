@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../../../auth/AuthProvider';
 import { aUnRole, ROLES } from '../../../auth/roles';
+import { ChampRecherche } from '../../../components/CarteIndicateur';
 import { Champ, ChampSelect } from '../../../components/Champ';
 import { MessageModule, Onglets } from '../../../components/Onglets';
 import { formaterDateHeure, formaterFcfa } from '../../../lib/format';
@@ -176,10 +177,8 @@ function Accueil() {
       {onglet === 'clients' && (
         <>
           <div className="barre-filtres">
-            <input
-              type="search"
+            <ChampRecherche
               placeholder="Nom, téléphone, n° de compte…"
-              aria-label="Rechercher"
               value={recherche}
               onChange={(e) => setRecherche(e.target.value)}
             />

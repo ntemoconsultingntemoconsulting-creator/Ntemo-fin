@@ -59,6 +59,14 @@ export const LIBELLES_ACTIONS: Record<string, string> = {
   RELEVE_IMPORTE: 'Rapprochement : relevé importé',
   ECART_JUSTIFIE: 'Rapprochement : écart justifié',
   JOURNEE_CLOTUREE: 'Rapprochement : journée clôturée',
+  RELEVE_COMMISSIONS_ETABLI: 'Facturation : relevé établi',
+  RELEVE_COMMISSIONS_ENVOYE: 'Facturation : relevé envoyé à l’EMF',
+  RELEVE_COMMISSIONS_ANNULE: 'Facturation : relevé annulé',
+  RELEVE_COMMISSIONS_VALIDE: 'Facturation : relevé validé par l’EMF',
+  RELEVE_COMMISSIONS_CONTESTE: 'Facturation : relevé contesté par l’EMF',
+  FACTURE_EMISE: 'Facture émise',
+  FACTURE_PAYEE: 'Facture payée',
+  FACTURE_ANNULEE: 'Facture annulée',
 };
 
 /** Entrées du journal sur une période [debut, fin[, de la plus ancienne à la plus récente. */

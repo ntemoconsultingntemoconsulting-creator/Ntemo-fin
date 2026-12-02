@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { collection, getDocs } from 'firebase/firestore';
 import { Link } from 'react-router';
 import { useAuth } from '../../auth/AuthProvider';
+import { CarteIndicateur } from '../../components/CarteIndicateur';
 import { Colonnes } from '../../components/Graphiques';
 import { db } from '../../firebase/config';
 import type { AlerteLbc, Declaration } from '../../services/conformite';
@@ -80,30 +81,29 @@ export function AccueilAudit() {
         <div className="pile">
           <div className="grille-indicateurs grille-indicateurs-larges">
             {d.journal && (
-              <div className="carte indicateur indicateur-principal">
-                <strong>{calc.actions30}</strong>
-                <span>actions journalisées en 30 jours</span>
-              </div>
+              <CarteIndicateur titre="Journal d’audit" icone="activity" valeur={calc.actions30} meta="actions journalisées en 30 jours" principal />
             )}
             {d.alertes && (
-              <div className="carte indicateur">
-                <strong>{calc.alertesOuvertes}</strong>
-                <span>alertes anti-blanchiment en cours de traitement (tous EMF)</span>
-              </div>
+              <CarteIndicateur titre="Alertes LBC" icone="shield" valeur={calc.alertesOuvertes} meta="alertes anti-blanchiment en cours de traitement (tous EMF)" />
             )}
             {d.declarations && (
-              <div className={`carte indicateur ${calc.aTransmettre > 0 ? 'indicateur-alerte' : ''}`}>
-                <strong>{calc.aTransmettre}</strong>
-                <span>déclarations de soupçon rédigées mais pas encore transmises · {calc.transmises} transmises</span>
-              </div>
+              <CarteIndicateur
+                titre="Déclarations ANIF"
+                icone="alert"
+                valeur={calc.aTransmettre}
+                meta={`déclarations de soupçon rédigées mais pas encore transmises · ${calc.transmises} transmises`}
+                alerte={calc.aTransmettre > 0}
+              />
             )}
             {calc.rec && (
-              <div className={`carte indicateur ${calc.rec.enRetard > 0 ? 'indicateur-alerte' : ''}`}>
-                <strong>{calc.rec.tauxDansLeDelai === null ? '—' : `${calc.rec.tauxDansLeDelai} %`}</strong>
-                <span>
-                  réclamations résolues sous 48 h · {calc.rec.enRetard} en retard
-                </span>
-              </div>
+              <CarteIndicateur
+                titre="Réclamations < 48 h"
+                icone="clock"
+                valeur={calc.rec.tauxDansLeDelai === null ? '—' : `${calc.rec.tauxDansLeDelai} %`}
+                meta={`réclamations résolues sous 48 h · ${calc.rec.enRetard} en retard`}
+                alerte={calc.rec.enRetard > 0}
+                iconeVerte
+              />
             )}
           </div>
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../../../auth/AuthProvider';
 import { aUnRole, ROLES } from '../../../auth/roles';
+import { ChampRecherche } from '../../../components/CarteIndicateur';
 import { formaterDateHeure } from '../../../lib/format';
 import {
   LIBELLES_STATUT_EMF,
@@ -96,10 +97,8 @@ function ListeEmf() {
       </div>
 
       <div className="barre-filtres">
-        <input
-          type="search"
+        <ChampRecherche
           placeholder="Rechercher un nom, un sigle, une ville, un agrément…"
-          aria-label="Rechercher"
           value={recherche}
           onChange={(e) => setRecherche(e.target.value)}
         />

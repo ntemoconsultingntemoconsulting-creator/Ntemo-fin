@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
+import { ChampRecherche } from '../../../components/CarteIndicateur';
 import { formaterFcfa } from '../../../lib/format';
 import {
   dateHeureRegistre,
@@ -110,8 +111,7 @@ export function JournalOperations({
   return (
     <div className="pile">
       <form className="barre-filtres" onSubmit={chercher} role="search">
-        <input
-          type="search"
+        <ChampRecherche
           placeholder={numerosMasques ? 'Référence NTÊMO ou opérateur…' : 'Référence, réf. opérateur, fin de numéro…'}
           aria-label="Rechercher une opération"
           value={saisie}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Route, Routes, useParams } from 'react-router';
 import { useAuth } from '../../../auth/AuthProvider';
+import { CarteIndicateur } from '../../../components/CarteIndicateur';
 import { Onglets } from '../../../components/Onglets';
 import { formaterFcfa } from '../../../lib/format';
 import {
@@ -293,22 +294,10 @@ function DetailCollecte() {
       </p>
       <div className="carte pile">
         <div className="grille-indicateurs">
-          <div className="carte indicateur">
-            <strong>{formaterFcfa(etat.total_contributions)}</strong>
-            <span>collectés{c.montant_objectif ? ` sur ${formaterFcfa(c.montant_objectif)}` : ''}</span>
-          </div>
-          <div className="carte indicateur">
-            <strong>{etat.nb_contributeurs}</strong>
-            <span>contributeurs</span>
-          </div>
-          <div className="carte indicateur">
-            <strong>{formaterFcfa(etat.total_retraits)}</strong>
-            <span>retirés (commission {formaterFcfa(etat.total_commissions)})</span>
-          </div>
-          <div className="carte indicateur">
-            <strong>{formaterFcfa(etat.solde)}</strong>
-            <span>solde du compte de groupe</span>
-          </div>
+          <CarteIndicateur titre="Collecté" icone="wallet" valeur={formaterFcfa(etat.total_contributions)} meta={`collectés${c.montant_objectif ? ` sur ${formaterFcfa(c.montant_objectif)}` : ''}`} principal />
+          <CarteIndicateur titre="Contributeurs" icone="users" valeur={etat.nb_contributeurs} meta="contributeurs" />
+          <CarteIndicateur titre="Retraits" icone="activity" valeur={formaterFcfa(etat.total_retraits)} meta={`retirés (commission ${formaterFcfa(etat.total_commissions)})`} />
+          <CarteIndicateur titre="Solde" icone="layers" valeur={formaterFcfa(etat.solde)} meta="solde du compte de groupe" iconeVerte />
         </div>
         {etat.progression !== null && (
           <div className="barre-progression" role="progressbar" aria-valuenow={etat.progression} aria-valuemin={0} aria-valuemax={100}>

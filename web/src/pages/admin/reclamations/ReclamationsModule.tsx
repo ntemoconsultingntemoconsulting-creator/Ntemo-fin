@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../../../auth/AuthProvider';
+import { CarteIndicateur, ChampRecherche } from '../../../components/CarteIndicateur';
 import { Champ, ChampSelect } from '../../../components/Champ';
 import { CarteEdition } from '../../../components/Edition';
 import { MessageModule } from '../../../components/Onglets';
@@ -135,11 +136,11 @@ function Liste() {
       {erreur && <p className="alerte alerte-erreur">{erreur}</p>}
 
       <div className="grille-indicateurs">
-        <Indicateur valeur={ind.ouvertes} libelle="en cours" />
-        <Indicateur valeur={ind.enRetard} libelle="en retard (> 48 h)" alerte={ind.enRetard > 0} />
-        <Indicateur valeur={ind.escaladees} libelle="escaladées aux EMF" />
-        <Indicateur valeur={ind.tauxDansLeDelai === null ? '—' : `${ind.tauxDansLeDelai} %`} libelle="traitées sous 48 h" />
-        <Indicateur valeur={ind.delaiMoyenMinutes === null ? '—' : formaterDuree(ind.delaiMoyenMinutes)} libelle="délai moyen de traitement" />
+        <CarteIndicateur titre="En cours" icone="clock" valeur={ind.ouvertes} meta="en cours" principal />
+        <CarteIndicateur titre="En retard" icone="alert" valeur={ind.enRetard} meta="en retard (> 48 h)" alerte={ind.enRetard > 0} />
+        <CarteIndicateur titre="Escaladées" icone="building" valeur={ind.escaladees} meta="escaladées aux EMF" />
+        <CarteIndicateur titre="Délai 48 h" icone="shield" valeur={ind.tauxDansLeDelai === null ? '—' : `${ind.tauxDansLeDelai} %`} meta="traitées sous 48 h" iconeVerte />
+        <CarteIndicateur titre="Délai moyen" icone="activity" valeur={ind.delaiMoyenMinutes === null ? '—' : formaterDuree(ind.delaiMoyenMinutes)} meta="délai moyen de traitement" />
       </div>
 
       <div className="barre-filtres">
@@ -151,7 +152,7 @@ function Liste() {
             </label>
           ))}
         </div>
-        <input type="search" placeholder="N°, client, téléphone, objet…" aria-label="Rechercher" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+        <ChampRecherche placeholder="N°, client, téléphone, objet…" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
       </div>
 
       <div className="carte carte-tableau">
@@ -211,15 +212,6 @@ function Liste() {
         </table>
       </div>
     </section>
-  );
-}
-
-function Indicateur({ valeur, libelle, alerte }: { valeur: number | string; libelle: string; alerte?: boolean }) {
-  return (
-    <div className={`carte indicateur ${alerte ? 'indicateur-alerte' : ''}`}>
-      <strong>{valeur}</strong>
-      <span>{libelle}</span>
-    </div>
   );
 }
 

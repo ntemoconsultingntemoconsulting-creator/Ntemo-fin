@@ -26,6 +26,8 @@ import { AccueilAudit } from './pages/audit/AccueilAudit';
 import { SupervisionModule } from './pages/admin/operations/SupervisionModule';
 import { ComptesModule } from './pages/emf/comptes/ComptesModule';
 import { RapprochementModule } from './pages/emf/rapprochement/RapprochementModule';
+import { FacturationModule } from './pages/admin/facturation/FacturationModule';
+import { RelevesCommissionsModule } from './pages/emf/commissions/RelevesCommissionsModule';
 import { RapportsAudit } from './pages/audit/RapportsAudit';
 import type { ReactElement, ReactNode } from 'react';
 import { useAuth } from './auth/AuthProvider';
@@ -54,6 +56,7 @@ const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
     contenus: <ContenusModule />,
     operations: <SupervisionModule />,
     reclamations: <ReclamationsModule />,
+    facturation: <FacturationModule />,
     commercial: <AmbassadeursModule />,
     personnel: <PersonnelPage />,
     journal: <JournalAuditPage />,
@@ -66,6 +69,7 @@ const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
     groupes: <GroupesModule />,
     validations: <ValidationsModule />,
     conformite: <ConformiteModule />,
+    commissions: <RelevesCommissionsModule />,
   },
   audit: {
     journal: <JournalAuditPage />,
