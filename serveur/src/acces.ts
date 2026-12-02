@@ -79,6 +79,19 @@ export function exigerSuperAdmin(j: Jeton): void {
   if (!a(j, 'SUPER_ADMIN')) throw new AccesRefuse('Seul le super administrateur peut gérer le personnel et les rôles.');
 }
 
+/** Déclencher l'analyse LBC sur un EMF : responsable conformité de cet EMF, ou admin NTÊMO. */
+export function emfPourAnalyseLbc(j: Jeton, emfDemande: string | null): string {
+  if (estAdminNtemo(j)) {
+    if (!emfDemande) throw new AccesRefuse('Précisez l’EMF à analyser.');
+    return emfDemande;
+  }
+  if (a(j, 'CONFORMITE_EMF') && j.emf_id) {
+    if (emfDemande && emfDemande !== j.emf_id) throw new AccesRefuse('Vous n’avez accès qu’aux données de votre EMF.');
+    return j.emf_id;
+  }
+  throw new AccesRefuse('Seul le responsable conformité de l’EMF ou un administrateur peut lancer l’analyse.');
+}
+
 /**
  * Lecture des relevés et factures. Le gestionnaire ne voit que son EMF et jamais les brouillons
  * (un relevé n'existe pour l'EMF qu'une fois envoyé) ; l'auditeur voit tout sauf les brouillons.

@@ -13,13 +13,13 @@ Le plan général (12 étapes pour l'interface web) se trouve dans [analyse-mode
 | 1 | Socle : connexion du personnel, rôles, espaces, gestion des comptes depuis le web, journal d'audit | ✅ Terminée (second facteur à la connexion à venir avec Identity Platform) |
 | 2 | EMF partenaires : fiche, paramètres, plafonds KYC, frais, agences, comptes, convention | ✅ Terminée |
 | 3 | Offres et commissions, TVA, documents légaux, FAQ, annonces | ✅ Terminée |
-| 4 | Clients et KYC dans le portail EMF | ✅ Terminée |
-| 5 | Registre financier (cœur PostgreSQL, Cloud Functions, comptes, supervision, accès auditeur) | 🟡 Terminée côté web et local (mise en ligne Blaze / Cloud SQL et écritures depuis le site à venir) |
+| 4 | Clients et KYC dans le portail EMF (avec ouverture automatique du compte dans le registre) | ✅ Terminée |
+| 5 | Registre financier (cœur PostgreSQL, Cloud Functions, comptes, supervision, accès auditeur) | 🟡 Terminée côté web et local (mise en ligne Blaze / Cloud SQL à venir) |
 | 6 | Tontines et collectes : moteur, supervision EMF, litiges | ✅ Terminée (lecture ; création depuis l'application mobile) |
-| 7 | Validations à deux personnes dans le portail EMF | ✅ Terminée (signature et refus ; exécution par le serveur) |
+| 7 | Validations à deux personnes dans le portail EMF (et exécution automatique au registre) | ✅ Terminée |
 | 8 | Réclamations : support NTÊMO et escalade à l'EMF | ✅ Terminée |
 | 9 | Rapprochement quotidien et trésorerie des EMF (portail EMF, vue NTÊMO et audit) | ✅ Terminée |
-| 10 | Conformité anti-blanchiment : détection, alertes, déclarations | ✅ Terminée (détection exécutée par le serveur) |
+| 10 | Conformité anti-blanchiment : détection serveur, alertes, déclarations | ✅ Terminée |
 | 11 | Commissions et facturation des EMF (relevés, factures TVA, paiements) | ✅ Terminée (avoirs et envoi par e-mail à venir) |
 | 12 | Tableaux de bord (NTÊMO, EMF, Audit), rapports CSV journalisés, ambassadeurs | ✅ Terminée |
 

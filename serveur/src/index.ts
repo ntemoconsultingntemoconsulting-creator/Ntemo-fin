@@ -10,10 +10,25 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { setGlobalOptions } from 'firebase-functions/v2/options';
-import { AccesRefuse, emfDuGestionnaire, estAdminNtemo, exigerSuperAdmin, lireJeton, perimetreFacturation, perimetreRegistre, peutSuperviser, type Jeton } from './acces.ts';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
+import {
+  AccesRefuse,
+  emfDuGestionnaire,
+  emfPourAnalyseLbc,
+  estAdminNtemo,
+  exigerSuperAdmin,
+  lireJeton,
+  perimetreFacturation,
+  perimetreRegistre,
+  peutSuperviser,
+  type Jeton,
+} from './acces.ts';
+import { executerValidationApprouvee, ouvrirCompteEpargneClient, type DemandeValidationEntree } from './automatisations.ts';
 import { creerPool, type Pool } from './base.ts';
+import { analyserLbcEmf } from './lbc.ts';
 import { comptesEmf, detailOperation, operations, supervision, type FiltresOperations } from './lectures.ts';
 import {
   cloturerJournee,
@@ -645,4 +660,129 @@ export const personnelConfirmerAcces = appel(async (req) => {
     return { statut: 'ACTIF' };
   }
   return { statut: snap.data()?.statut ?? null };
+});
+
+// ---------------------------------------------------------------- Automatisations KYC, double validation & LBC
+
+/** Ouvre automatiquement le compte d'épargne client dans PostgreSQL dès qu'un dossier KYC est validé. */
+export const onDossierKycValide = onDocumentUpdated('dossiers_kyc/{dossierId}', async (event) => {
+  const avant = event.data?.before.data();
+  const apres = event.data?.after.data();
+  if (!apres || apres.statut !== 'VALIDE' || avant?.statut === 'VALIDE') return;
+  if (!process.env.REGISTRE_URL) return;
+
+  const emfId = typeof apres.emf_id === 'string' ? apres.emf_id : null;
+  const clientUid = typeof apres.utilisateur_id === 'string' ? apres.utilisateur_id : null;
+  if (!emfId || !clientUid) return;
+
+  const db = getFirestore();
+  try {
+    const clientSnap = await db.doc(`utilisateurs/${clientUid}`).get();
+    const numero = typeof clientSnap.data()?.compte_epargne?.numero === 'string' ? clientSnap.data()!.compte_epargne.numero : null;
+    const { compte, deja } = await ouvrirCompteEpargneClient(registre(), {
+      emfId,
+      clientUid,
+      refCoreBanking: numero,
+    });
+    if (!deja) {
+      await db.collection('journal_audit').add({
+        horodatage: FieldValue.serverTimestamp(),
+        acteur_type: 'SYSTEME',
+        acteur_id: 'ouverture-kyc',
+        action: 'COMPTE_REGISTRE_OUVERT',
+        objet_type: 'COMPTE',
+        objet_id: compte.id,
+        valeur_avant: null,
+        valeur_apres: { client_uid: clientUid, ref_core_banking: compte.ref_core_banking },
+        emf_id: emfId,
+      });
+    }
+  } catch (e) {
+    console.error('Ouverture automatique de compte KYC échouée', event.params.dossierId, e);
+  }
+});
+
+/** Exécute dans le registre financier une demande à double validation dès qu'elle est approuvée. */
+export const onValidationApprouvee = onDocumentUpdated('validations/{validationId}', async (event) => {
+  const avant = event.data?.before.data();
+  const apres = event.data?.after.data();
+  if (!apres || apres.statut !== 'APPROUVEE' || avant?.statut === 'APPROUVEE') return;
+  if (apres.execution) return;
+  if (!process.env.REGISTRE_URL) return;
+
+  const validationId = event.params.validationId;
+  const emfId = typeof apres.emf_id === 'string' ? apres.emf_id : null;
+  const type = apres.type as DemandeValidationEntree['type'];
+  if (!emfId || !type) return;
+
+  const db = getFirestore();
+  const ref = db.doc(`validations/${validationId}`);
+  try {
+    const res = await executerValidationApprouvee(registre(), validationId, {
+      emf_id: emfId,
+      type,
+      montant: Number(apres.montant),
+      objet: (apres.objet ?? {}) as DemandeValidationEntree['objet'],
+    });
+    await ref.update({
+      execution: {
+        statut: res.statut,
+        operation_id: res.operation_id,
+        execute_le: FieldValue.serverTimestamp(),
+      },
+    });
+    await db.collection('journal_audit').add({
+      horodatage: FieldValue.serverTimestamp(),
+      acteur_type: 'SYSTEME',
+      acteur_id: 'double-validation',
+      action: 'VALIDATION_EXECUTEE',
+      objet_type: 'VALIDATION',
+      objet_id: validationId,
+      valeur_avant: null,
+      valeur_apres: { statut: res.statut, operation_id: res.operation_id, type, montant: apres.montant },
+      emf_id: emfId,
+    });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : 'Erreur d’exécution dans le registre.';
+    console.error('Exécution validation échouée', validationId, e);
+    await ref.update({
+      execution: {
+        statut: 'ECHEC',
+        message: msg,
+        execute_le: FieldValue.serverTimestamp(),
+      },
+    });
+    await db.collection('journal_audit').add({
+      horodatage: FieldValue.serverTimestamp(),
+      acteur_type: 'SYSTEME',
+      acteur_id: 'double-validation',
+      action: 'VALIDATION_EXECUTION_ECHOUEE',
+      objet_type: 'VALIDATION',
+      objet_id: validationId,
+      valeur_avant: null,
+      valeur_apres: { message: msg, type, montant: apres.montant },
+      emf_id: emfId,
+    });
+  }
+});
+
+/** Lance une analyse anti-blanchiment immédiate sur les opérations d'un EMF [EMF-05, SFD-08]. */
+export const lbcAnalyserEmf = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  const emfId = emfPourAnalyseLbc(j, texte(req.data?.emfId, 64));
+  return analyserLbcEmf(registre(), getFirestore(), emfId);
+});
+
+/** Analyse anti-blanchiment nocturne de tous les EMF actifs (02h00 heure de Brazzaville). */
+export const lbcAnalyserNuit = onSchedule({ schedule: 'every day 02:00', timeZone: 'Africa/Brazzaville' }, async () => {
+  if (!process.env.REGISTRE_URL) return;
+  const db = getFirestore();
+  const emfs = await db.collection('emf').where('statut', '==', 'ACTIF').get();
+  for (const docEmf of emfs.docs) {
+    try {
+      await analyserLbcEmf(registre(), db, docEmf.id);
+    } catch (e) {
+      console.error('Analyse LBC nocturne échouée pour', docEmf.id, e);
+    }
+  }
 });

@@ -268,7 +268,14 @@ function CarteDemande({
         {d.statut === 'APPROUVEE' && (
           <>
             <dt>Suite</dt>
-            <dd className="doux">Exécution par la plateforme (ordre de paiement envoyé à l’opérateur).</dd>
+            <dd className="doux">
+              {d.execution?.statut === 'EXECUTE' && 'Exécutée dans le registre financier.'}
+              {d.execution?.statut === 'EN_ATTENTE_OPERATEUR' && 'Fonds réservés dans le registre : en attente de l’opérateur.'}
+              {d.execution?.statut === 'ECHEC' && (
+                <span className="texte-alerte">Échec d’exécution : {d.execution.message ?? 'erreur registre'}</span>
+              )}
+              {!d.execution && 'Exécution par la plateforme (ordre de paiement envoyé à l’opérateur).'}
+            </dd>
           </>
         )}
       </dl>

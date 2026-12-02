@@ -69,6 +69,9 @@ export const LIBELLES_ACTIONS: Record<string, string> = {
   FACTURE_PAYEE: 'Facture payée',
   FACTURE_ANNULEE: 'Facture annulée',
   RAPPORT_EXPORTE: 'Rapport CSV exporté',
+  COMPTE_REGISTRE_OUVERT: 'Compte ouvert au registre (KYC)',
+  VALIDATION_EXECUTEE: 'Validation exécutée au registre',
+  VALIDATION_EXECUTION_ECHOUEE: 'Exécution de validation échouée',
 };
 
 /** Entrées du journal sur une période [debut, fin[, de la plus ancienne à la plus récente. */

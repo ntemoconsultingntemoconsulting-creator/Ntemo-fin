@@ -41,6 +41,12 @@ export interface Validation {
   rejete_nom?: string;
   motif_rejet?: string;
   rejete_le?: Timestamp | null;
+  execution?: {
+    statut: 'EXECUTE' | 'EN_ATTENTE_OPERATEUR' | 'ECHEC';
+    operation_id?: string;
+    message?: string;
+    execute_le?: Timestamp | null;
+  };
   created_at: Timestamp | null;
   expire_le: Timestamp;
 }

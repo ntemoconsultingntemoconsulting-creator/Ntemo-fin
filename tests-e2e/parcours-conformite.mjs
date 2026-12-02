@@ -119,6 +119,10 @@ await texteVisible(c, 'Règles de détection enregistrées.');
 ok('règles de détection : seuil du montant élevé porté à 3 000 000 FCFA par la conformité de l’EMF');
 await capture(c, 'regles');
 
+await bouton(c, 'Analyser les opérations');
+await texteVisible(c, 'Analyse terminée :');
+ok('analyse anti-blanchiment côté serveur déclenchée à la demande sur le registre financier');
+
 // ================= Confidentialité =================
 const g = await nouvellePage();
 await connexion(g, 'gestionnaire@demo.local');

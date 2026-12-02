@@ -123,6 +123,12 @@ await s.goto(`${BASE}/emf/clients`, { waitUntil: 'domcontentloaded' });
 await texteVisible(s, 'Accès refusé');
 ok('super admin NTÊMO : pas d’accès au portail EMF (minimisation)');
 
+// Ouverture automatique du compte de Jean dans le registre PostgreSQL (trigger onDossierKycValide).
+await g.goto(`${BASE}/emf/comptes`, { waitUntil: 'domcontentloaded' });
+await texteVisible(g, 'Jean MOUKALA');
+await texteVisible(g, 'EMFD-000201');
+ok('ouverture automatique du compte de Jean MOUKALA (EMFD-000201) dans le registre PostgreSQL');
+
 await browser.close();
 console.log(resultats.join('\n'));
 console.log(erreurs.length ? `\nErreurs console :\n${[...new Set(erreurs)].join('\n')}` : '\nAucune erreur console.');

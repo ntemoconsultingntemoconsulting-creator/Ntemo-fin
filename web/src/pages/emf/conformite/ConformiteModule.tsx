@@ -11,6 +11,7 @@ import {
   classer,
   declarer,
   enregistrerParametresLbc,
+  lancerAnalyseLbc,
   lireAlerte,
   lireParametresLbc,
   listerAlertes,
@@ -67,6 +68,7 @@ function Accueil() {
   const [alertes, setAlertes] = useState<AlerteLbc[] | null>(null);
   const [declarations, setDeclarations] = useState<Declaration[] | null>(null);
   const [voirCloturees, setVoirCloturees] = useState(false);
+  const [analyseEnCours, setAnalyseEnCours] = useState(false);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -94,13 +96,37 @@ function Accueil() {
   );
   const aTransmettre = (declarations ?? []).filter((d) => d.statut === 'PREPAREE').length;
 
+  async function analyserMaintenant() {
+    setAnalyseEnCours(true);
+    effacer();
+    try {
+      const r = await lancerAnalyseLbc(emfId);
+      signaler(
+        'ok',
+        `Analyse terminée : ${r.totalAnalysees} opération(s) examinée(s), ${r.nouvellesAlertes} nouvelle(s) alerte(s) détectée(s).`,
+      );
+      setVersion((v) => v + 1);
+    } catch (e) {
+      signaler('erreur', messageErreurEcriture(e));
+    } finally {
+      setAnalyseEnCours(false);
+    }
+  }
+
   return (
     <section>
-      <h1>Conformité anti-blanchiment</h1>
-      <p className="sous-titre">
-        Opérations inhabituelles détectées automatiquement. Vous examinez chaque alerte puis la classez sans suite (motif détaillé) ou
-        rédigez une déclaration de soupçon pour l’ANIF.
-      </p>
+      <div className="entete-page">
+        <div>
+          <h1>Conformité anti-blanchiment</h1>
+          <p className="sous-titre">
+            Opérations inhabituelles détectées automatiquement. Vous examinez chaque alerte puis la classez sans suite (motif détaillé) ou
+            rédigez une déclaration de soupçon pour l’ANIF.
+          </p>
+        </div>
+        <button type="button" className="btn btn-secondaire" disabled={analyseEnCours} onClick={() => void analyserMaintenant()}>
+          {analyseEnCours ? 'Analyse…' : 'Analyser les opérations'}
+        </button>
+      </div>
       <BandeauConfidentiel />
       {messageRetour && !message && (
         <p className="alerte alerte-succes" role="status">

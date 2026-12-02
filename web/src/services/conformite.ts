@@ -1,5 +1,6 @@
 import { collection, doc, getDoc, getDocs, orderBy, query, serverTimestamp, where, writeBatch, type Timestamp } from 'firebase/firestore';
-import { auth, db } from '../firebase/config';
+import { httpsCallable } from 'firebase/functions';
+import { auth, db, functions } from '../firebase/config';
 import { ecrireAvecAudit } from './audit';
 import { PARAMETRES_LBC_PAR_DEFAUT, type CodeRegle, type ParametresLbc, type TypeOperation } from './detectionLbc';
 
@@ -172,4 +173,14 @@ export async function enregistrerParametresLbc(emfId: string, regles: Parametres
     apres: regles,
     ecritures: [{ ref: doc(base(), 'emf', emfId, 'regles_lbc', 'parametres'), donnees: { regles } }],
   });
+}
+
+/** Déclenche une analyse LBC côté serveur sur les opérations du registre financier. */
+export async function lancerAnalyseLbc(emfId: string): Promise<{ nouvellesAlertes: number; totalAnalysees: number }> {
+  if (!functions) throw new Error('Firebase non configuré');
+  const res = await httpsCallable<{ emfId: string }, { nouvellesAlertes: number; totalAnalysees: number }>(
+    functions,
+    'lbcAnalyserEmf',
+  )({ emfId });
+  return res.data;
 }

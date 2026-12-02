@@ -111,6 +111,13 @@ await texteVisible(v, 'Bénéficiaire inconnu');
 ok(`historique : le retrait porte ${signatairesPaul} signatures distinctes horodatées ; le refus et son motif sont visibles`);
 await capture(v, 'historique');
 
+// Exécution automatique dans le registre financier (trigger onValidationApprouvee).
+await v.goto(`${BASE}/emf/validations`, { waitUntil: 'domcontentloaded' });
+await onglet(v, 'Historique');
+await texteVisible(v, 'Exécutée dans le registre financier.');
+await texteVisible(v, 'Fonds réservés dans le registre');
+ok('double validation exécutée automatiquement dans le registre (réapprovisionnement et réservation de retrait)');
+
 // ================= Autre EMF et journal =================
 const a = await nouvellePage();
 await connexion(a, 'gestionnaire-autre@demo.local');
