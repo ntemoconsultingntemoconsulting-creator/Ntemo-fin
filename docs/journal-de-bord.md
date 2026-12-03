@@ -1166,6 +1166,40 @@ Chaque nuit à 2 h, le serveur analyse les opérations et compare les clients au
 
 ---
 
+## Les règles de tontine (03/12/2026)
+
+### Ce qu'on a construit
+
+**Administration NTÊMO > Offres et commissions > Règles de tontine** (TON-07). L'administrateur fixe les règles à proposer au créateur d'une nouvelle tontine, avec un exemple chiffré :
+
+| Règle | Valeur provisoire | Limites |
+|---|---|---|
+| Pénalité par cotisation en retard | 5 % de la cotisation | 0 à 20 % |
+| Délai de grâce | 2 jours | 0 à 6 jours (moins d'une semaine, la plus courte fréquence) |
+| Retards avant de pouvoir proposer l'exclusion | 3 | 1 à 12 |
+
+La pénalité est un pourcentage, pour rester proportionnée quelle que soit la cotisation. Une tontine, elle, garde un montant en FCFA, calculé à sa création.
+
+### Les garanties
+
+- **Les tontines existantes ne changent pas** : elles gardent les règles acceptées par leurs membres.
+- **Seuls les administrateurs NTÊMO modifient** ces règles, avec une entrée au journal d'audit. La base refuse les valeurs hors limites.
+
+### Comment c'est vérifié
+
+- 2 tests web, 1 test des règles de sécurité, et un parcours de 5 vérifications (`parcours-regles-tontine.mjs`).
+
+### Ce qui reste
+
+- **À valider avec l'EMF et les futurs utilisateurs :** les trois valeurs et leurs limites.
+- **L'application mobile** lira ces règles à la création d'une tontine. D'ici là, elles n'ont pas d'effet.
+
+### L'ordre des parcours corrigé
+
+`parcours-conformite.mjs` et `parcours-guichet.mjs` échouaient après `kyc` et `validations`, qui modifient leurs données de départ. Ils passent maintenant avant. `parcours-listes.mjs` attend le rechargement des alertes.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -1212,16 +1246,18 @@ node parcours-registre.mjs
 node parcours-rapprochement.mjs
 node parcours-facturation.mjs
 # Puis ceux qui modifient les données (dossiers validés, réclamations traitées…) :
+# (conformite et guichet AVANT kyc et validations, qui créent une alerte et débitent un client)
+node parcours-conformite.mjs
+node parcours-guichet.mjs
 node parcours-reclamations.mjs
 node parcours-kyc.mjs
 node parcours-tontines.mjs
 node parcours-validations.mjs
-node parcours-conformite.mjs
-node parcours-guichet.mjs
 node parcours-avoirs.mjs
 node parcours-pieces-jointes.mjs
 node parcours-listes.mjs
 node parcours-taches.mjs
+node parcours-regles-tontine.mjs
 # Enfin, après avoir rechargé les données (registre et émulateurs) : il attend les premiers numéros d'avoir
 node parcours-reglement-avoirs.mjs
 ```

@@ -821,8 +821,18 @@ service cloud.firestore {
           && request.resource.data.taux_tva is number
           && request.resource.data.taux_tva >= 0 && request.resource.data.taux_tva < 1)
         // Identité de NTÊMO portée sur les factures [FAC-05] : mentions légales et conditions de paiement.
-        || (cle == 'societe' && societeValide(request.resource.data)));
+        || (cle == 'societe' && societeValide(request.resource.data))
+        // Règles proposées à la création d'une tontine [TON-07].
+        || (cle == 'tontine' && reglesTontineValides(request.resource.data)));
       allow delete: if false;
+    }
+
+    function reglesTontineValides(d) {
+      let cles = ['penalite_retard_pct', 'delai_grace_jours', 'nb_retards_avant_exclusion'];
+      return d.keys().hasOnly(cles.concat(meta())) && d.keys().hasAll(cles)
+        && d.penalite_retard_pct is number && d.penalite_retard_pct >= 0 && d.penalite_retard_pct <= 20
+        && entierPositif(d.delai_grace_jours) && d.delai_grace_jours <= 6
+        && d.nb_retards_avant_exclusion is int && d.nb_retards_avant_exclusion >= 1 && d.nb_retards_avant_exclusion <= 12;
     }
 
     function societeValide(d) {

@@ -452,6 +452,18 @@ describe('Paramétrage de la plateforme : offres, commissions, TVA, contenus', (
     await assertFails(ecrire(SUPPORT, 'parametres_plateforme/societe', societe, 'societe', 'PARAMETRES_PLATEFORME'));
   });
 
+  test('règles de tontine : bornées, complètes, modifiées par l’administration seulement', async () => {
+    const regles = { penalite_retard_pct: 5, delai_grace_jours: 2, nb_retards_avant_exclusion: 3 };
+    const poser = (u, d) => ecrire(u, 'parametres_plateforme/tontine', d, 'tontine', 'PARAMETRES_PLATEFORME');
+    await assertSucceeds(poser(ADMIN, regles));
+    await assertFails(poser(ADMIN, { ...regles, penalite_retard_pct: 21 }));
+    await assertFails(poser(ADMIN, { ...regles, delai_grace_jours: 7 }));
+    await assertFails(poser(ADMIN, { ...regles, nb_retards_avant_exclusion: 0 }));
+    await assertFails(poser(ADMIN, { penalite_retard_pct: 5 }));
+    await assertFails(poser(ADMIN, { ...regles, autre: 1 }));
+    for (const u of [SUPPORT, GESTIONNAIRE_A]) await assertFails(poser(u, regles));
+  });
+
   test('le support NTÊMO ne modifie pas les offres', async () => {
     await assertFails(ecrire(SUPPORT, 'offres/STANDARD', offre(), 'STANDARD', 'OFFRE'));
   });

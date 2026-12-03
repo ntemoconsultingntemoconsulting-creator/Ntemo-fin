@@ -102,8 +102,8 @@ await aller(c, '/emf/conformite');
 await cliquer(c, "//button[contains(., 'Analyser les opérations')]");
 await texteVisible(c, 'Analyse terminée');
 await texteVisible(c, 'Liste de sanctions');
+await texteVisible(c, 'Personne politiquement exposée'); // la liste se recharge après « Analyse terminée »
 t = await texte(c);
-if (!t.includes('Personne politiquement exposée')) throw new Error('alerte PPE absente');
 const lignesAlertes = await c.$$eval('tbody tr', (trs) => trs.map((tr) => tr.innerText));
 if (!lignesAlertes.some((l) => l.includes('Liste de sanctions') && l.includes('Paul MAKAYA'))) throw new Error('alerte sanctions de Paul MAKAYA absente');
 if (lignesAlertes.some((l) => l.includes('Liste de sanctions') && l.includes('Pierre NGOMA'))) throw new Error('homonyme Pierre NGOMA non écarté');

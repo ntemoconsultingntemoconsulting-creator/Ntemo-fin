@@ -4,6 +4,7 @@ import { ecrireAvecAudit, type TypeObjetAudit } from './audit';
 import type { RegleCommission } from './commissions';
 import { TAUX_TVA_PAR_DEFAUT, type Offre } from './offres';
 import type { AvecId } from './referentielEmf';
+import type { ReglesTontine } from './reglesTontine';
 
 /**
  * Paramétrage de la plateforme (étape 3) : offres, commissions, fiscalité, documents légaux,
@@ -115,7 +116,7 @@ export type CollectionPlateforme = keyof typeof COLLECTIONS_PLATEFORME;
 export interface TypesPlateforme {
   offres: Offre;
   regles_commission: RegleCommission;
-  parametres_plateforme: ParametresFiscaux | IdentiteSociete;
+  parametres_plateforme: ParametresFiscaux | IdentiteSociete | ReglesTontine;
   documents_legaux: DocumentLegal;
   faq: QuestionFaq;
   annonces: Annonce;
@@ -149,6 +150,12 @@ export async function lireParametresFiscaux(): Promise<ParametresFiscaux & { def
 export async function lireIdentiteSociete(): Promise<IdentiteSociete | null> {
   const snap = await getDoc(doc(base(), 'parametres_plateforme', 'societe'));
   return snap.exists() ? sansMeta<IdentiteSociete>(snap.data()) : null;
+}
+
+/** Règles de tontine enregistrées, ou null si elles ne l'ont jamais été. */
+export async function lireReglesTontine(): Promise<ReglesTontine | null> {
+  const snap = await getDoc(doc(base(), 'parametres_plateforme', 'tontine'));
+  return snap.exists() ? sansMeta<ReglesTontine>(snap.data()) : null;
 }
 
 /** L'objet visé par le journal : le TYPE pour un document légal (voir firestore.rules), l'identifiant sinon. */

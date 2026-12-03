@@ -28,9 +28,10 @@ import {
 } from '../../../services/offres';
 import { enregistrerPlateforme, lireIdentiteSociete, lireParametresFiscaux, type IdentiteSociete } from '../../../services/plateforme';
 import { aujourdhui, MOTIF_DATE, sansId } from '../../../services/referentielEmf';
+import { OngletTontines } from './TontinesOnglet';
 import { useCollectionPlateforme, useMessage, type Signaler } from '../plateforme/usePlateforme';
 
-type Onglet = 'offres' | 'commissions' | 'fiscalite';
+type Onglet = 'offres' | 'commissions' | 'tontines' | 'fiscalite';
 
 function usePeutModifier() {
   const { session } = useAuth();
@@ -67,6 +68,7 @@ export function OffresModule() {
         onglets={[
           { id: 'offres', libelle: 'Offres d’abonnement' },
           { id: 'commissions', libelle: 'Commissions' },
+          { id: 'tontines', libelle: 'Règles de tontine' },
           { id: 'fiscalite', libelle: 'TVA et facturation' },
         ]}
         actif={onglet}
@@ -78,6 +80,7 @@ export function OffresModule() {
       <div className="carte">
         {onglet === 'offres' && tva && <OngletOffres peutModifier={peutModifier} signaler={signaler} tauxTva={tva.taux_tva} />}
         {onglet === 'commissions' && <OngletCommissions peutModifier={peutModifier} signaler={signaler} />}
+        {onglet === 'tontines' && <OngletTontines peutModifier={peutModifier} signaler={signaler} />}
         {onglet === 'fiscalite' && tva && (
           <OngletFiscalite
             key={versionTva}
