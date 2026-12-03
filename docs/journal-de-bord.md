@@ -1152,12 +1152,13 @@ Chaque nuit à 2 h, le serveur analyse les opérations et compare les clients au
 
 ### Comment c'est vérifié
 
-- 3 tests du serveur, 1 test web, 1 test des règles de sécurité.
-- Un parcours de 4 vérifications (`parcours-taches.mjs`), sur des exécutions simulées.
+- 3 tests du serveur, 2 tests web, 1 test des règles de sécurité.
+- Un parcours de 7 vérifications (`parcours-taches.mjs`), sur des exécutions simulées.
 
 ### Ce qui reste
 
-- **Prévenir sans ouvrir l'écran** : un rappel sur le tableau de bord, ou un e-mail.
+- ~~**Un rappel sur le tableau de bord**~~ : fait. L'encadré « À surveiller aujourd'hui » signale aux administrateurs un traitement incomplet, en échec, interrompu, en retard ou jamais exécuté, avec un lien vers le suivi.
+- **Prévenir par e-mail** : quand le service d'envoi sera choisi.
 
 ### Corrigé au passage
 

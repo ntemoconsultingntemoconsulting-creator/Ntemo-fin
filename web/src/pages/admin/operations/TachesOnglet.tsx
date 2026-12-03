@@ -1,21 +1,13 @@
 import { useEffect, useState } from 'react';
 import { formaterDateHeure } from '../../../lib/format';
 import { listerExecutions, type ExecutionTache } from '../../../services/taches';
-import { etatTache, TACHES, type EtatTache, type Tache } from '../../../services/tachesRegles';
+import { etatTache, LIBELLES_ETAT_TACHE, suiviTaches, TACHES, type EtatTache, type Tache } from '../../../services/tachesRegles';
 import type { Noms } from '../../commun/registre/Operations';
 
-const ETATS: Record<EtatTache, { libelle: string; classe: string }> = {
-  REUSSIE: { libelle: 'Réussi', classe: 'pastille-ok' },
-  EN_COURS: { libelle: 'En cours', classe: 'pastille-neutre' },
-  PARTIELLE: { libelle: 'Incomplet', classe: 'pastille-avert' },
-  ECHEC: { libelle: 'Échec', classe: 'pastille-avert' },
-  INTERROMPUE: { libelle: 'Interrompu', classe: 'pastille-avert' },
-  EN_RETARD: { libelle: 'En retard', classe: 'pastille-avert' },
-  JAMAIS: { libelle: 'Jamais exécuté', classe: 'pastille-avert' },
-};
+const classe = (e: EtatTache) => (e === 'REUSSIE' ? 'pastille-ok' : e === 'EN_COURS' ? 'pastille-neutre' : 'pastille-avert');
 
 function Pastille({ etat }: { etat: EtatTache }) {
-  return <span className={`pastille ${ETATS[etat].classe}`}>{ETATS[etat].libelle}</span>;
+  return <span className={`pastille ${classe(etat)}`}>{LIBELLES_ETAT_TACHE[etat]}</span>;
 }
 
 /** Traitements planifiés du serveur : ont-ils tourné, et pour tous les EMF ? */
@@ -42,23 +34,22 @@ export function TachesOnglet({ noms }: { noms: Noms }) {
   if (!executions) return <p className="doux">Chargement…</p>;
 
   const liste = (ids: string[]) => ids.map((i) => noms[i] ?? i).join(', ');
+  const derniere = (tache: Tache) => {
+    const e = executions.find((x) => x.tache === tache);
+    return e ? formaterDateHeure(e.debut) : 'aucune';
+  };
   const etatLigne = (e: ExecutionTache) => etatTache({ debut: e.debut.toDate(), statut: e.statut }, Infinity, maintenant);
 
   return (
     <div className="pile">
-      {(Object.keys(TACHES) as Tache[]).map((cle) => {
-        const t = TACHES[cle];
-        const derniere = executions.find((e) => e.tache === cle);
-        const etat = etatTache(derniere ? { debut: derniere.debut.toDate(), statut: derniere.statut } : null, t.delaiMaxHeures, maintenant);
-        return (
-          <div key={cle} className={`carte ${['REUSSIE', 'EN_COURS'].includes(etat) ? '' : 'carte-attention'}`}>
-            <h2>{t.libelle}</h2>
-            <p>
-              <Pastille etat={etat} /> Prévu {t.rythme}. Dernière exécution : {derniere ? formaterDateHeure(derniere.debut) : 'aucune'}.
-            </p>
-          </div>
-        );
-      })}
+      {suiviTaches(executions, maintenant).map((s) => (
+        <div key={s.tache} className={`carte ${s.anormal ? 'carte-attention' : ''}`}>
+          <h2>{TACHES[s.tache].libelle}</h2>
+          <p>
+            <Pastille etat={s.etat} /> Prévu {TACHES[s.tache].rythme}. Dernière exécution : {derniere(s.tache)}.
+          </p>
+        </div>
+      ))}
       <p className="doux">
         Ce suivi est technique : il n’indique ni les alertes anti-blanchiment ni les clients concernés, réservés au responsable conformité de chaque
         EMF. Le détail d’une erreur se trouve dans les journaux du serveur.

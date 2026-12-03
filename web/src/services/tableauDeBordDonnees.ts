@@ -4,6 +4,7 @@ import { listerEmf, type Emf } from './emf';
 import { paiementsTontine, type Tontine } from './groupes';
 import { etatCycle, type EtatCycle } from './moteurTontine';
 import { listerReclamations, type Reclamation } from './reclamations';
+import { listerExecutions, type ExecutionTache } from './taches';
 import type { StatutValidation } from './validationsRegles';
 
 /**
@@ -25,6 +26,7 @@ export interface DonneesTableau {
   reclamations: Reclamation[] | null;
   tontines: { tontine: Tontine; etat: EtatCycle | null }[] | null;
   validations: { emf_id: string; statut: StatutValidation; expire_le: Date }[] | null;
+  executions: ExecutionTache[] | null;
 }
 
 function base() {
@@ -35,7 +37,7 @@ function base() {
 const valeur = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === 'fulfilled' ? r.value : null);
 
 export async function chargerTableau(aujourdhui: string): Promise<DonneesTableau> {
-  const [clients, emfs, reclamations, tontines, validations] = await Promise.allSettled([
+  const [clients, emfs, reclamations, tontines, validations, executions] = await Promise.allSettled([
     getDocs(collection(base(), 'utilisateurs')).then((s) =>
       s.docs.map((d) => {
         const x = d.data();
@@ -59,6 +61,14 @@ export async function chargerTableau(aujourdhui: string): Promise<DonneesTableau
         return { emf_id: x.emf_id, statut: x.statut, expire_le: (x.expire_le as Timestamp).toDate() };
       }),
     ),
+    listerExecutions(),
   ]);
-  return { clients: valeur(clients), emfs: valeur(emfs), reclamations: valeur(reclamations), tontines: valeur(tontines), validations: valeur(validations) };
+  return {
+    clients: valeur(clients),
+    emfs: valeur(emfs),
+    reclamations: valeur(reclamations),
+    tontines: valeur(tontines),
+    validations: valeur(validations),
+    executions: valeur(executions),
+  };
 }

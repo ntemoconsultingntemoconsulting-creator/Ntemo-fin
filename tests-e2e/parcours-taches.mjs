@@ -81,6 +81,26 @@ await texteVisible(a, 'Échec : ');
 ok('échec d’un EMF : « Incomplet », EMF en cause affiché');
 await capture(a, 'incomplet');
 
+// Rappel sur le tableau de bord
+const RAPPEL = 'Analyse anti-blanchiment et contrôle des listes';
+const tableau = async (page) => {
+  await aller(page, '/admin');
+  await texteVisible(page, 'Par EMF partenaire');
+  return page.evaluate(() => document.body.innerText);
+};
+if (!(await tableau(a)).includes(`${RAPPEL} : incomplet`)) throw new Error('rappel absent du tableau de bord');
+await capture(a, 'rappel');
+await (await a.waitForSelector(`::-p-xpath(//a[contains(., '${RAPPEL}')])`)).evaluate((l) => l.click());
+await texteVisible(a, 'Ce suivi est technique');
+ok('tableau de bord : rappel « incomplet », qui mène au suivi');
+const c = await nouvellePage();
+await connexion(c, 'commercial@demo.local');
+if ((await tableau(c)).includes(RAPPEL)) throw new Error('rappel visible par le commercial');
+ok('commercial : aucun rappel');
+await executer('t3', 1, 'REUSSIE');
+if ((await tableau(a)).includes(RAPPEL)) throw new Error('rappel encore affiché après une exécution réussie');
+ok('exécution suivante réussie : le rappel disparaît');
+
 const m = await nouvellePage(390, 844);
 await connexion(m, 'admin@demo.local');
 await aller(m, ONGLET);

@@ -7,6 +7,7 @@ import { UiIcon } from '../../../components/UiIcon';
 import { indicateurs as indicateursReclamations, formaterDuree } from '../../../services/reclamationsRegles';
 import { aujourdhui } from '../../../services/referentielEmf';
 import { parNiveau, parSemaine, part } from '../../../services/tableauDeBord';
+import { LIBELLES_ETAT_TACHE, suiviTaches, TACHES } from '../../../services/tachesRegles';
 import { chargerTableau, type DonneesTableau } from '../../../services/tableauDeBordDonnees';
 
 const LIBELLES_NIVEAU = ['Niveau 0 · inscrit', 'Niveau 1 · téléphone vérifié', 'Niveau 2 · pièce validée', 'Niveau 3 · renforcé'];
@@ -61,6 +62,7 @@ export function TableauDeBordNtemo() {
       tauxDefaut: part(defauts, echues.length),
       validationsEnAttente: d.validations ? d.validations.filter((v) => v.statut === 'EN_ATTENTE' && v.expire_le > maintenant).length : null,
       parEmf,
+      taches: d.executions ? suiviTaches(d.executions, maintenant).filter((t) => t.anormal) : [],
     };
   }, [d, jour, maintenant]);
 
@@ -95,13 +97,18 @@ export function TableauDeBordNtemo() {
       {calc && d && (
         <div className="pile">
           {/* Points d'attention : ce qui demande une action aujourd'hui. */}
-          {((calc.rec?.enRetard ?? 0) > 0 || calc.aRisque.length > 0 || (calc.validationsEnAttente ?? 0) > 0) && (
+          {((calc.rec?.enRetard ?? 0) > 0 || calc.aRisque.length > 0 || (calc.validationsEnAttente ?? 0) > 0 || calc.taches.length > 0) && (
             <div className="carte carte-attention">
               <h2 className="titre-avec-icone">
                 <UiIcon nom="alert" taille={18} />
                 <span>À surveiller aujourd’hui</span>
               </h2>
               <ul>
+                {calc.taches.map((t) => (
+                  <li key={t.tache}>
+                    <Link to="/admin/operations?onglet=taches">{TACHES[t.tache].libelle}</Link> : {LIBELLES_ETAT_TACHE[t.etat].toLowerCase()}
+                  </li>
+                ))}
                 {(calc.rec?.enRetard ?? 0) > 0 && (
                   <li>
                     <Link to="/admin/reclamations">{calc.rec!.enRetard} réclamation(s) en retard</Link> sur le délai de 48 h
