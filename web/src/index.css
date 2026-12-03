@@ -903,6 +903,9 @@ input[type='radio'] {
   background: var(--surface);
   box-shadow: var(--ombre);
 }
+.defilement-x {
+  overflow-x: auto;
+}
 .carte .carte-tableau {
   box-shadow: none;
   border-radius: 12px;

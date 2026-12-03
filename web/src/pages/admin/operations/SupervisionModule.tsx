@@ -16,6 +16,7 @@ import {
 } from '../../../services/registre';
 import { decalerJour, part, serieJournaliere } from '../../../services/tableauDeBord';
 import { DetailOperationPage, JournalOperations, type Noms } from '../../commun/registre/Operations';
+import { TachesOnglet } from './TachesOnglet';
 import { DetailJourneeLecture, RapprochementsEmfLecture, VueRapprochements } from '../../commun/rapprochement/VueRapprochements';
 
 const BASE = '/admin/operations';
@@ -47,7 +48,7 @@ export function SupervisionModule() {
 function Accueil({ emfs, noms }: { emfs: Emf[]; noms: Noms }) {
   const [params, setParams] = useSearchParams();
   const param = params.get('onglet');
-  const onglet = param === 'operations' ? 'operations' : param === 'rapprochements' ? 'rapprochements' : 'ensemble';
+  const onglet = param === 'operations' || param === 'rapprochements' || param === 'taches' ? param : 'ensemble';
   return (
     <section>
       <h1>Supervision des opérations</h1>
@@ -60,6 +61,7 @@ function Accueil({ emfs, noms }: { emfs: Emf[]; noms: Noms }) {
           { id: 'ensemble', libelle: 'Vue d’ensemble' },
           { id: 'operations', libelle: 'Toutes les opérations' },
           { id: 'rapprochements', libelle: 'Rapprochements EMF' },
+          { id: 'taches', libelle: 'Traitements automatiques' },
         ]}
         actif={onglet}
         onChange={(o) => setParams(o === 'ensemble' ? {} : { onglet: o })}
@@ -67,6 +69,7 @@ function Accueil({ emfs, noms }: { emfs: Emf[]; noms: Noms }) {
       {onglet === 'ensemble' && <VueEnsembleSupervision base={BASE} emfs={emfs} noms={noms} />}
       {onglet === 'operations' && <JournalOperations base={BASE} noms={noms} afficherEmf numerosMasques />}
       {onglet === 'rapprochements' && <VueRapprochements base={BASE} noms={noms} />}
+      {onglet === 'taches' && <TachesOnglet noms={noms} />}
     </section>
   );
 }

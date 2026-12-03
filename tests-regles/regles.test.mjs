@@ -1083,6 +1083,18 @@ describe('Listes de sanctions et PPE (KYC-06)', () => {
   });
 });
 
+describe('Suivi des traitements planifiés', () => {
+  const COMMERCIAL = { uid: 'commercial', claims: { roles: ['COMMERCIAL_NTEMO'] } };
+
+  test('lu par l’administration NTÊMO seulement ; personne n’écrit depuis le navigateur', async () => {
+    const donnees = { tache: 'ANALYSE_LBC_NUIT', statut: 'REUSSIE' };
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'executions_taches/t1'), donnees));
+    for (const u of [ADMIN, SUPER_ADMIN]) await assertSucceeds(getDoc(doc(db(u), 'executions_taches/t1')));
+    for (const u of [SUPPORT, COMMERCIAL, GESTIONNAIRE_A, AUDITEUR, null]) await assertFails(getDoc(doc(db(u), 'executions_taches/t1')));
+    for (const u of [ADMIN, SUPER_ADMIN]) await assertFails(setDoc(doc(db(u), 'executions_taches/t2'), donnees));
+  });
+});
+
 describe('Conformité anti-blanchiment (étape 10)', () => {
   const CONF_A = { uid: 'conf-a', claims: { roles: ['CONFORMITE_EMF'], emf_id: 'emf-a' } };
   const CONF_B = { uid: 'conf-b', claims: { roles: ['CONFORMITE_EMF'], emf_id: 'emf-b' } };

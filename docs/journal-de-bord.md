@@ -1133,6 +1133,39 @@ L'EMF et l'auditeur voient « Remboursé » ou « Déduit de NTF-… », sans po
 
 ---
 
+## Le suivi des traitements automatiques (03/12/2026)
+
+### Le principe
+
+Chaque nuit à 2 h, le serveur analyse les opérations et compare les clients aux listes de sanctions. Jusqu'ici, un échec n'était visible que dans les journaux techniques. L'administration NTÊMO le voit maintenant dans **Supervision des opérations > Traitements automatiques**.
+
+### Ce qu'on voit
+
+- **L'état du traitement** : réussi, en cours, incomplet, en échec, interrompu, en retard (plus de 26 h sans exécution) ou jamais exécuté.
+- **Les 30 dernières exécutions**, avec les EMF en échec et ceux dont seules les listes ont été contrôlées (registre non connecté).
+
+### Les garanties
+
+- **Confidentialité :** ni nombre d'alertes, ni nom de client, ni texte d'erreur n'est enregistré. NTÊMO ne voit toujours pas les alertes anti-blanchiment.
+- **Seul le serveur écrit** ce suivi ; seuls le super administrateur et les administrateurs NTÊMO le lisent.
+- **L'échec d'un EMF, ou du suivi lui-même, n'arrête pas** le traitement des autres EMF.
+
+### Comment c'est vérifié
+
+- 3 tests du serveur, 1 test web, 1 test des règles de sécurité.
+- Un parcours de 4 vérifications (`parcours-taches.mjs`), sur des exécutions simulées.
+
+### Ce qui reste
+
+- **Prévenir sans ouvrir l'écran** : un rappel sur le tableau de bord, ou un e-mail.
+
+### Corrigé au passage
+
+- **Comptes et opérations (portail EMF)** : le tableau des comptes de l'EMF débordait sur téléphone.
+- **`parcours-avoirs.mjs`** dépendait du jour où les données de démonstration étaient créées.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -1188,6 +1221,7 @@ node parcours-guichet.mjs
 node parcours-avoirs.mjs
 node parcours-pieces-jointes.mjs
 node parcours-listes.mjs
+node parcours-taches.mjs
 # Enfin, après avoir rechargé les données (registre et émulateurs) : il attend les premiers numéros d'avoir
 node parcours-reglement-avoirs.mjs
 ```

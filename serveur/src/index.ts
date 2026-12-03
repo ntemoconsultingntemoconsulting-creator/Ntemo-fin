@@ -42,6 +42,7 @@ import {
   type LigneReleve,
   type Personne,
 } from './rapprochement.ts';
+import { executerParEmf } from './taches.ts';
 import {
   annulerFacture,
   detailAvoir,
@@ -58,8 +59,8 @@ import {
   listerFactures,
   listerReleves,
   marquerPayee,
-  type ConditionsConvention,
   reglerAvoir,
+  type ConditionsConvention,
   type ModeLicence,
 } from './facturation.ts';
 import {
@@ -505,7 +506,6 @@ export const facturationAvoirDetail = appel(async (req) => {
   return a;
 });
 
-// ---------------------------------------------------------------- Personnel et rôles [ADM-02]
 /** Règlement d'un avoir à rembourser : virement à l'EMF, ou déduction d'une autre facture à payer. */
 export const facturationReglerAvoir = appel(async (req) => {
   const j = lireJeton(req.auth);
@@ -523,6 +523,7 @@ export const facturationReglerAvoir = appel(async (req) => {
   return r;
 });
 
+// ---------------------------------------------------------------- Personnel et rôles [ADM-02]
 
 async function verifierEmfExistant(emfId: string | null): Promise<void> {
   if (!emfId) return;
@@ -843,16 +844,20 @@ export const lbcAnalyserEmf = appel(async (req) => {
 /** Analyse anti-blanchiment nocturne de tous les EMF actifs (02h00 heure de Brazzaville). */
 export const lbcAnalyserNuit = onSchedule({ schedule: 'every day 02:00', timeZone: 'Africa/Brazzaville' }, async () => {
   const db = getFirestore();
-  const emfs = await db.collection('emf').where('statut', '==', 'ACTIF').get();
-  for (const docEmf of emfs.docs) {
-    try {
+  await executerParEmf(
+    db,
+    'ANALYSE_LBC_NUIT',
+    async () => (await db.collection('emf').where('statut', '==', 'ACTIF').get()).docs.map((d) => d.id),
+    async (emfId) => {
+      if (process.env.REGISTRE_URL) {
+        await analyserLbcEmf(registre(), db, emfId);
+        return 'COMPLET';
+      }
       // Sans registre, au moins le contrôle des listes (les listes changent indépendamment des opérations).
-      if (process.env.REGISTRE_URL) await analyserLbcEmf(registre(), db, docEmf.id);
-      else await criblerClients(db, docEmf.id);
-    } catch (e) {
-      console.error('Analyse LBC nocturne échouée pour', docEmf.id, e);
-    }
-  }
+      await criblerClients(db, emfId);
+      return 'PARTIEL';
+    },
+  );
 });
 
 // ---------------------------------------------------------------- Guichet de l'EMF [EMF-02, CPT-04, KYC-07]

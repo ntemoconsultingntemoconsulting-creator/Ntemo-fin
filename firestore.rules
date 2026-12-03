@@ -734,6 +734,12 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- Suivi des traitements planifiés : écrit par le serveur seulement ----------
+    match /executions_taches/{id} {
+      allow read: if adminNtemo();
+      allow write: if false;
+    }
+
     // ---------- Ambassadeurs et parrainage [KYC-09, ADM-05] ----------
     // Le code de parrainage est l'identifiant : unique par construction et définitif.
     match /ambassadeurs/{code} {

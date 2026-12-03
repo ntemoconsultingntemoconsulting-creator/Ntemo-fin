@@ -227,24 +227,26 @@ function OngletComptes({ emfId, noms, voirOperations }: { emfId: string; noms: N
         <p className="doux">
           Vue du registre. Le solde réel des comptes marchands chez MTN et Airtel est comparé chaque jour à ces montants lors du rapprochement.
         </p>
-        <table className="tableau tableau-compact">
-          <thead>
-            <tr>
-              <th>Compte</th>
-              <th className="num">Solde</th>
-              <th>Dernier mouvement</th>
-            </tr>
-          </thead>
-          <tbody>
-            {techniques.map((t) => (
-              <tr key={t.id}>
-                <td>{LIBELLES_TYPE_COMPTE[t.type]}</td>
-                <td className="num nowrap">{formaterFcfa(t.solde)}</td>
-                <td className="nowrap">{dateHeureRegistre(t.derniere_ecriture)}</td>
+        <div className="defilement-x">
+          <table className="tableau tableau-compact">
+            <thead>
+              <tr>
+                <th>Compte</th>
+                <th className="num">Solde</th>
+                <th>Dernier mouvement</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {techniques.map((t) => (
+                <tr key={t.id}>
+                  <td>{LIBELLES_TYPE_COMPTE[t.type]}</td>
+                  <td className="num nowrap">{formaterFcfa(t.solde)}</td>
+                  <td className="nowrap">{dateHeureRegistre(t.derniere_ecriture)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
