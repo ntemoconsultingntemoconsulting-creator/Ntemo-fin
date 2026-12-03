@@ -10,8 +10,8 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
-import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
-import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https';
+import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import { HttpsError, onCall, onRequest, type CallableOptions, type CallableRequest } from 'firebase-functions/v2/https';
 import { setGlobalOptions } from 'firebase-functions/v2/options';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import {
@@ -42,6 +42,7 @@ import {
   type LigneReleve,
   type Personne,
 } from './rapprochement.ts';
+import { scellerEntree, scellerManquantes, verifierJournal } from './journal.ts';
 import { executerParEmf } from './taches.ts';
 import {
   annulerFacture,
@@ -99,8 +100,8 @@ const parmi = <T extends string>(v: unknown, liste: readonly T[]): T | null => (
 const STATUTS = ['INITIEE', 'EN_ATTENTE_OPERATEUR', 'REUSSIE', 'ECHOUEE', 'ANNULEE'] as const;
 
 /** Enveloppe commune : erreurs métier traduites, erreurs internes jamais détaillées au client. */
-function appel<T>(fn: (req: CallableRequest<Record<string, unknown>>) => Promise<T>) {
-  return onCall<Record<string, unknown>>(async (req) => {
+function appel<T>(fn: (req: CallableRequest<Record<string, unknown>>) => Promise<T>, options: CallableOptions = {}) {
+  return onCall<Record<string, unknown>>(options, async (req) => {
     try {
       return await fn(req);
     } catch (e) {
@@ -306,6 +307,38 @@ export const auditJournaliserExport = appel(async (req) => {
   await journaliser(j, null, 'RAPPORT_EXPORTE', rapport, { rapport, du, au, nb_lignes: nbLignes }, 'RAPPORT');
   return { ok: true };
 });
+
+// ---------------------------------------------------------------- Scellement du journal d'audit [ADM-06, SFD-10]
+
+/** Scelle chaque nouvelle entrée, quel que soit son auteur (navigateur, serveur, outil). Rejoué en cas d'échec. */
+export const onJournalAjoute = onDocumentCreated({ document: 'journal_audit/{entreeId}', retry: true }, async (event) => {
+  // Contenu reçu avec l'événement, et non relu : une entrée altérée entre-temps sera détectée.
+  if (event.data) await scellerEntree(getFirestore(), event.params.entreeId, event.data.data());
+});
+
+/** Contrôle toute la chaîne. Mêmes lecteurs que le journal. */
+export const journalVerifier = appel(
+  async (req) => {
+    const j = lireJeton(req.auth);
+    if (!j.roles.includes('AUDITEUR') && !j.roles.includes('SUPER_ADMIN')) throw new AccesRefuse('Contrôle réservé au super administrateur et aux auditeurs.');
+    const reference = texte(req.data?.reference, 64);
+    if (req.data?.reference && !/^[0-9a-f]{64}$/.test(reference ?? '')) throw new HttpsError('invalid-argument', 'Empreinte invalide : 64 caractères attendus.');
+    return verifierJournal(getFirestore(), reference);
+  },
+  { timeoutSeconds: 300, memory: '512MiB' },
+);
+
+/** Scelle les entrées antérieures au scellement, ou manquées. L'opération est elle-même journalisée. */
+export const journalScellerManquantes = appel(
+  async (req) => {
+    const j = lireJeton(req.auth);
+    exigerSuperAdmin(j);
+    const nombre = await scellerManquantes(getFirestore());
+    if (nombre > 0) await journaliser(j, null, 'JOURNAL_SCELLE', 'journal', { nombre }, 'JOURNAL');
+    return { nombre };
+  },
+  { timeoutSeconds: 300, memory: '512MiB' },
+);
 
 // ---------------------------------------------------------------- Facturation [FAC-03..06, EMF-13]
 

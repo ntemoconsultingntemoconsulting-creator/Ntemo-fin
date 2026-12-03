@@ -12,6 +12,7 @@ import { db } from '../../firebase/config';
 import { UiIcon } from '../../components/UiIcon';
 import { formaterDateHeure, idCourt } from '../../lib/format';
 import { versCsv } from '../../services/csv';
+import { ControleIntegrite } from './ControleIntegrite';
 import { LIBELLES_ACTIONS, type EntreeJournal } from '../../services/journal';
 
 const TAILLE_PAGE = 25;
@@ -211,10 +212,12 @@ export function JournalAuditPage() {
               <UiIcon nom="shield" taille={18} />
             </span>
           </div>
-          <strong style={{ color: 'var(--vert)' }}>Immuable</strong>
-          <span className="indicateur-meta">journal en ajout seul côté serveur</span>
+          <strong style={{ fontSize: '1.15rem' }}>Ajout seul</strong>
+          <span className="indicateur-meta">altérations détectées par le contrôle ci-dessous</span>
         </div>
       </div>
+
+      <ControleIntegrite />
 
       <div className="barre-filtres">
         <div className="champ-recherche">

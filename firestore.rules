@@ -110,6 +110,14 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Sceaux du journal : écrits et lus par le serveur seulement (serveur/src/journal.ts).
+    match /sceaux_journal/{id} {
+      allow read, write: if false;
+    }
+    match /etat_journal/{id} {
+      allow read, write: if false;
+    }
+
     // ---------- EMF partenaires [ADM-01] ----------
     function parametresEmfValides(p) {
       let cles = ['seuil_retrait_double_validation', 'delai_retrait_anticipe_jours',

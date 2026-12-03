@@ -1095,6 +1095,18 @@ describe('Listes de sanctions et PPE (KYC-06)', () => {
   });
 });
 
+describe('Sceaux du journal d’audit', () => {
+  test('inaccessibles depuis le navigateur, même au super administrateur et à l’auditeur', async () => {
+    for (const chemin of ['sceaux_journal/e1', 'etat_journal/tete']) {
+      await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), chemin), { rang: 1, hash: 'x' }));
+      for (const u of [SUPER_ADMIN, AUDITEUR]) {
+        await assertFails(getDoc(doc(db(u), chemin)));
+        await assertFails(setDoc(doc(db(u), chemin), { rang: 1, hash: 'y' }));
+      }
+    }
+  });
+});
+
 describe('Suivi des traitements planifiés', () => {
   const COMMERCIAL = { uid: 'commercial', claims: { roles: ['COMMERCIAL_NTEMO'] } };
 

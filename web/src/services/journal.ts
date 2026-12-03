@@ -1,5 +1,6 @@
 import { collection, getDocs, orderBy, query, Timestamp, where } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { httpsCallable } from 'firebase/functions';
+import { db, functions } from '../firebase/config';
 
 /** Entrée du journal d'audit [ADM-06, SFD-10]. Écrite uniquement côté serveur, en ajout seul. */
 export interface EntreeJournal {
@@ -74,6 +75,7 @@ export const LIBELLES_ACTIONS: Record<string, string> = {
   AVOIR_EMIS: 'Avoir émis',
   AVOIR_REGLE: 'Avoir réglé',
   DEPOT_GUICHET: 'Dépôt en espèces au guichet',
+  JOURNAL_SCELLE: 'Journal : entrées scellées',
   RAPPORT_EXPORTE: 'Rapport CSV exporté',
   COMPTE_REGISTRE_OUVERT: 'Compte ouvert au registre (KYC)',
   VALIDATION_EXECUTEE: 'Validation exécutée au registre',
@@ -92,3 +94,30 @@ export async function journalSurPeriode(debut: Date, fin: Date): Promise<EntreeJ
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as EntreeJournal);
 }
+
+// ---------- Scellement du journal (serveur/src/journal.ts) ----------
+
+export type AnomalieJournal = 'ENTREE_MODIFIEE' | 'ENTREE_SUPPRIMEE' | 'CHAINE_ROMPUE' | 'FIN_DE_CHAINE_MANQUANTE';
+export const LIBELLES_ANOMALIE: Record<AnomalieJournal, string> = {
+  ENTREE_MODIFIEE: 'Entrée modifiée après son scellement',
+  ENTREE_SUPPRIMEE: 'Entrée supprimée',
+  CHAINE_ROMPUE: 'Sceau manquant ou modifié juste avant cette entrée',
+  FIN_DE_CHAINE_MANQUANTE: 'Derniers sceaux manquants ou modifiés',
+};
+
+export interface VerificationJournal {
+  verifiees: number;
+  tete: { rang: number; hash: string };
+  anomalies: { type: AnomalieJournal; rang: number; entree_id: string | null }[];
+  nb_anomalies: number;
+  non_scellees: number;
+  en_attente: number;
+  reference_trouvee: boolean | null;
+}
+
+async function appeler<S>(nom: string, donnees: unknown): Promise<S> {
+  if (!functions) throw new Error('Firebase non configuré');
+  return (await httpsCallable<unknown, S>(functions, nom, { timeout: 300_000 })(donnees)).data;
+}
+export const verifierJournal = (reference: string | null) => appeler<VerificationJournal>('journalVerifier', { reference });
+export const scellerManquantes = () => appeler<{ nombre: number }>('journalScellerManquantes', {});

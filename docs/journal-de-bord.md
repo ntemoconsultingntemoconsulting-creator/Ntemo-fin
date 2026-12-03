@@ -1201,6 +1201,37 @@ La pénalité est un pourcentage, pour rester proportionnée quelle que soit la 
 
 ---
 
+## Le scellement du journal d'audit (03/12/2026)
+
+### Le principe
+
+Les règles de sécurité empêchaient déjà de modifier le journal depuis le site. Restait le cas d'une personne ayant un accès direct à la base. Le serveur **scelle** maintenant chaque entrée : il calcule une empreinte de son contenu et de l'empreinte précédente. Modifier ou supprimer une entrée casse la chaîne (ADM-06, SFD-10).
+
+### Ce qu'on voit
+
+Dans **Journal d'audit > Contrôle d'intégrité** (super administrateur et auditeur) :
+- **« Vérifier le journal »** contrôle toute la chaîne et situe chaque anomalie : entrée modifiée, entrée supprimée, sceau manquant ;
+- **l'empreinte de tête** est à noter hors de la plateforme. Saisie à un contrôle suivant, elle doit se retrouver dans la chaîne ;
+- **« Sceller les entrées en attente »** (super administrateur) protège les entrées antérieures au scellement. L'opération est inscrite au journal.
+
+### Les choix et leurs limites
+
+- **Le navigateur écrit toujours la modification et son entrée de journal ensemble.** Le sceau vient juste après, dans une collection à part que seul le serveur lit et écrit. Une entrée reste donc sans sceau quelques instants.
+- **Une chaîne entièrement refaite** par un administrateur de la base paraît intacte. Seule l'empreinte notée auparavant la révèle : l'auditeur doit donc la noter à chaque contrôle.
+- **Une fausse entrée ajoutée** directement en base est scellée comme les autres : le sceau prouve qu'une entrée n'a pas changé, pas qu'elle est vraie.
+- **Le contrôle relit tout le journal** : il faudra le faire par périodes quand le volume sera important.
+
+### Comment c'est vérifié
+
+- 4 tests du serveur, 1 test des règles de sécurité.
+- Un parcours de 5 vérifications (`parcours-journal.mjs`), qui falsifie réellement la base locale, jusqu'à refaire toute la chaîne.
+
+### Pour la mise en ligne
+
+- Le scellement demande les Cloud Functions, donc l'offre Blaze. Ensuite, sceller une fois les entrées existantes.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -1260,6 +1291,7 @@ node parcours-listes.mjs
 node parcours-taches.mjs
 node parcours-regles-tontine.mjs
 node parcours-personnel.mjs
+node parcours-journal.mjs   # altère volontairement le journal : recharger les données ensuite
 # Enfin, après avoir rechargé les données (registre et émulateurs) : il attend les premiers numéros d'avoir
 node parcours-reglement-avoirs.mjs
 ```
