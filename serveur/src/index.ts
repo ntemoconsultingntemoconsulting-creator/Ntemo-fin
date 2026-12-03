@@ -164,7 +164,7 @@ export const registreSupervision = appel(async (req) => {
   return supervision(registre(), p, du, au);
 });
 
-/** Indicateurs financiers du pilote sur 3, 6 (par défaut) ou 12 mois : volumes, clients actifs, revenus facturés, encours [ADM-05]. */
+/** Indicateurs financiers du pilote sur 1 à 12 mois (6 par défaut), au jour près si `du` et `au` sont donnés : volumes, clients actifs, revenus facturés, encours [ADM-05]. */
 export const registreIndicateurs = appel(async (req) => {
   const j = lireJeton(req.auth);
   if (!peutSuperviser(j)) throw new HttpsError('permission-denied', 'Réservé à l’administration NTÊMO et aux auditeurs.');
@@ -172,8 +172,11 @@ export const registreIndicateurs = appel(async (req) => {
   const mois = typeof req.data?.mois === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(req.data.mois) ? req.data.mois : null;
   if (!mois) throw new HttpsError('invalid-argument', 'Mois invalide (AAAA-MM).');
   const nbMois = Number(req.data?.nbMois ?? 6);
-  if (![3, 6, 12].includes(nbMois)) throw new HttpsError('invalid-argument', 'Période invalide (3, 6 ou 12 mois).');
-  return indicateursFinanciers(registre(), p.emfId, mois, nbMois);
+  if (!Number.isInteger(nbMois) || nbMois < 1 || nbMois > 12) throw new HttpsError('invalid-argument', 'Période invalide (1 à 12 mois).');
+  const du = jour(req.data?.du);
+  const au = jour(req.data?.au);
+  if (du && au && du > au) throw new HttpsError('invalid-argument', 'Période invalide.');
+  return indicateursFinanciers(registre(), p.emfId, mois, nbMois, du, au);
 });
 
 // ---------------------------------------------------------------- Rapprochement et trésorerie [EMF-04, EMF-10, RG-04]

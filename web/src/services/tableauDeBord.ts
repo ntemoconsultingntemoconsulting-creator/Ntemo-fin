@@ -73,3 +73,56 @@ export function echelleRonde(max: number): number {
   for (const m of [1, 2, 5, 10]) if (m * puissance >= max) return m * puissance;
   return 10 * puissance;
 }
+
+const simplifier = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+
+/** Recherche sans accents ni majuscules ; un numéro (4 chiffres ou plus) est trouvé quels que soient ses espaces. */
+export function contient(q: string, ...champs: (string | null | undefined)[]): boolean {
+  const cherche = simplifier(q.trim());
+  const chiffres = /^[\d\s+.-]+$/.test(cherche) ? cherche.replace(/\D/g, '') : '';
+  return champs.some((c) => !!c && (simplifier(c).includes(cherche) || (chiffres.length >= 4 && c.replace(/\D/g, '').includes(chiffres))));
+}
+
+export interface Periode {
+  du: string;
+  au: string;
+  /** Vrai si la période a été choisie au jour près (calendrier, 7 ou 30 jours) ; sinon, des mois civils jusqu'à aujourd'hui. */
+  datee: boolean;
+  /** Mois civils touchés (1 à 12). */
+  nbMois: number;
+  /** Semaines (du lundi) touchées. */
+  nbSemaines: number;
+  /** Vrai si la période demandée dépassait 12 mois et a été raccourcie. */
+  raccourcie: boolean;
+}
+
+/** Raccourcis de période du tableau de bord ; 6 mois par défaut. */
+export const RACCOURCIS = { '7j': '7 jours', '30j': '30 jours', '3m': '3 mois', '6m': '6 mois', '12m': '12 mois' } as const;
+export type Raccourci = keyof typeof RACCOURCIS;
+
+/** Premier jour du mois situé `n` mois avant celui d'un jour. */
+function debutMois(jour: string, n: number): string {
+  return new Date(Date.UTC(Number(jour.slice(0, 4)), Number(jour.slice(5, 7)) - 1 - n, 1)).toISOString().slice(0, 10);
+}
+
+const dateValide = (d: string | null | undefined) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) ? d : null);
+
+/** Période du tableau de bord : les dates du calendrier priment sur le raccourci. Jamais dans le futur, 12 mois au plus. */
+export function resoudrePeriode(choix: { du?: string | null; au?: string | null; raccourci?: string | null }, jour: string): Periode {
+  let du = dateValide(choix.du);
+  let au = dateValide(choix.au);
+  const raccourci: Raccourci = choix.raccourci && choix.raccourci in RACCOURCIS ? (choix.raccourci as Raccourci) : '6m';
+  const nombre = Number.parseInt(raccourci, 10);
+  if (!du && !au && raccourci.endsWith('m'))
+    return { du: debutMois(jour, nombre - 1), au: jour, datee: false, nbMois: nombre, nbSemaines: Math.round((nombre * 52) / 12), raccourcie: false };
+  if (!du && !au) du = decalerJour(jour, 1 - nombre);
+  if (!au || au > jour) au = jour;
+  if (!du) du = debutMois(au, 5);
+  if (du > au) [du, au] = [au, du > jour ? jour : du];
+  const limite = debutMois(au, 11);
+  const raccourcie = du < limite;
+  if (raccourcie) du = limite;
+  const nbMois = (Number(au.slice(0, 4)) - Number(du.slice(0, 4))) * 12 + Number(au.slice(5, 7)) - Number(du.slice(5, 7)) + 1;
+  const nbSemaines = (Date.parse(lundi(au)) - Date.parse(lundi(du))) / (7 * 86_400_000) + 1;
+  return { du, au, datee: true, nbMois, nbSemaines, raccourcie };
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useAuth } from '../../auth/AuthProvider';
 import { ROLE_LIBELLES, ROLES, type Role } from '../../auth/roles';
 import { CarteIndicateur } from '../../components/CarteIndicateur';
@@ -53,7 +54,8 @@ export function PersonnelPage() {
   const [emfs, setEmfs] = useState<Emf[]>([]);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [recherche, setRecherche] = useState('');
+  const [params] = useSearchParams();
+  const [recherche, setRecherche] = useState(params.get('recherche') ?? '');
   const [organisation, setOrganisation] = useState<FiltreOrganisation>('TOUS');
   const [role, setRole] = useState('');
   const [voirDesactives, setVoirDesactives] = useState(false);

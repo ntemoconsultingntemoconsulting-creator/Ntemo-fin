@@ -317,15 +317,19 @@ export interface IndicateursFinanciers {
 
 /**
  * Indicateurs du pilote, calculés sur le registre (jamais estimés) : `nbMois` mois civils
- * se terminant par `moisFin` (heure de Brazzaville). Un client est « actif » un mois donné
+ * se terminant par `moisFin` (heure de Brazzaville), limités si besoin aux jours `du` à `au` compris
+ * (sauf les revenus facturés, qui vont par mois entiers). Un client est « actif » un mois donné
  * s'il a au moins une opération réussie touchant l'un de ses comptes.
  */
-export async function indicateursFinanciers(pool: Pool, emfId: string | null, moisFin: string, nbMois = 6): Promise<IndicateursFinanciers> {
+export async function indicateursFinanciers(pool: Pool, emfId: string | null, moisFin: string, nbMois = 6, du: string | null = null, au: string | null = null): Promise<IndicateursFinanciers> {
   const fin = `${moisFin}-01`;
   const MOIS = `WITH mois AS (
       SELECT to_char(m, 'YYYY-MM') AS mois, m::timestamp AT TIME ZONE '${FUSEAU}' AS debut,
              (m + interval '1 month')::timestamp AT TIME ZONE '${FUSEAU}' AS fin
         FROM generate_series(($1::date - ($2::int - 1) * interval '1 month')::date, $1::date, interval '1 month') m)`;
+  // Bornes au jour près (facultatives) : les opérations hors de la période sont exclues, même dans un mois affiché.
+  const BORNES = `AND ($4::date IS NULL OR o.initiee_le >= $4::date::timestamp AT TIME ZONE '${FUSEAU}')
+              AND ($5::date IS NULL OR o.initiee_le < ($5::date + 1)::timestamp AT TIME ZONE '${FUSEAU}')`;
   const [volumes, actifs, actifsTotal, revenus, encours] = await Promise.all([
     pool.query(
       `${MOIS}
@@ -335,9 +339,9 @@ export async function indicateursFinanciers(pool: Pool, emfId: string | null, mo
               coalesce(sum(o.montant) FILTER (WHERE o.type IN ('COTISATION_TONTINE', 'CONTRIBUTION_COLLECTE')), 0)::bigint AS cotisations,
               coalesce(sum(o.frais), 0)::bigint AS frais
          FROM mois JOIN operations o ON o.initiee_le >= mois.debut AND o.initiee_le < mois.fin
-        WHERE o.statut = 'REUSSIE' AND ($3::text IS NULL OR o.emf_id = $3)
+        WHERE o.statut = 'REUSSIE' AND ($3::text IS NULL OR o.emf_id = $3) ${BORNES}
         GROUP BY 1, 2`,
-      [fin, nbMois, emfId],
+      [fin, nbMois, emfId, du, au],
     ),
     pool.query(
       `${MOIS}
@@ -345,19 +349,19 @@ export async function indicateursFinanciers(pool: Pool, emfId: string | null, mo
          FROM mois JOIN operations o ON o.initiee_le >= mois.debut AND o.initiee_le < mois.fin
          JOIN mouvements_prevus m ON m.operation_id = o.id
          JOIN comptes c ON c.id = m.compte_id AND c.titulaire_type = 'UTILISATEUR'
-        WHERE o.statut = 'REUSSIE' AND ($3::text IS NULL OR o.emf_id = $3)
+        WHERE o.statut = 'REUSSIE' AND ($3::text IS NULL OR o.emf_id = $3) ${BORNES}
         GROUP BY 1, 2`,
-      [fin, nbMois, emfId],
+      [fin, nbMois, emfId, du, au],
     ),
     pool.query<{ mois: string; clients_actifs: number }>(
       `${MOIS}
        SELECT mois.mois, count(DISTINCT c.titulaire_id) FILTER (WHERE c.id IS NOT NULL)::int AS clients_actifs
          FROM mois LEFT JOIN operations o ON o.initiee_le >= mois.debut AND o.initiee_le < mois.fin
-              AND o.statut = 'REUSSIE' AND ($3::text IS NULL OR o.emf_id = $3)
+              AND o.statut = 'REUSSIE' AND ($3::text IS NULL OR o.emf_id = $3) ${BORNES}
          LEFT JOIN mouvements_prevus m ON m.operation_id = o.id
          LEFT JOIN comptes c ON c.id = m.compte_id AND c.titulaire_type = 'UTILISATEUR'
         GROUP BY 1 ORDER BY 1`,
-      [fin, nbMois, emfId],
+      [fin, nbMois, emfId, du, au],
     ),
     pool.query(
       `${MOIS}

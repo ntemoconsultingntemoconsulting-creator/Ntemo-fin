@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { PeriodeFiltre } from '../../../components/Filtres';
 import { Link, useParams } from 'react-router';
 import { ChampRecherche } from '../../../components/CarteIndicateur';
 import { formaterFcfa } from '../../../lib/format';
@@ -51,6 +52,7 @@ export function JournalOperations({
   afficherEmf = false,
   titulaireId = null,
   numerosMasques = false,
+  rechercheInitiale = '',
 }: {
   /** Chemin du module (le détail s'ouvre sur `${base}/operation/:id`). */
   base: string;
@@ -59,13 +61,14 @@ export function JournalOperations({
   afficherEmf?: boolean;
   titulaireId?: string | null;
   numerosMasques?: boolean;
+  rechercheInitiale?: string;
 }) {
   const [statut, setStatut] = useState<StatutOperation | ''>('');
   const [type, setType] = useState('');
   const [du, setDu] = useState('');
   const [au, setAu] = useState('');
-  const [saisie, setSaisie] = useState('');
-  const [recherche, setRecherche] = useState('');
+  const [saisie, setSaisie] = useState(rechercheInitiale);
+  const [recherche, setRecherche] = useState(rechercheInitiale);
   const [liste, setListe] = useState<OperationRegistre[] | null>(null);
   const [suite, setSuite] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -134,12 +137,7 @@ export function JournalOperations({
             </option>
           ))}
         </select>
-        <label className="filtre-date">
-          Du <input type="date" value={du} max={au || undefined} onChange={(e) => setDu(e.target.value)} />
-        </label>
-        <label className="filtre-date">
-          au <input type="date" value={au} min={du || undefined} onChange={(e) => setAu(e.target.value)} />
-        </label>
+        <PeriodeFiltre du={du} au={au} onDu={setDu} onAu={setAu} />
         <button type="submit" className="btn btn-secondaire">
           Rechercher
         </button>

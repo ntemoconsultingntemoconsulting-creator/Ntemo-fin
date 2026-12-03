@@ -87,6 +87,54 @@ await cliquer('3 mois');
 await p.waitForFunction(() => document.querySelector('figure.graphique .colonnes').querySelectorAll('.colonne').length === 3, { timeout: 10000 });
 ok('tableau de bord : 3, 6 ou 12 mois, calculés par le registre');
 
+// ---------- Calendrier ----------
+await cliquer('Réinitialiser');
+await cliquer('Vue d’ensemble');
+await dater(0, '2026-11-01');
+await dater(1, '2026-11-30');
+await p.waitForFunction(() => document.body.innerText.includes('Période du 01/11/2026 au 30/11/2026'), { timeout: 10000 });
+const carte = (titre) => p.$$eval('.indicateur-titre', (l, t) => l.find((x) => x.textContent.startsWith(t))?.parentElement.innerText.replace(/[\u202f\u00a0]/g, ' '), titre);
+const novembre = await carte('Argent déposé');
+await dater(1, '2026-11-02');
+await pause(1200);
+const deuxJours = await carte('Argent déposé');
+verifier(novembre !== deuxJours, `le montant ne suit pas le calendrier : ${novembre} / ${deuxJours}`);
+await p.screenshot({ path: `${OUT}filtres-05-calendrier.png`, fullPage: true });
+await dater(1, '2026-11-30');
+await cliquer('Activité');
+await pause(800);
+const opsNovembre = await lignes();
+verifier(opsNovembre.length > 0 && opsNovembre.every((l) => l.includes('/11/2026')), `opérations hors période : ${opsNovembre.join(' | ')}`);
+await cliquer('7 jours');
+verifier((await p.$$eval('.filtre-calendrier input', (l) => l.map((x) => x.value).join(''))) === '', 'un raccourci doit vider le calendrier');
+await cliquer('Réinitialiser');
+ok(`calendrier : montants au jour près, opérations de la période (${opsNovembre.length}), raccourcis`);
+
+// ---------- Recherche globale ----------
+const chercher = async (q) => {
+  await p.click('.dashboard .champ-recherche input', { clickCount: 3 });
+  await p.keyboard.press('Backspace');
+  await p.type('.dashboard .champ-recherche input', q);
+  await pause(900);
+  return p.$eval('.recherche-globale', (r) => r.innerText.replace(/[\u202f\u00a0]/g, ' '));
+};
+await aller('/admin');
+verifier(/Grâce MBEMBA/.test(await chercher('grace')), 'ambassadeur introuvable sans accent');
+verifier(/NTF-2026-00002/.test(await chercher('NTF-2026')), 'facture introuvable');
+verifier(/Personnel et rôles/.test(await chercher('roles')), 'page introuvable');
+verifier(/Aucun résultat/.test(await chercher('zzzz')), 'recherche sans résultat');
+verifier(/EMF Démo/.test(await chercher('demo')), 'EMF introuvable');
+await p.screenshot({ path: `${OUT}filtres-04-recherche.png`, fullPage: true });
+await filtrer('EMF', 'emf-autre');
+verifier(!/EMF Démo/.test(await chercher('demo')), 'la recherche ignore le filtre par EMF');
+await cliquer('Réinitialiser');
+verifier(!(await p.$('.recherche-globale')), 'recherche non réinitialisée');
+await chercher('PATR10');
+await p.click('.recherche-globale li a');
+await pret();
+verifier((await lignes()).length === 1 && (await lignes())[0].includes('PATR10'), 'page ouverte sans la recherche');
+ok('recherche globale : EMF, factures, ambassadeurs, pages ; accents, filtre EMF, ouverture du résultat');
+
 // ---------- Réclamations ----------
 await aller('/admin/reclamations');
 await p.evaluate(() => [...document.querySelectorAll('.filtres-pastilles label')].find((l) => l.textContent === 'Toutes').click());

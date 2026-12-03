@@ -4,7 +4,8 @@ import { useAuth } from '../../../auth/AuthProvider';
 import { Avatar } from '../../../components/Avatar';
 import { CarteIndicateur } from '../../../components/CarteIndicateur';
 import { Chargement, EtatVide } from '../../../components/EtatVide';
-import { BarreFiltres, SelectFiltre } from '../../../components/Filtres';
+import { BarreFiltres, PeriodeFiltre, SelectFiltre } from '../../../components/Filtres';
+import { dansPeriode, jourLocal } from '../../../components/filtresOutils';
 import { Onglets } from '../../../components/Onglets';
 import { UiIcon, type NomUiIcon } from '../../../components/UiIcon';
 import { useSource } from '../../../components/useSource';
@@ -15,9 +16,10 @@ import { libelleMois } from '../../../services/indicateursFinanciers';
 import { TYPES_DOCUMENT } from '../../../services/plateforme';
 import { indicateurs as indicateursReclamations, formaterDuree } from '../../../services/reclamationsRegles';
 import { aujourdhui } from '../../../services/referentielEmf';
-import { part } from '../../../services/tableauDeBord';
+import { part, RACCOURCIS, resoudrePeriode } from '../../../services/tableauDeBord';
 import { chargerTableau, SOURCES_ADMIN, type DonneesTableau } from '../../../services/tableauDeBordDonnees';
 import { LIBELLES_ETAT_TACHE, suiviTaches, TACHES } from '../../../services/tachesRegles';
+import { ResultatsRecherche } from './RechercheTableau';
 import { DernieresOperations, DernieresReclamations, MeilleursAmbassadeurs, Section } from './SectionsTableau';
 import { ApercuStatistiques, StatistiquesArgent, StatistiquesClients, StatistiquesReclamations } from './StatistiquesTableau';
 
@@ -28,8 +30,7 @@ type Onglet = 'ensemble' | 'statistiques' | 'partenaires' | 'activite';
 /** Alertes montrées d'emblée, les urgentes d'abord ; un bouton affiche les autres. */
 const ALERTES_VISIBLES = 6;
 
-/** Périodes proposées, en mois. */
-const PERIODES = [3, 6, 12] as const;
+const dateLongue = (d: string) => d.split('-').reverse().join('/');
 
 interface Alerte {
   titre: string;
@@ -109,6 +110,7 @@ export function TableauDeBordNtemo() {
   const [brut, setBrut] = useState<DonneesTableau | null>(null);
   const [erreur, setErreur] = useState(false);
   const [params, setParams] = useSearchParams();
+  const [recherche, setRecherche] = useState('');
   const [toutesAlertes, setToutesAlertes] = useState(false);
 
   useEffect(() => {
@@ -119,12 +121,18 @@ export function TableauDeBordNtemo() {
 
   // Filtres de la page, gardés dans l'adresse : ils s'appliquent à tous les onglets.
   const emf = params.get('emf') ?? '';
-  const nbMois = PERIODES.find((p) => String(p) === params.get('mois')) ?? 6;
-  const regler = (cle: string, valeur: string) =>
+  const du = params.get('du') ?? '';
+  const au = params.get('au') ?? '';
+  const raccourci = params.get('periode') ?? '6m';
+  const periode = useMemo(() => resoudrePeriode({ du, au, raccourci }, jour), [du, au, raccourci, jour]);
+  const jourPrecis = `du ${dateLongue(periode.du)} au ${dateLongue(periode.au)}`;
+  const regler = (valeurs: Record<string, string>) =>
     setParams((avant) => {
       const p = new URLSearchParams(avant);
-      if (valeur) p.set(cle, valeur);
-      else p.delete(cle);
+      for (const [cle, valeur] of Object.entries(valeurs)) {
+        if (valeur) p.set(cle, valeur);
+        else p.delete(cle);
+      }
       return p;
     });
   const d = useMemo<DonneesTableau | null>(() => {
@@ -165,6 +173,7 @@ export function TableauDeBordNtemo() {
     }));
     return {
       clients,
+      nouveaux: clients.filter((c) => c.inscrit_le && c.inscrit_le >= periode.du && c.inscrit_le <= periode.au).length,
       nouveaux30: clients.filter((c) => c.inscrit_le && c.inscrit_le >= depuis30).length,
       verifies: clients.filter((c) => c.niveau_kyc >= 2).length,
       rec,
@@ -175,14 +184,20 @@ export function TableauDeBordNtemo() {
       parEmf,
       taches: d.executions ? suiviTaches(d.executions, maintenant).filter((t) => t.anormal) : [],
     };
-  }, [d, jour, maintenant]);
+  }, [d, jour, maintenant, periode]);
+
+  // Les dates choisies limitent les réclamations montrées, jamais les alertes : un retard doit toujours se voir.
+  const reclamationsPeriode =
+    d?.reclamations && periode.datee
+      ? d.reclamations.filter((x) => x.created_at && dansPeriode(jourLocal(x.created_at.toDate()), periode.du, periode.au))
+      : (d?.reclamations ?? null);
 
   const estAdmin = session?.roles.some((r) => r === 'SUPER_ADMIN' || r === 'ADMIN_NTEMO') ?? false;
   const estSupport = session?.roles.includes('SUPPORT_NTEMO') ?? false;
   const estCommercial = session?.roles.includes('COMMERCIAL_NTEMO') ?? false;
 
   // Sources réservées aux administrateurs : chacune à part, une panne n'affecte que ses chiffres.
-  const chargerInd = useCallback((j: string) => SOURCES_ADMIN.indicateurs(j, emf || null, nbMois), [emf, nbMois]);
+  const chargerInd = useCallback(() => SOURCES_ADMIN.indicateurs(emf || null, periode), [emf, periode]);
   const chargerSupervision = useCallback((j: string) => SOURCES_ADMIN.supervision(j, emf || null), [emf]);
   const deLEmf = <T extends { emf_id: string }>(l: T[] | null | undefined) => (l && emf ? l.filter((x) => x.emf_id === emf) : l);
   const ind = useSource(estAdmin ? chargerInd : null, jour);
@@ -344,26 +359,50 @@ export function TableauDeBordNtemo() {
 
       {calc && d && (
         <div className="pile">
-          <Onglets onglets={onglets} actif={onglet} onChange={(o) => regler('onglet', o === 'ensemble' ? '' : o)} />
-          <BarreFiltres actif={emf !== '' || nbMois !== 6} onReinitialiser={() => setParams(onglet === 'ensemble' ? {} : { onglet })}>
-            <div className="segments" role="group" aria-label="Période des graphiques">
-              {PERIODES.map((p) => (
-                <button key={p} type="button" className={nbMois === p ? 'actif' : ''} aria-pressed={nbMois === p} onClick={() => regler('mois', p === 6 ? '' : String(p))}>
-                  {p} mois
-                </button>
-              ))}
+          <BarreFiltres
+            recherche={recherche}
+            onRecherche={setRecherche}
+            indice="Rechercher un EMF, un client, une réclamation, une facture, une page…"
+            actif={recherche !== '' || emf !== '' || du !== '' || au !== '' || raccourci !== '6m'}
+            onReinitialiser={() => {
+              setRecherche('');
+              setParams(onglet === 'ensemble' ? {} : { onglet });
+            }}
+          >
+            <div className="segments" role="group" aria-label="Période">
+              {Object.entries(RACCOURCIS).map(([id, libelle]) => {
+                const choisi = !du && !au && raccourci === id;
+                return (
+                  <button key={id} type="button" className={choisi ? 'actif' : ''} aria-pressed={choisi} onClick={() => regler({ du: '', au: '', periode: id === '6m' ? '' : id })}>
+                    {libelle}
+                  </button>
+                );
+              })}
             </div>
+            <PeriodeFiltre du={du} au={au} max={jour} onDu={(v) => regler({ du: v })} onAu={(v) => regler({ au: v })} />
             {brut?.emfs && (
               <SelectFiltre
                 libelle="EMF"
                 tous="Tous les EMF"
                 options={brut.emfs.map((e) => ({ valeur: e.code, libelle: e.sigle }))}
                 valeur={emf}
-                onChange={(v) => regler('emf', v)}
+                onChange={(v) => regler({ emf: v })}
               />
             )}
-            <span className="doux">La période s’applique aux revenus et aux graphiques.</span>
+            <span className="doux">Période {jourPrecis}{periode.raccourcie && ' (12 mois au plus)'} · encours et alertes : toujours à ce jour</span>
           </BarreFiltres>
+          {recherche.trim().length >= 2 && (
+            <ResultatsRecherche
+              q={recherche.trim()}
+              jour={jour}
+              emf={emf}
+              roles={session?.roles ?? []}
+              emfs={d.emfs ?? []}
+              reclamations={d.reclamations ?? []}
+              factures={factures ?? []}
+            />
+          )}
+          <Onglets onglets={onglets} actif={onglet} onChange={(o) => regler({ onglet: o === 'ensemble' ? '' : o })} />
 
           {onglet === 'ensemble' && (
             <>
@@ -378,10 +417,10 @@ export function TableauDeBordNtemo() {
                 )}
                 {estAdmin && (
                   <CarteIndicateur
-                    titre={`Argent déposé · ${mois}`}
+                    titre={periode.datee ? 'Argent déposé' : `Argent déposé · ${mois}`}
                     icone="coins"
-                    valeur={lu(ind, (x) => formaterFcfa(x.courant.entrees))}
-                    meta={lu(ind, (x) => `mobile money et espèces · ${formaterFcfa(x.courant.sorties)} retirés`)}
+                    valeur={lu(ind, (x) => formaterFcfa(periode.datee ? x.parMois.reduce((n, m) => n + m.entrees, 0) : x.courant.entrees))}
+                    meta={lu(ind, (x) => `mobile money et espèces · ${formaterFcfa(periode.datee ? x.parMois.reduce((n, m) => n + m.sorties, 0) : x.courant.sorties)} retirés`)}
                   />
                 )}
                 {d.clients && (
@@ -391,8 +430,8 @@ export function TableauDeBordNtemo() {
                     valeur={calc.clients.length.toLocaleString('fr-FR')}
                     meta={
                       <>
-                        +{calc.nouveaux30} en 30 jours
-                        {ind && (
+                        {periode.datee ? `+${calc.nouveaux} sur la période` : `+${calc.nouveaux30} en 30 jours`}
+                        {ind && !periode.datee && (
                           <>
                             {` · ${ind.courant.clients_actifs.toLocaleString('fr-FR')} clients actifs ce mois`}
                             {ind.variationActifs !== null && (
@@ -413,7 +452,7 @@ export function TableauDeBordNtemo() {
                     titre="Revenus NTÊMO"
                     icone="trend"
                     valeur={lu(ind, (x) => formaterFcfa(x.revenusPeriode))}
-                    meta={`revenus NTÊMO facturés HT sur ${nbMois} mois`}
+                    meta={`revenus NTÊMO facturés HT sur ${periode.nbMois} mois`}
                   />
                 )}
                 {!estAdmin && d.clients && (
@@ -479,15 +518,15 @@ export function TableauDeBordNtemo() {
                 </p>
               )}
 
-              <ApercuStatistiques ind={estAdmin ? ind : undefined} argent={estAdmin} clients={d.clients} jour={jour} nbMois={nbMois} />
+              <ApercuStatistiques ind={estAdmin ? ind : undefined} argent={estAdmin} clients={d.clients} periode={periode} />
             </>
           )}
 
           {onglet === 'statistiques' && (
             <>
               {estAdmin && <StatistiquesArgent ind={ind} />}
-              {(d.clients || estAdmin) && <StatistiquesClients clients={d.clients} jour={jour} ind={ind} total={!estAdmin} nbMois={nbMois} />}
-              {(d.reclamations || estAdmin) && <StatistiquesReclamations reclamations={d.reclamations} jour={jour} nbMois={nbMois} />}
+              {(d.clients || estAdmin) && <StatistiquesClients clients={d.clients} periode={periode} ind={ind} total={!estAdmin} />}
+              {(d.reclamations || estAdmin) && <StatistiquesReclamations reclamations={reclamationsPeriode} periode={periode} />}
             </>
           )}
 
@@ -503,8 +542,8 @@ export function TableauDeBordNtemo() {
                           <th>EMF</th>
                           <th>Statut</th>
                           {ind && <th className="num">Encours clients</th>}
-                          {ind && <th className="num">Déposé en {mois}</th>}
-                          {ind && <th className="num">Facturé ({nbMois} mois)</th>}
+                          {ind && <th className="num">{periode.datee ? 'Déposé (période)' : `Déposé en ${mois}`}</th>}
+                          {ind && <th className="num">Facturé ({periode.nbMois} mois)</th>}
                           {d.clients && <th className="num">Clients</th>}
                           {d.tontines && <th className="num">Tontines</th>}
                           {d.reclamations && <th className="num">Réclamations</th>}
@@ -550,7 +589,7 @@ export function TableauDeBordNtemo() {
                                     <div className="doux">{f?.comptes_epargne ?? 0} compte(s) d’épargne</div>
                                   </td>
                                 )}
-                                {ind && <td className="num nowrap">{formaterFcfa(f?.entrees_mois ?? 0)}</td>}
+                                {ind && <td className="num nowrap">{formaterFcfa((periode.datee ? f?.entrees_periode : f?.entrees_mois) ?? 0)}</td>}
                                 {ind && <td className="num nowrap">{formaterFcfa(f?.revenus_periode ?? 0)}</td>}
                                 {d.clients && (
                                   <td className="num nowrap">
@@ -639,8 +678,8 @@ export function TableauDeBordNtemo() {
                   />
                 </div>
               )}
-              {estAdmin && <DernieresOperations jour={jour} noms={noms} emf={emf} />}
-              {d.reclamations && <DernieresReclamations reclamations={d.reclamations} />}
+              {estAdmin && <DernieresOperations jour={jour} noms={noms} emf={emf} du={periode.datee ? periode.du : null} au={periode.datee ? periode.au : null} />}
+              {d.reclamations && <DernieresReclamations reclamations={reclamationsPeriode ?? []} />}
             </>
           )}
         </div>

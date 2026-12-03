@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cumulParSemaine, decalerJour, echelleRonde, lundi, parNiveau, parSemaine, part, serieJournaliere } from './tableauDeBord.ts';
+import { contient, cumulParSemaine, decalerJour, echelleRonde, lundi, parNiveau, parSemaine, part, resoudrePeriode, serieJournaliere } from './tableauDeBord.ts';
 
 test('lundi de la semaine', () => {
   assert.equal(lundi('2026-11-29'), '2026-11-23'); // dimanche
@@ -44,4 +44,28 @@ test('série journalière : jours creux à zéro, bornes incluses, changement de
 test('échelle ronde de l’axe', () => {
   assert.deepEqual([0, 1, 2, 3, 7, 10].map(echelleRonde), [1, 1, 2, 4, 8, 10]);
   assert.deepEqual([11, 37, 180, 1_652_950, 2_000_000].map(echelleRonde), [20, 50, 200, 2_000_000, 2_000_000]);
+});
+
+test('recherche : sans accents ni majuscules, numéros sans espaces', () => {
+  assert.ok(contient('grace', 'Grâce MBEMBA'));
+  assert.ok(contient('MBÉMBA', null, 'Grâce Mbemba'));
+  assert.ok(contient('064445566', '+242 06 444 55 66'));
+  assert.ok(!contient('12', '+242 06 1 2'));
+  assert.ok(!contient('paul', undefined, 'Grâce'));
+});
+
+test('période du tableau de bord : raccourcis, calendrier, bornes', () => {
+  const j = '2026-12-03';
+  assert.deepEqual(resoudrePeriode({}, j), { du: '2026-07-01', au: j, datee: false, nbMois: 6, nbSemaines: 26, raccourcie: false });
+  const sept = resoudrePeriode({ raccourci: '7j' }, j);
+  assert.deepEqual([sept.du, sept.au, sept.nbMois, sept.nbSemaines], ['2026-11-27', j, 2, 2]);
+  const oct = resoudrePeriode({ du: '2026-10-01', au: '2026-10-31', raccourci: '12m' }, j);
+  assert.deepEqual([oct.du, oct.au, oct.nbMois, oct.nbSemaines, oct.datee], ['2026-10-01', '2026-10-31', 1, 5, true]);
+  // Dates inversées, future, illisible, trop ancienne.
+  assert.deepEqual([resoudrePeriode({ du: '2026-11-10', au: '2026-11-01' }, j).du, resoudrePeriode({ du: '2026-11-10', au: '2026-11-01' }, j).au], ['2026-11-01', '2026-11-10']);
+  assert.equal(resoudrePeriode({ du: '2026-11-01', au: '2030-01-01' }, j).au, j);
+  assert.equal(resoudrePeriode({ du: '2030-01-01' }, j).au, j);
+  assert.equal(resoudrePeriode({ du: 'demain' }, j).datee, false);
+  const longue = resoudrePeriode({ du: '2020-01-01' }, j);
+  assert.deepEqual([longue.du, longue.nbMois, longue.raccourcie], ['2026-01-01', 12, true]);
 });

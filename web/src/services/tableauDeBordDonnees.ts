@@ -9,7 +9,7 @@ import { etatCycle, type EtatCycle } from './moteurTontine';
 import { listerPlateforme } from './plateforme';
 import { listerReclamations, type Reclamation } from './reclamations';
 import { lireIndicateurs, lireSupervision, lireSyntheseRapprochements } from './registre';
-import { decalerJour } from './tableauDeBord';
+import { decalerJour, type Periode } from './tableauDeBord';
 import { listerExecutions, type ExecutionTache } from './taches';
 import type { StatutValidation } from './validationsRegles';
 
@@ -81,7 +81,8 @@ export async function chargerTableau(aujourdhui: string): Promise<DonneesTableau
 
 /** Sources réservées aux administrateurs, chargées séparément par le tableau de bord. */
 export const SOURCES_ADMIN = {
-  indicateurs: (jour: string, emf: string | null, nbMois: number) => lireIndicateurs(moisDe(jour), emf, nbMois).then(synthetiser),
+  indicateurs: (emf: string | null, p: Periode) =>
+    lireIndicateurs(moisDe(p.au), emf, p.nbMois, p.datee ? p.du : null, p.datee ? p.au : null).then(synthetiser),
   supervision: (jour: string, emf: string | null) => lireSupervision(decalerJour(jour, -29), jour, emf),
   factures: () => listerFactures(),
   releves: () => listerReleves(),

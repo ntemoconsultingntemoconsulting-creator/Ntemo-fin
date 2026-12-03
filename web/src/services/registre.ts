@@ -159,7 +159,7 @@ export function messageErreurRegistre(e: unknown): string {
   const message = ((e as { message?: string }).message ?? '').replace(/\s*\[\d{3}\]$/, '');
   if (code.endsWith('permission-denied') || code.endsWith('unauthenticated')) return message || 'Accès refusé.';
   if (code.endsWith('not-found')) return 'Opération introuvable.';
-  if (code.endsWith('invalid-argument') || code.endsWith('failed-precondition')) return message || 'Demande invalide.';
+  if (code.endsWith('invalid-argument') || code.endsWith('failed-precondition') || code.endsWith('already-exists')) return message || 'Demande invalide.';
   return 'Le registre financier ne répond pas. Réessayez dans un instant.';
 }
 
@@ -308,6 +308,6 @@ export interface IndicateursFinanciers {
   encours: { emf_id: string; encours: number; comptes_epargne: number }[];
 }
 
-/** `nbMois` mois civils (3, 6 ou 12) se terminant par `mois` (AAAA-MM), calculés par le serveur sur le registre. */
-export const lireIndicateurs = (mois: string, emfId?: string | null, nbMois = 6) =>
-  appeler<{ mois: string; emfId?: string | null; nbMois: number }, IndicateursFinanciers>('registreIndicateurs', { mois, emfId, nbMois });
+/** `nbMois` mois civils (1 à 12) se terminant par `mois` (AAAA-MM), calculés par le serveur sur le registre. */
+export const lireIndicateurs = (mois: string, emfId?: string | null, nbMois = 6, du: string | null = null, au: string | null = null) =>
+  appeler<{ mois: string; emfId?: string | null; nbMois: number; du: string | null; au: string | null }, IndicateursFinanciers>('registreIndicateurs', { mois, emfId, nbMois, du, au });

@@ -3,6 +3,7 @@ export type NomUiIcon =
   | 'shield'
   | 'building'
   | 'clock'
+  | 'calendar'
   | 'alert'
   | 'activity'
   | 'wallet'
@@ -72,6 +73,14 @@ export function UiIcon({ nom, taille = 18 }: { nom: NomUiIcon; taille?: number }
           <path d="M5 21V9l7-5 7 5v12" fill="currentColor" fillOpacity="0.14" />
           <path d="M5 21V9l7-5 7 5v12" />
           <path d="M9 21v-5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v5" />
+        </svg>
+      );
+    case 'calendar':
+      return (
+        <svg {...props}>
+          <path d="M4 10h16v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill="currentColor" fillOpacity="0.14" />
+          <rect x="4" y="5" width="16" height="16" rx="2" />
+          <path d="M4 10h16M8 3v4M16 3v4" />
         </svg>
       );
     case 'clock':

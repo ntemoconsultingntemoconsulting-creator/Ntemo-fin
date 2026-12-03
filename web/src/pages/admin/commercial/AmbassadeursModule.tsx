@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { CarteIndicateur } from '../../../components/CarteIndicateur';
 import { Champ, ChampNombre } from '../../../components/Champ';
 import { CarteEdition } from '../../../components/Edition';
@@ -46,7 +47,8 @@ export function AmbassadeursModule() {
         .sort((x, y) => Number(y.a.statut === 'ACTIF') - Number(x.a.statut === 'ACTIF') || y.s.verifies - x.s.verifies || y.s.inscrits - x.s.inscrits),
     [ambassadeurs, clients, jour],
   );
-  const [recherche, setRecherche] = useState('');
+  const [params] = useSearchParams();
+  const [recherche, setRecherche] = useState(params.get('recherche') ?? '');
   const [statut, setStatut] = useState('');
   const affichees = useMemo(() => {
     const q = recherche.trim().toLowerCase();

@@ -109,6 +109,11 @@ describe('Indicateurs financiers du pilote', () => {
     assert.equal(x.encours, 99_000 + 20_000 + 5_000, 'épargne + coffre');
     assert.equal(x.comptes_epargne, 3);
 
+    // Bornes au jour près, comprises : le dépôt du 3 novembre compte, ceux du 4 non ; octobre est exclu.
+    const borne = await indicateursFinanciers(pool, null, '2026-11', 2, '2026-10-21', '2026-11-03');
+    assert.deepEqual(borne.parMoisEmf.filter((l) => l.entrees > 0).map((l) => [l.mois, l.emf_id, l.entrees]), [['2026-11', 'emf-x', 20_000]]);
+    assert.deepEqual(borne.actifsParMois.map((m) => m.clients_actifs), [0, 1]);
+
     // Périmètre d'un seul EMF.
     const seulY = await indicateursFinanciers(pool, 'emf-y', '2026-11', 3);
     assert.ok(seulY.parMoisEmf.every((l) => l.emf_id === 'emf-y'));

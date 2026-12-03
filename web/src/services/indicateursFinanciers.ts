@@ -39,6 +39,7 @@ export interface LigneEmf {
   comptes_epargne: number;
   actifs_mois: number;
   entrees_mois: number;
+  entrees_periode: number;
   revenus_periode: number;
 }
 
@@ -99,6 +100,7 @@ export function synthetiser(d: DonneesIndicateurs): SyntheseFinanciere {
         comptes_epargne: e?.comptes_epargne ?? 0,
         actifs_mois: ce?.clients_actifs ?? 0,
         entrees_mois: ce?.entrees ?? 0,
+        entrees_periode: d.parMoisEmf.filter((l) => l.emf_id === emf_id).reduce((s, l) => s + l.entrees, 0),
         revenus_periode: d.parMoisEmf.filter((l) => l.emf_id === emf_id).reduce((s, l) => s + l.revenus_ht, 0),
       };
     })

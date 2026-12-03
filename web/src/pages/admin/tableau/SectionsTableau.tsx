@@ -60,8 +60,8 @@ const CLASSES_OPERATION: Record<StatutOperation, string> = {
   ANNULEE: 'pastille-neutre',
 };
 
-export function DernieresOperations({ jour, noms, emf }: { jour: string; noms: Noms; emf: string }) {
-  const operations = useCallback(() => lireOperations({ limite: 6, emfId: emf || null }).then((r) => r.operations.slice(0, 6)), [emf]);
+export function DernieresOperations({ jour, noms, emf, du, au }: { jour: string; noms: Noms; emf: string; du: string | null; au: string | null }) {
+  const operations = useCallback(() => lireOperations({ limite: 6, emfId: emf || null, du, au }).then((r) => r.operations.slice(0, 6)), [emf, du, au]);
   const source = useSource(operations, jour);
   return (
     <Section titre="Dernières opérations" sousTitre={`${emf ? (noms[emf] ?? emf) : 'Tous les EMF'}, numéros masqués`} lien={{ vers: '/admin/operations?onglet=operations', texte: 'Tout voir' }}>

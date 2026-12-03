@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
 import { ChampRecherche } from './CarteIndicateur';
 import { UiIcon } from './UiIcon';
 
@@ -35,18 +35,33 @@ export function SelectFiltre({
   );
 }
 
+/** Champ date : un clic n'importe où ouvre le calendrier du navigateur. */
+function ChampCalendrier({ libelle, ...champ }: { libelle: string; value: string; min?: string; max?: string; onChange: (e: ChangeEvent<HTMLInputElement>) => void }) {
+  return (
+    <label className={`filtre-date filtre-calendrier ${champ.value ? 'filtre-actif' : ''}`}>
+      <UiIcon nom="calendar" taille={18} />
+      {libelle}
+      <input
+        type="date"
+        {...champ}
+        onClick={(e) => {
+          try {
+            e.currentTarget.showPicker();
+          } catch {
+            // Navigateur sans ouverture programmée : la saisie et l'icône du champ restent utilisables.
+          }
+        }}
+      />
+    </label>
+  );
+}
+
 /** Période du … au … (AAAA-MM-JJ, vide = sans limite). */
-export function PeriodeFiltre({ du, au, onDu, onAu }: { du: string; au: string; onDu: (v: string) => void; onAu: (v: string) => void }) {
+export function PeriodeFiltre({ du, au, max, onDu, onAu }: { du: string; au: string; max?: string; onDu: (v: string) => void; onAu: (v: string) => void }) {
   return (
     <>
-      <label className="filtre-date">
-        Du
-        <input type="date" value={du} max={au || undefined} onChange={(e) => onDu(e.target.value)} />
-      </label>
-      <label className="filtre-date">
-        au
-        <input type="date" value={au} min={du || undefined} onChange={(e) => onAu(e.target.value)} />
-      </label>
+      <ChampCalendrier libelle="Du" value={du} max={au || max} onChange={(e) => onDu(e.target.value)} />
+      <ChampCalendrier libelle="au" value={au} min={du || undefined} max={max} onChange={(e) => onAu(e.target.value)} />
     </>
   );
 }

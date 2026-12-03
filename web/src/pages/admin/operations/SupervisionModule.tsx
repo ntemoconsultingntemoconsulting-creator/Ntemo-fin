@@ -68,7 +68,7 @@ function Accueil({ emfs, noms }: { emfs: Emf[]; noms: Noms }) {
         onChange={(o) => setParams(o === 'ensemble' ? {} : { onglet: o })}
       />
       {onglet === 'ensemble' && <VueEnsembleSupervision base={BASE} emfs={emfs} noms={noms} />}
-      {onglet === 'operations' && <JournalOperations base={BASE} noms={noms} afficherEmf numerosMasques />}
+      {onglet === 'operations' && <JournalOperations base={BASE} noms={noms} afficherEmf numerosMasques rechercheInitiale={params.get('recherche') ?? ''} />}
       {onglet === 'rapprochements' && <VueRapprochements base={BASE} noms={noms} />}
       {onglet === 'taches' && <TachesOnglet noms={noms} />}
     </section>

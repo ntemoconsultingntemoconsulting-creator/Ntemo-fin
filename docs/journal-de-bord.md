@@ -1253,7 +1253,9 @@ Toutes les pages de l'administration partagent maintenant les mêmes formes. Le 
   Si une source ne répond pas, la place de ses graphiques reste visible avec l'explication (avant, ils disparaissaient).
   Chaque section ne s'affiche que pour les rôles qui y ont droit ; une source en panne n'affecte que ses chiffres. Les dossiers KYC et les alertes anti-blanchiment n'y figurent pas : ils sont réservés aux EMF et aux auditeurs.
 - **Filtres :** une barre commune (`web/src/components/Filtres.tsx`), avec « Réinitialiser » dès qu'un filtre est actif.
-  - Tableau de bord : EMF et période (3, 6 ou 12 mois), gardés dans l'adresse et valables pour tous les onglets. `registreIndicateurs` accepte `nbMois` (3, 6 ou 12 ; 6 par défaut). Les meilleurs ambassadeurs restent tous EMF confondus.
+  - Tableau de bord : EMF et période, gardés dans l'adresse et valables pour tous les onglets. Raccourcis (7 ou 30 jours ; 3, 6 ou 12 mois) ou calendrier « du … au … », 12 mois au plus (`resoudrePeriode`). `registreIndicateurs` accepte `nbMois` (1 à 12 ; 6 par défaut) et, au jour près, `du` et `au`. Les revenus facturés vont par mois entiers ; l'encours et les alertes restent toujours à ce jour. Les meilleurs ambassadeurs et les cartes de suivi ne suivent pas la période.
+  - Champs de date : un clic ouvre le calendrier (`PeriodeFiltre`).
+  - Recherche globale en haut du tableau de bord, avec les filtres et au-dessus des onglets : pages, EMF, réclamations, factures, ambassadeurs, personnel, selon le rôle et l'EMF choisi ; sans accents ni majuscules. Un lien poursuit la recherche dans les opérations (côté serveur).
   - Réclamations : EMF, catégorie, priorité, période. Factures : numéro, EMF, statut, date d'émission. Relevés : EMF, statut.
   - Ambassadeurs : recherche, statut. Personnel : rôle en plus. Traitements : résultat, période. Rapprochements : 7, 30 ou 90 jours.
   - Journal d'audit : période filtrée par la base, donc sur tout l'historique. Les filtres par action et par acteur portent sur les lignes chargées.
