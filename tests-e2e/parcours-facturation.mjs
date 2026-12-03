@@ -1,8 +1,10 @@
 // Parcours étape 11 : facturation des EMF (relevé mensuel, contestation, correction, validation, facture, paiement).
 // Prérequis : ceux de parcours-registre.mjs (émulateurs avec les fonctions, données Firestore et registre fraîches).
 import puppeteer from 'puppeteer-core';
+import { exigerEmulateurs } from './garde.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
+await exigerEmulateurs(BASE);
 const OUT = new URL('./captures/', import.meta.url).pathname;
 await import('node:fs/promises').then((fs) => fs.mkdir(OUT, { recursive: true }));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });

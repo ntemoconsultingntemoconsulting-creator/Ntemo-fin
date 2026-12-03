@@ -1,8 +1,10 @@
 // Parcours règles de tontine : valeurs provisoires, bornes, enregistrement journalisé, relecture.
 // Prérequis : émulateurs démarrés, données de démonstration rechargées, site lancé.
 import puppeteer from 'puppeteer-core';
+import { exigerEmulateurs } from './garde.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
+await exigerEmulateurs(BASE);
 const OUT = new URL('./captures/', import.meta.url).pathname;
 await import('node:fs/promises').then((fs) => fs.mkdir(OUT, { recursive: true }));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });

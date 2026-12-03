@@ -3,8 +3,10 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
+import { exigerEmulateurs } from './garde.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
+await exigerEmulateurs(BASE);
 const OUT = new URL('./captures/', import.meta.url).pathname;
 const SERVEUR = new URL('../serveur/', import.meta.url).pathname;
 mkdirSync(`${OUT}releves`, { recursive: true });

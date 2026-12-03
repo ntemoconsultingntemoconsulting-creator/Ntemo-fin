@@ -2,8 +2,10 @@
 // avoir imprimable, visibilité côté EMF et audit, refus au-delà du reste.
 // Prérequis : ceux de parcours-registre.mjs. À lancer sur des données neuves (parmi les parcours qui modifient les données).
 import puppeteer from 'puppeteer-core';
+import { exigerEmulateurs } from './garde.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
+await exigerEmulateurs(BASE);
 const OUT = new URL('./captures/', import.meta.url).pathname;
 await import('node:fs/promises').then((fs) => fs.mkdir(OUT, { recursive: true }));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });

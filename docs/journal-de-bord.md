@@ -1259,10 +1259,13 @@ node parcours-pieces-jointes.mjs
 node parcours-listes.mjs
 node parcours-taches.mjs
 node parcours-regles-tontine.mjs
+node parcours-personnel.mjs
 # Enfin, après avoir rechargé les données (registre et émulateurs) : il attend les premiers numéros d'avoir
 node parcours-reglement-avoirs.mjs
 ```
 Les captures d'écran sont enregistrées dans `tests-e2e/captures/`.
+
+**Protection :** un parcours refuse de démarrer si le site visé n'est pas en mode émulateur (`tests-e2e/garde.mjs`). Si un `npm run dev` ordinaire occupe déjà le port 5173, lancez `npm run dev:emulateurs -- --port 5174 --strictPort`, puis les parcours avec `BASE_URL=http://localhost:5174`.
 
 ### Tester le calcul des frais
 
