@@ -21,8 +21,10 @@ import {
   montantTva,
   numeroFacture,
   partNtemo,
+  reglerAvoir,
   type ConditionsConvention,
 } from '../src/facturation.ts';
+import { indicateursFinanciers } from '../src/lectures.ts';
 import { compteTechnique, comptabiliser, creerOperation, ouvrirCompte, type Compte } from '../src/registre.ts';
 import { demarrerPostgres, type PgTemporaire } from './pgTemporaire.ts';
 
@@ -270,5 +272,76 @@ describe('Relevés et factures (base)', () => {
       }),
       /facture annulée|dépasserait/,
     );
+  });
+
+  test('règlement des avoirs : remboursement ou déduction, une seule fois, sans jamais perdre la somme due', async () => {
+    const motif = 'Correction convenue avec l’établissement pour ce test.';
+    /** Facture de licence (forfait seul) pour un mois ancien sans activité : 25 000 HT, 29 725 TTC. */
+    const facturer = async (emf: string, periode: string) => {
+      const r = await etablirReleve(pool, emf, periode, aujourdhui, CONV, MOI);
+      await envoyerReleve(pool, r.id);
+      return (await deciderReleve(pool, r.id, emf, { valider: true }, GEST, ctx(emf))).facture!;
+    };
+    const lire = async (id: string) => (await detailFacture(pool, id, null))!;
+
+    // Les revenus du mois déduisent les avoirs : la facture payée d'emf-f est entièrement couverte.
+    const ind = await indicateursFinanciers(pool, 'emf-f', moisPrecedent, 1);
+    assert.equal(ind.parMoisEmf[0].revenus_ht, 0);
+
+    const payee = (await listerFactures(pool, 'emf-f')).find((f) => f.statut === 'PAYEE')!;
+    const [petit, grand] = (await lire(payee.id)).avoirs;
+    const b = await facturer('emf-f', '2020-01');
+    const autreEmf = await facturer('emf-g', '2020-01');
+
+    await assert.rejects(reglerAvoir(pool, petit.id, { mode: 'DEDUCTION', factureId: autreEmf.id }, MOI, aujourdhui), /même EMF/);
+    await assert.rejects(reglerAvoir(pool, petit.id, { mode: 'DEDUCTION', factureId: payee.id }, MOI, aujourdhui), /à payer/);
+    assert.deepEqual(await reglerAvoir(pool, petit.id, { mode: 'DEDUCTION', factureId: b.id }, MOI, aujourdhui), { facture_soldee: false });
+    let d = await lire(b.id);
+    assert.equal(d.facture.statut, 'EMISE');
+    assert.equal(d.facture.deductions_ttc, petit.montant_ttc);
+    assert.deepEqual(d.deductions.map((x) => x.numero), [petit.numero]);
+    await assert.rejects(reglerAvoir(pool, petit.id, { mode: 'REMBOURSEMENT', regleLe: aujourdhui, reference: 'VIR-1' }, MOI, aujourdhui), /déjà réglé/);
+
+    // La facture B, déjà réduite, ne peut plus être annulée : la déduction serait perdue pour l'EMF.
+    await assert.rejects(emettreAvoir(pool, { factureId: b.id, montantHt: null, motif, aujourdhui, par: MOI }), /déjà été déduit/);
+
+    // Remboursement par virement : date et référence obligatoires.
+    await assert.rejects(reglerAvoir(pool, grand.id, { mode: 'REMBOURSEMENT', regleLe: '2999-01-01', reference: 'VIR-2' }, MOI, aujourdhui), /futur/);
+    await assert.rejects(reglerAvoir(pool, grand.id, { mode: 'REMBOURSEMENT', regleLe: aujourdhui, reference: ' ' }, MOI, aujourdhui), /Référence/);
+    await reglerAvoir(pool, grand.id, { mode: 'REMBOURSEMENT', regleLe: aujourdhui, reference: 'VIR-2' }, MOI, aujourdhui);
+    assert.equal((await lire(payee.id)).avoirs[1].reglement_mode, 'REMBOURSEMENT');
+
+    // Deux déductions simultanées sur une même facture : une seule passe, et elle la solde.
+    const c = await facturer('emf-f', '2020-02');
+    const avoirs = [];
+    for (const periode of ['2020-03', '2020-04']) {
+      const f = await facturer('emf-f', periode);
+      await marquerPayee(pool, f.id, aujourdhui, 'VIR-TEST', MOI);
+      avoirs.push(await emettreAvoir(pool, { factureId: f.id, montantHt: null, motif, aujourdhui, par: MOI }));
+    }
+    const r = await Promise.allSettled(avoirs.map((a) => reglerAvoir(pool, a.id, { mode: 'DEDUCTION', factureId: c.id }, MOI, aujourdhui)));
+    assert.deepEqual(r.map((x) => x.status).sort(), ['fulfilled', 'rejected']);
+    d = await lire(c.id);
+    assert.equal(d.facture.statut, 'PAYEE');
+    assert.match(d.facture.reference_paiement!, /^Déduction de l’avoir AV-/);
+
+    // Avoir partiel égal au reste d'une facture déjà réduite par une déduction : plus rien à payer, elle est soldée.
+    const source = await facturer('emf-f', '2020-05');
+    await marquerPayee(pool, source.id, aujourdhui, 'VIR-TEST', MOI);
+    const du = await emettreAvoir(pool, { factureId: source.id, montantHt: 5000, motif, aujourdhui, par: MOI });
+    const e = await facturer('emf-f', '2020-06');
+    await reglerAvoir(pool, du.id, { mode: 'DEDUCTION', factureId: e.id }, MOI, aujourdhui);
+    const dernier = await emettreAvoir(pool, { factureId: e.id, montantHt: 20000, motif, aujourdhui, par: MOI });
+    assert.equal(dernier.facture_statut, 'PAYEE');
+    assert.equal(dernier.a_rembourser, false);
+    d = await lire(e.id);
+    assert.equal(d.facture.statut, 'PAYEE');
+    assert.equal(d.facture.montant_ttc - d.facture.avoirs_avant_paiement_ttc - d.facture.deductions_ttc, 0);
+
+    // Un avoir qui a déjà réduit sa facture n'est pas remboursable ; un règlement est figé.
+    const annulee = (await listerAvoirs(pool, 'emf-h'))[0];
+    await assert.rejects(reglerAvoir(pool, annulee.id, { mode: 'REMBOURSEMENT', regleLe: aujourdhui, reference: 'VIR-3' }, MOI, aujourdhui), /pas à rembourser/);
+    await assert.rejects(pool.query('UPDATE reglements_avoirs SET montant_ttc = 1'), /ne se modifie ni ne se supprime/);
+    await assert.rejects(pool.query('DELETE FROM reglements_avoirs'), /ne se modifie ni ne se supprime/);
   });
 });

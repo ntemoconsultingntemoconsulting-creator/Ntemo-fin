@@ -59,6 +59,7 @@ import {
   listerReleves,
   marquerPayee,
   type ConditionsConvention,
+  reglerAvoir,
   type ModeLicence,
 } from './facturation.ts';
 import {
@@ -505,6 +506,23 @@ export const facturationAvoirDetail = appel(async (req) => {
 });
 
 // ---------------------------------------------------------------- Personnel et rôles [ADM-02]
+/** Règlement d'un avoir à rembourser : virement à l'EMF, ou déduction d'une autre facture à payer. */
+export const facturationReglerAvoir = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  exigerAdmin(j);
+  const id = texte(req.data?.id, 36);
+  const mode = parmi(req.data?.mode, ['REMBOURSEMENT', 'DEDUCTION'] as const);
+  if (!id || !mode) throw new HttpsError('invalid-argument', 'Avoir ou mode de règlement invalide.');
+  const reglement =
+    mode === 'REMBOURSEMENT'
+      ? { mode, regleLe: jour(req.data?.regleLe) ?? '', reference: texte(req.data?.reference, 80) ?? '' }
+      : { mode, factureId: texte(req.data?.factureId, 36) ?? '' };
+  const r = await reglerAvoir(registre(), id, reglement, await personne(j), aujourdhuiBrazzaville());
+  const a = await detailAvoir(registre(), id, null);
+  await journaliser(j, a?.emf_id ?? '', 'AVOIR_REGLE', id, { numero: a?.numero, montant_ttc: a?.montant_ttc, ...reglement, ...r }, 'FACTURATION');
+  return r;
+});
+
 
 async function verifierEmfExistant(emfId: string | null): Promise<void> {
   if (!emfId) return;

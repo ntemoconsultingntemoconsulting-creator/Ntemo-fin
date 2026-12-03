@@ -983,7 +983,7 @@ Une facture émise ne se modifie pas. Pour la corriger, on émet un **avoir** : 
 
 ### Ce qui reste
 
-- **Le remboursement effectif** d'un avoir sur facture payée, ou sa déduction d'une prochaine facture : à enregistrer comme un paiement, une fois la pratique choisie avec la comptabilité.
+- ~~**Le remboursement effectif**~~ d'un avoir sur facture payée, ou sa déduction d'une autre facture : fait (voir « Le règlement des avoirs »).
 - **À valider avec le fiscaliste :** les mentions obligatoires d'un avoir.
 
 ---
@@ -1100,6 +1100,39 @@ Un EMF ne doit pas ouvrir de compte, ni exécuter d'opération, pour une personn
 
 ---
 
+## Le règlement des avoirs (02/12/2026)
+
+Un avoir émis sur une facture **déjà payée** est une somme que NTÊMO doit à l'EMF. L'administration NTÊMO enregistre maintenant son règlement, depuis la page de l'avoir :
+
+- **Remboursement versé** : date et référence du virement ou du chèque ;
+- **Déduction d'une facture à payer** du même EMF. Si la déduction couvre tout le reste, la facture passe à « Payée ».
+
+L'EMF et l'auditeur voient « Remboursé » ou « Déduit de NTF-… », sans pouvoir l'enregistrer. Chaque règlement est inscrit au journal d'audit.
+
+### Les garanties, imposées par la base
+
+- **Un avoir se règle une seule fois, en entier,** et son règlement ne se modifie plus.
+- **Une déduction ne dépasse jamais le reste à payer,** même si deux sont enregistrées au même instant.
+- **La somme due ne peut pas se perdre :** une facture déjà réduite par une déduction ne peut plus être annulée. Il faut enregistrer son paiement, puis émettre un avoir, qui sera à rembourser.
+
+### Deux chiffres corrigés
+
+- **Les revenus NTÊMO** du tableau de bord déduisent maintenant les avoirs (seules les factures annulées étaient exclues).
+- **« Encaissés »** affiche ce que les EMF ont réellement versé, avoirs antérieurs au paiement et déductions retirés. Les remboursements versés ensuite n'en sont pas retirés.
+
+### Comment c'est vérifié
+
+- **Un test du serveur** sur tout le circuit, avec deux déductions simultanées.
+- **Un défaut corrigé à la relecture (03/12/2026) :** un avoir partiel égal au reste d'une facture déjà réduite par une déduction la laissait « à payer » pour 0 FCFA. Elle est maintenant soldée, et le test couvre ce cas.
+- **Un parcours de 6 vérifications** (`parcours-reglement-avoirs.mjs`).
+- **Les 17 autres parcours** ont été rejoués sur des données neuves juste avant cet ajout, puis les cinq parcours liés à la facturation et aux tableaux de bord juste après : tous passent.
+
+### Ce qui reste
+
+- Un avoir plus grand que le reste de chaque facture à payer ne peut être que remboursé : il ne se répartit pas sur plusieurs factures.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -1155,6 +1188,8 @@ node parcours-guichet.mjs
 node parcours-avoirs.mjs
 node parcours-pieces-jointes.mjs
 node parcours-listes.mjs
+# Enfin, après avoir rechargé les données (registre et émulateurs) : il attend les premiers numéros d'avoir
+node parcours-reglement-avoirs.mjs
 ```
 Les captures d'écran sont enregistrées dans `tests-e2e/captures/`.
 

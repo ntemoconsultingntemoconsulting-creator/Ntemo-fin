@@ -165,6 +165,10 @@ export interface FactureVue {
   /** Total des avoirs émis sur cette facture. */
   avoirs_ht: number;
   avoirs_ttc: number;
+  /** Part des avoirs émise avant le paiement : elle a réduit la somme à payer (le reste est à rembourser). */
+  avoirs_avant_paiement_ttc: number;
+  /** Avoirs d'autres factures, déduits de celle-ci. */
+  deductions_ttc: number;
 }
 
 export interface AvoirVue {
@@ -184,6 +188,18 @@ export interface AvoirVue {
   emetteur: Record<string, unknown>;
   destinataire: Record<string, unknown>;
   emis_par_nom: string;
+  /** Règlement d'un avoir à rembourser ; null tant qu'il n'est pas enregistré. */
+  reglement_mode: 'REMBOURSEMENT' | 'DEDUCTION' | null;
+  regle_le: string | null;
+  reglement_reference: string | null;
+  deduit_facture_id: string | null;
+  deduit_facture_numero: string | null;
+}
+
+export interface DeductionVue {
+  avoir_id: string;
+  numero: string;
+  montant_ttc: number;
 }
 
 const date = (col: string) => `to_char(${col} AT TIME ZONE '${FUSEAU}', 'YYYY-MM-DD"T"HH24:MI:SS')`;
@@ -194,9 +210,15 @@ const COLONNES_FACTURE = `id, numero, emf_id, releve_id, periode, to_char(date_e
   to_char(date_echeance, 'YYYY-MM-DD') AS date_echeance, montant_ht, taux_tva::float8 AS taux_tva, montant_tva, montant_ttc, emetteur, destinataire,
   statut, to_char(payee_le, 'YYYY-MM-DD') AS payee_le, reference_paiement, motif_annulation, modifie_par_nom,
   (SELECT coalesce(sum(a.montant_ht), 0) FROM avoirs a WHERE a.facture_id = factures.id)::bigint AS avoirs_ht,
-  (SELECT coalesce(sum(a.montant_ttc), 0) FROM avoirs a WHERE a.facture_id = factures.id)::bigint AS avoirs_ttc`;
+  (SELECT coalesce(sum(a.montant_ttc), 0) FROM avoirs a WHERE a.facture_id = factures.id)::bigint AS avoirs_ttc,
+  (SELECT coalesce(sum(a.montant_ttc), 0) FROM avoirs a WHERE a.facture_id = factures.id AND NOT a.a_rembourser)::bigint AS avoirs_avant_paiement_ttc,
+  (SELECT coalesce(sum(r.montant_ttc), 0) FROM reglements_avoirs r WHERE r.facture_id = factures.id)::bigint AS deductions_ttc`;
 const COLONNES_AVOIR = `a.id, a.numero, a.facture_id, f.numero AS facture_numero, a.emf_id, to_char(a.date_emission, 'YYYY-MM-DD') AS date_emission,
-  a.total, a.motif, a.montant_ht, a.taux_tva::float8 AS taux_tva, a.montant_tva, a.montant_ttc, a.a_rembourser, a.emetteur, a.destinataire, a.emis_par_nom`;
+  a.total, a.motif, a.montant_ht, a.taux_tva::float8 AS taux_tva, a.montant_tva, a.montant_ttc, a.a_rembourser, a.emetteur, a.destinataire, a.emis_par_nom,
+  g.mode AS reglement_mode, to_char(g.regle_le, 'YYYY-MM-DD') AS regle_le, g.reference AS reglement_reference,
+  g.facture_id AS deduit_facture_id, fd.numero AS deduit_facture_numero`;
+const SOURCE_AVOIR = `avoirs a JOIN factures f ON f.id = a.facture_id
+  LEFT JOIN reglements_avoirs g ON g.avoir_id = a.id LEFT JOIN factures fd ON fd.id = g.facture_id`;
 
 type Requeteur = Pool | Client;
 
@@ -266,20 +288,24 @@ export async function detailFacture(
   pool: Pool,
   id: string,
   emfId: string | null,
-): Promise<{ facture: FactureVue; lignes: Omit<LigneReleve, 'detail'>[]; avoirs: AvoirVue[] } | null> {
+): Promise<{ facture: FactureVue; lignes: Omit<LigneReleve, 'detail'>[]; avoirs: AvoirVue[]; deductions: DeductionVue[] } | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const f = (await pool.query<FactureVue>(`SELECT ${COLONNES_FACTURE} FROM factures WHERE id = $1`, [id])).rows[0];
   if (!f || (emfId && f.emf_id !== emfId)) return null;
-  const [lignes, avoirs] = await Promise.all([
+  const [lignes, avoirs, deductions] = await Promise.all([
     pool.query('SELECT rang, libelle, quantite, prix_unitaire_ht, montant_ht FROM lignes_facture WHERE facture_id = $1 ORDER BY rang', [id]),
-    pool.query<AvoirVue>(`SELECT ${COLONNES_AVOIR} FROM avoirs a JOIN factures f ON f.id = a.facture_id WHERE a.facture_id = $1 ORDER BY a.annee, a.rang`, [id]),
+    pool.query<AvoirVue>(`SELECT ${COLONNES_AVOIR} FROM ${SOURCE_AVOIR} WHERE a.facture_id = $1 ORDER BY a.annee, a.rang`, [id]),
+    pool.query<DeductionVue>(
+      `SELECT a.id AS avoir_id, a.numero, g.montant_ttc FROM reglements_avoirs g JOIN avoirs a ON a.id = g.avoir_id WHERE g.facture_id = $1 ORDER BY a.annee, a.rang`,
+      [id],
+    ),
   ]);
-  return { facture: f, lignes: lignes.rows, avoirs: avoirs.rows };
+  return { facture: f, lignes: lignes.rows, avoirs: avoirs.rows, deductions: deductions.rows };
 }
 
 export async function listerAvoirs(pool: Pool, emfId: string | null): Promise<AvoirVue[]> {
   const r = await pool.query<AvoirVue>(
-    `SELECT ${COLONNES_AVOIR} FROM avoirs a JOIN factures f ON f.id = a.facture_id WHERE $1::text IS NULL OR a.emf_id = $1 ORDER BY a.annee DESC, a.rang DESC`,
+    `SELECT ${COLONNES_AVOIR} FROM ${SOURCE_AVOIR} WHERE $1::text IS NULL OR a.emf_id = $1 ORDER BY a.annee DESC, a.rang DESC`,
     [emfId],
   );
   return r.rows;
@@ -287,7 +313,7 @@ export async function listerAvoirs(pool: Pool, emfId: string | null): Promise<Av
 
 export async function detailAvoir(pool: Pool, id: string, emfId: string | null): Promise<AvoirVue | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const a = (await pool.query<AvoirVue>(`SELECT ${COLONNES_AVOIR} FROM avoirs a JOIN factures f ON f.id = a.facture_id WHERE a.id = $1`, [id])).rows[0];
+  const a = (await pool.query<AvoirVue>(`SELECT ${COLONNES_AVOIR} FROM ${SOURCE_AVOIR} WHERE a.id = $1`, [id])).rows[0];
   return !a || (emfId && a.emf_id !== emfId) ? null : a;
 }
 
@@ -460,6 +486,7 @@ export function numeroAvoir(annee: number, rang: number): string {
 /**
  * Émet un avoir sur une facture [FAC-05]. `montantHt` null : avoir total (annulation de la facture).
  * - Facture non payée : l'avoir réduit ce qui est dû ; s'il couvre tout le montant, la facture passe à ANNULEE.
+ * - Facture déjà réduite par une déduction : l'avoir qui couvre exactement le reste la solde (PAYEE).
  * - Facture payée : l'avoir est une somme que NTÊMO doit à l'EMF (a_rembourser).
  * La TVA de l'avoir qui solde la facture est calculée par différence : la somme des avoirs
  * retombe exactement sur la TVA de la facture, sans écart d'arrondi.
@@ -491,6 +518,13 @@ export async function emettreAvoir(
       const solde = ht === resteHt;
       const tva = solde ? f.montant_tva - dejaTva : Math.min(montantTva(ht, f.taux_tva), f.montant_tva - dejaTva);
 
+      if (f.statut === 'EMISE' && f.deductions_ttc > 0 && ht + tva > f.montant_ttc - f.avoirs_ttc - f.deductions_ttc) {
+        throw new ErreurRegistre(
+          'REGLE_REGISTRE',
+          'Un autre avoir a déjà été déduit de cette facture : cet avoir dépasse ce qu’il reste à payer. Enregistrez d’abord le paiement, l’avoir sera alors à rembourser.',
+        );
+      }
+
       const annee = Number(p.aujourdhui.slice(0, 4));
       const rang = (
         await c.query<{ dernier: number }>(
@@ -518,6 +552,12 @@ export async function emettreAvoir(
           f.id, `Avoir ${numero} : ${motif}`, p.par.nom,
         ]);
         statut = 'ANNULEE';
+      } else if (f.statut === 'EMISE' && f.deductions_ttc > 0 && ht + tva === f.montant_ttc - f.avoirs_ttc - f.deductions_ttc) {
+        // Avoirs et déductions couvrent tout : il n'y a plus rien à payer.
+        await c.query(`UPDATE factures SET statut = 'PAYEE', payee_le = $2, reference_paiement = $3, modifie_par_nom = $4 WHERE id = $1`, [
+          f.id, p.aujourdhui, `Soldée par l’avoir ${numero}`, p.par.nom,
+        ]);
+        statut = 'PAYEE';
       }
       return { id, numero, montant_ttc: ht + tva, facture_statut: statut, a_rembourser: aRembourser };
     });
@@ -532,4 +572,47 @@ export async function annulerFacture(pool: Pool, id: string, motif: string, par:
   const f = (await pool.query<{ statut: string }>('SELECT statut FROM factures WHERE id = $1', [id])).rows[0];
   if (!f || f.statut !== 'EMISE') throw new ErreurRegistre('REGLE_REGISTRE', 'Seule une facture émise et non payée peut être annulée. Pour une facture payée, établissez un avoir.');
   return emettreAvoir(pool, { factureId: id, montantHt: null, motif, aujourdhui, par });
+}
+
+/**
+ * Enregistre le règlement d'un avoir à rembourser, en une fois et pour son montant entier.
+ * Déduction qui solde la facture choisie : celle-ci passe à PAYEE, avec l'avoir pour référence.
+ */
+export async function reglerAvoir(
+  pool: Pool,
+  avoirId: string,
+  reglement: { mode: 'REMBOURSEMENT'; regleLe: string; reference: string } | { mode: 'DEDUCTION'; factureId: string },
+  par: Personne,
+  aujourdhui: string,
+): Promise<{ facture_soldee: boolean }> {
+  const uuid = /^[0-9a-f-]{36}$/i;
+  if (!uuid.test(avoirId)) throw new ErreurRegistre('OPERATION_INTROUVABLE', 'Avoir introuvable.');
+  const regleLe = reglement.mode === 'REMBOURSEMENT' ? reglement.regleLe : aujourdhui;
+  if (reglement.mode === 'REMBOURSEMENT') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(regleLe) || regleLe > aujourdhui) throw new ErreurRegistre('REGLE_REGISTRE', 'Date de remboursement invalide ou dans le futur.');
+    if (reglement.reference.trim().length < 3) throw new ErreurRegistre('REGLE_REGISTRE', 'Référence du remboursement obligatoire (virement, chèque…).');
+  } else if (!uuid.test(reglement.factureId)) throw new ErreurRegistre('OPERATION_INTROUVABLE', 'Facture introuvable.');
+  const factureId = reglement.mode === 'DEDUCTION' ? reglement.factureId : null;
+  try {
+    return await enTransaction(pool, async (c) => {
+      const a = (await c.query<{ numero: string; montant_ttc: number }>('SELECT numero, montant_ttc FROM avoirs WHERE id = $1', [avoirId])).rows[0];
+      if (!a) throw new ErreurRegistre('OPERATION_INTROUVABLE', 'Avoir introuvable.');
+      if (factureId && !(await c.query('SELECT 1 FROM factures WHERE id = $1', [factureId])).rowCount) throw new ErreurRegistre('OPERATION_INTROUVABLE', 'Facture introuvable.');
+      await c.query(
+        `INSERT INTO reglements_avoirs (avoir_id, mode, facture_id, montant_ttc, regle_le, reference, par, par_nom) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [avoirId, reglement.mode, factureId, a.montant_ttc, regleLe, reglement.mode === 'REMBOURSEMENT' ? reglement.reference.trim() : null, par.uid, par.nom],
+      );
+      if (!factureId) return { facture_soldee: false };
+      const f = (await c.query<FactureVue>(`SELECT ${COLONNES_FACTURE} FROM factures WHERE id = $1`, [factureId])).rows[0];
+      if (f.montant_ttc - f.avoirs_ttc - f.deductions_ttc > 0) return { facture_soldee: false };
+      await c.query(`UPDATE factures SET statut = 'PAYEE', payee_le = $2, reference_paiement = $3, modifie_par_nom = $4 WHERE id = $1`, [
+        factureId, aujourdhui, `Déduction de l’avoir ${a.numero}`, par.nom,
+      ]);
+      return { facture_soldee: true };
+    });
+  } catch (e) {
+    if (e instanceof ErreurRegistre) throw e;
+    if ((e as { constraint?: string }).constraint === 'reglements_avoirs_pkey') throw new ErreurRegistre('REGLE_REGISTRE', 'Cet avoir est déjà réglé.');
+    traduire(e);
+  }
 }

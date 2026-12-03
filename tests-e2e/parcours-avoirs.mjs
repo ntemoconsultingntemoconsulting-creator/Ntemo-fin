@@ -79,6 +79,9 @@ ok('« Annuler la facture » n’est plus proposé une fois un avoir partiel ém
 
 // 2. Avoir total sur la facture payée de septembre : somme à rembourser
 await ouvrirFacture(a, '/admin/facturation', 'NTF-2026-00001');
+// Le montant de septembre dépend du jour où les données de démonstration sont créées : on le lit sur la facture.
+const ttcSeptembre = (await texte(a)).match(/Total TTC\s+([\d ]+ FCFA)/)?.[1];
+if (!ttcSeptembre) throw new Error('total TTC de la facture de septembre introuvable');
 await cliquer(a, "//button[contains(., 'Établir un avoir')]");
 await texteVisible(a, 'Cette facture est payée');
 await a.type('.carte-edition input:not([type])', 'Convention suspendue en septembre : commissions non dues.');
@@ -90,8 +93,8 @@ ok('avoir total AV-2026-00002 sur la facture payée : signalé comme somme à re
 await cliquer(a, "//a[contains(., 'AV-2026-00002')]");
 await texteVisible(a, 'Total de l’avoir TTC');
 const tAv = await texte(a);
-for (const x of ['AV-2026-00002', 'NTF-2026-00001', '31 865 FCFA', 'annulation totale', 'remboursé ou déduit']) if (!tAv.includes(x)) throw new Error(`avoir : absent ${x}`);
-ok('avoir imprimable : numéro, facture d’origine, 31 865 FCFA TTC, mention du remboursement');
+for (const x of ['AV-2026-00002', 'NTF-2026-00001', ttcSeptembre, 'annulation totale', 'remboursé ou déduit']) if (!tAv.includes(x)) throw new Error(`avoir : absent ${x}`);
+ok(`avoir imprimable : numéro, facture d’origine, ${ttcSeptembre} TTC, mention du remboursement`);
 await capture(a, 'avoir');
 
 // 4. Liste et montants à encaisser
@@ -99,8 +102,8 @@ await aller(a, '/admin/facturation?onglet=factures');
 await texteVisible(a, 'Avoirs');
 const tl = await texte(a);
 if (!tl.includes('26 824 FCFA')) throw new Error('à encaisser : 26 824 FCFA attendus (avoir déduit)');
-if (!tl.includes('Dont 31 865 FCFA sur des factures déjà payées')) throw new Error('somme à rembourser absente');
-ok('liste des factures : à encaisser 26 824 FCFA (avoir déduit), 2 avoirs listés, 31 865 FCFA à rembourser');
+if (!tl.includes(`Dont ${ttcSeptembre} sur des factures déjà payées`)) throw new Error('somme à rembourser absente');
+ok(`liste des factures : à encaisser 26 824 FCFA (avoir déduit), 2 avoirs listés, ${ttcSeptembre} à rembourser`);
 await capture(a, 'liste');
 
 // ================= Gestionnaire de l'EMF =================

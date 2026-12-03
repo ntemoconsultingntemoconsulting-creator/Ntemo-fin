@@ -100,6 +100,23 @@ export interface Facture {
   /** Total des avoirs émis sur la facture. */
   avoirs_ht: number;
   avoirs_ttc: number;
+  /** Part des avoirs émise avant le paiement (le reste est à rembourser). */
+  avoirs_avant_paiement_ttc: number;
+  /** Avoirs d'autres factures, déduits de celle-ci. */
+  deductions_ttc: number;
+}
+
+export interface Deduction {
+  avoir_id: string;
+  numero: string;
+  montant_ttc: number;
+}
+
+export interface DetailFacture {
+  facture: Facture;
+  lignes: Omit<LigneReleve, 'detail'>[];
+  avoirs: Avoir[];
+  deductions: Deduction[];
 }
 
 /** Avoir [FAC-05] : pièce numérotée qui corrige tout ou partie d'une facture émise. */
@@ -122,6 +139,12 @@ export interface Avoir {
   emetteur: Record<string, string | number | null>;
   destinataire: Record<string, string | null>;
   emis_par_nom: string;
+  /** Règlement d'un avoir à rembourser ; null tant qu'il n'est pas enregistré. */
+  reglement_mode: 'REMBOURSEMENT' | 'DEDUCTION' | null;
+  regle_le: string | null;
+  reglement_reference: string | null;
+  deduit_facture_id: string | null;
+  deduit_facture_numero: string | null;
 }
 
 export interface ResultatAvoir {
@@ -138,8 +161,16 @@ export function montantTvaAvoir(f: Pick<Facture, 'montant_ht' | 'montant_tva' | 
   return ht === f.montant_ht - f.avoirs_ht ? f.montant_tva - dejaTva : Math.min(Math.round(ht * f.taux_tva), f.montant_tva - dejaTva);
 }
 
-/** Ce que l'EMF doit encore sur une facture émise, avoirs déduits. */
-export const resteAPayer = (f: Pick<Facture, 'statut' | 'montant_ttc' | 'avoirs_ttc'>) => (f.statut === 'EMISE' ? f.montant_ttc - f.avoirs_ttc : 0);
+/** Ce que l'EMF doit encore sur une facture émise, avoirs et déductions retirés. */
+export const resteAPayer = (f: Pick<Facture, 'statut' | 'montant_ttc' | 'avoirs_ttc' | 'deductions_ttc'>) =>
+  f.statut === 'EMISE' ? f.montant_ttc - f.avoirs_ttc - f.deductions_ttc : 0;
+
+/** Ce que l'EMF a réellement versé pour une facture payée. */
+export const montantEncaisse = (f: Pick<Facture, 'statut' | 'montant_ttc' | 'avoirs_avant_paiement_ttc' | 'deductions_ttc'>) =>
+  f.statut === 'PAYEE' ? f.montant_ttc - f.avoirs_avant_paiement_ttc - f.deductions_ttc : 0;
+
+/** Avoir dont la somme reste due à l'EMF. */
+export const resteARembourser = (a: Pick<Avoir, 'a_rembourser' | 'reglement_mode'>) => a.a_rembourser && !a.reglement_mode;
 
 async function appeler<S>(nom: string, donnees: unknown): Promise<S> {
   if (!functions) throw new Error('Firebase non configuré');
@@ -155,12 +186,14 @@ export const deciderReleve = (releveId: string, valider: boolean, motif?: string
 export const listerReleves = (f: { emfId?: string; periode?: string } = {}) => appeler<Releve[]>('facturationReleves', f);
 export const lireReleve = (id: string) => appeler<DetailReleve>('facturationReleve', { id });
 export const listerFactures = (emfId?: string) => appeler<Facture[]>('facturationFactures', { emfId });
-export const lireFacture = (id: string) => appeler<{ facture: Facture; lignes: Omit<LigneReleve, 'detail'>[]; avoirs: Avoir[] }>('facturationFacture', { id });
+export const lireFacture = (id: string) => appeler<DetailFacture>('facturationFacture', { id });
 export const payerFacture = (id: string, payeeLe: string, reference: string) => appeler<unknown>('facturationPayer', { id, payeeLe, reference });
 export const annulerFacture = (id: string, motif: string) => appeler<{ statut: StatutFacture; avoir: ResultatAvoir }>('facturationAnnulerFacture', { id, motif });
 /** `montantHt` null : avoir total. */
 export const emettreAvoir = (factureId: string, montantHt: number | null, motif: string) => appeler<ResultatAvoir>('facturationAvoir', { factureId, montantHt, motif });
 export const listerAvoirs = (emfId?: string) => appeler<Avoir[]>('facturationAvoirs', { emfId });
+export const reglerAvoir = (id: string, r: { mode: 'REMBOURSEMENT'; regleLe: string; reference: string } | { mode: 'DEDUCTION'; factureId: string }) =>
+  appeler<{ facture_soldee: boolean }>('facturationReglerAvoir', { id, ...r });
 export const lireAvoir = (id: string) => appeler<Avoir>('facturationAvoirDetail', { id });
 
 const formatMois = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });

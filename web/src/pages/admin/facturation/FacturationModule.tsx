@@ -9,6 +9,7 @@ import {
   etablirReleve,
   libelleMois,
   listerFactures,
+  montantEncaisse,
   resteAPayer,
   listerReleves,
   type ApercuEmf,
@@ -36,7 +37,7 @@ export function FacturationModule() {
       <Route index element={<Accueil noms={noms} />} />
       <Route path="releve/:id" element={<PageReleve base={BASE} cote="ntemo" noms={noms} />} />
       <Route path="facture/:id" element={<PageFacture base={BASE} cote="ntemo" />} />
-      <Route path="avoir/:id" element={<PageAvoir base={BASE} />} />
+      <Route path="avoir/:id" element={<PageAvoir base={BASE} reglable />} />
     </Routes>
   );
 }
@@ -241,13 +242,13 @@ function OngletFactures({ noms }: { noms: Noms }) {
   if (!factures) return <p className="doux">Chargement…</p>;
   const aEncaisser = factures.filter((f) => f.statut === 'EMISE');
   const enRetard = aEncaisser.filter((f) => f.date_echeance < jour);
-  const encaisse = factures.filter((f) => f.statut === 'PAYEE').reduce((s, f) => s + f.montant_ttc, 0);
+  const encaisse = factures.reduce((s, f) => s + montantEncaisse(f), 0);
   return (
     <div className="pile">
       <div className="grille-indicateurs grille-indicateurs-larges">
         <CarteIndicateur titre="À encaisser" icone="wallet" valeur={formaterFcfa(aEncaisser.reduce((s, f) => s + resteAPayer(f), 0))} meta={`à encaisser (${aEncaisser.length} facture(s))`} principal />
         <CarteIndicateur titre="Échus" icone="alert" valeur={formaterFcfa(enRetard.reduce((s, f) => s + resteAPayer(f), 0))} meta={`échus et impayés (${enRetard.length})`} alerte={enRetard.length > 0} />
-        <CarteIndicateur titre="Encaissés" icone="shield" valeur={formaterFcfa(encaisse)} meta="encaissés" iconeVerte />
+        <CarteIndicateur titre="Encaissés" icone="shield" valeur={formaterFcfa(encaisse)} meta="versés par les EMF (avoirs et déductions retirés)" iconeVerte />
       </div>
       <TableFactures base={BASE} factures={factures} noms={noms} afficherEmf />
       <ListeAvoirs base={BASE} noms={noms} afficherEmf />

@@ -302,7 +302,7 @@ export interface IndicateursMoisEmf {
   cotisations: number;
   frais: number;
   clients_actifs: number;
-  /** Revenus NTÊMO facturés (HT) pour ce mois, factures annulées exclues. */
+  /** Revenus NTÊMO facturés (HT) pour ce mois, avoirs déduits, factures annulées exclues. */
   revenus_ht: number;
 }
 
@@ -361,7 +361,8 @@ export async function indicateursFinanciers(pool: Pool, emfId: string | null, mo
     ),
     pool.query(
       `${MOIS}
-       SELECT f.periode AS mois, f.emf_id, sum(f.montant_ht)::bigint AS revenus_ht
+       SELECT f.periode AS mois, f.emf_id,
+              sum(f.montant_ht - (SELECT coalesce(sum(a.montant_ht), 0) FROM avoirs a WHERE a.facture_id = f.id))::bigint AS revenus_ht
          FROM factures f JOIN mois ON mois.mois = f.periode
         WHERE f.statut <> 'ANNULEE' AND ($3::text IS NULL OR f.emf_id = $3)
         GROUP BY 1, 2`,
