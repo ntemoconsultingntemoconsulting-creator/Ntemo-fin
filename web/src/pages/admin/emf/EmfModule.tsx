@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../../../auth/AuthProvider';
 import { aUnRole, ROLES } from '../../../auth/roles';
-import { ChampRecherche } from '../../../components/CarteIndicateur';
+import { CarteIndicateur, ChampRecherche } from '../../../components/CarteIndicateur';
 import { formaterDateHeure } from '../../../lib/format';
 import {
   LIBELLES_STATUT_EMF,
@@ -27,6 +27,10 @@ import { FraisOnglet } from './referentiel/FraisOnglet';
 import { AgencesOnglet } from './referentiel/AgencesOnglet';
 import { ComptesOnglet } from './referentiel/ComptesOnglet';
 import { ConventionOnglet } from './referentiel/ConventionOnglet';
+import { Chargement, EtatVide } from '../../../components/EtatVide';
+import { Pagination } from '../../../components/Pagination';
+import { usePagination } from '../../../components/usePagination';
+import { Avatar } from '../../../components/Avatar';
 
 const CLASSES_STATUT: Record<StatutEmf, string> = {
   EN_ONBOARDING: 'pastille-info',
@@ -63,6 +67,7 @@ function ListeEmf() {
   const [emfs, setEmfs] = useState<Emf[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [recherche, setRecherche] = useState('');
+  const [statut, setStatut] = useState<StatutEmf | ''>('');
 
   useEffect(() => {
     listerEmf()
@@ -76,9 +81,11 @@ function ListeEmf() {
   const filtres = useMemo(() => {
     const r = recherche.trim().toLowerCase();
     return (emfs ?? []).filter(
-      (e) => !r || [e.raison_sociale, e.sigle, e.code, e.ville, e.numero_agrement_cobac].some((v) => v.toLowerCase().includes(r)),
+      (e) => (!statut || e.statut === statut) && (!r || [e.raison_sociale, e.sigle, e.code, e.ville, e.numero_agrement_cobac].some((v) => v.toLowerCase().includes(r))),
     );
-  }, [emfs, recherche]);
+  }, [emfs, recherche, statut]);
+  const nombre = (x: StatutEmf) => (emfs ?? []).filter((e) => e.statut === x).length;
+  const pagination = usePagination(filtres);
 
   return (
     <section>
@@ -96,12 +103,26 @@ function ListeEmf() {
         )}
       </div>
 
+      <div className="grille-indicateurs">
+        <CarteIndicateur titre="EMF actifs" icone="building" valeur={nombre('ACTIF')} meta={`sur ${(emfs ?? []).length} enregistré(s)`} />
+        <CarteIndicateur titre="En intégration" icone="clock" valeur={nombre('EN_ONBOARDING')} meta="paramétrage à terminer" />
+        <CarteIndicateur titre="Suspendus ou résiliés" icone="ban" valeur={nombre('SUSPENDU') + nombre('RESILIE')} meta="sans nouvelle activité" />
+      </div>
+
       <div className="barre-filtres">
         <ChampRecherche
           placeholder="Rechercher un nom, un sigle, une ville, un agrément…"
           value={recherche}
           onChange={(e) => setRecherche(e.target.value)}
         />
+        <select aria-label="Filtrer par statut" value={statut} onChange={(e) => setStatut(e.target.value as StatutEmf | '')}>
+          <option value="">Tous les statuts</option>
+          {(Object.keys(LIBELLES_STATUT_EMF) as StatutEmf[]).map((x) => (
+            <option key={x} value={x}>
+              {LIBELLES_STATUT_EMF[x]}
+            </option>
+          ))}
+        </select>
       </div>
 
       {erreur && <p className="alerte alerte-erreur" role="alert">{erreur}</p>}
@@ -118,13 +139,18 @@ function ListeEmf() {
             </tr>
           </thead>
           <tbody>
-            {filtres.map((e) => (
+            {pagination.visibles.map((e) => (
               <tr key={e.code} className="ligne-cliquable">
                 <td>
+                  <div className="cellule-personne">
+                    <Avatar nom={e.sigle} />
+                    <div>
                   <Link to={e.code}>
                     <strong>{e.sigle}</strong>
                   </Link>
                   <div className="doux">{e.raison_sociale}</div>
+                    </div>
+                  </div>
                 </td>
                 <td>
                   <code>{e.code}</code>
@@ -139,16 +165,31 @@ function ListeEmf() {
             {emfs && filtres.length === 0 && (
               <tr>
                 <td colSpan={5} className="vide">
-                  {emfs.length === 0 ? 'Aucun EMF enregistré pour l’instant.' : 'Aucun EMF ne correspond.'}
+                  {emfs.length === 0 ? (
+                    <EtatVide
+                      icone="building"
+                      titre="Aucun EMF enregistré pour l’instant."
+                      action={
+                        peutModifier && (
+                          <Link to="nouveau" className="btn btn-secondaire">
+                            Enregistrer le premier EMF
+                          </Link>
+                        )
+                      }
+                    >
+                      Un EMF doit exister avant d’inscrire des clients, d’ouvrir des tontines ou d’établir une facture.
+                    </EtatVide>
+                  ) : (
+                    <EtatVide icone="search" titre="Aucun EMF ne correspond." />
+                  )}
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
-      <div className="pied-tableau">
-        {emfs === null && !erreur ? <span className="doux">Chargement…</span> : <span className="doux">{filtres.length} EMF</span>}
-      </div>
+      <Pagination {...pagination} />
+      {emfs === null && !erreur && <Chargement />}
     </section>
   );
 }
@@ -262,7 +303,7 @@ function DetailEmf() {
     }
   }
 
-  if (emf === undefined && !message) return <p className="doux">Chargement…</p>;
+  if (emf === undefined && !message) return <Chargement />;
   if (emf === null) {
     return (
       <section>

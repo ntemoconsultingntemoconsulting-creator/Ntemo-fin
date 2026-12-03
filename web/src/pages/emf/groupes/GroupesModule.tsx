@@ -23,6 +23,7 @@ import {
 import { etatCollecte, etatCycle, type EtatCycle, type Paiement } from '../../../services/moteurTontine';
 import { aujourdhui } from '../../../services/referentielEmf';
 import { TableauCycle } from '../../commun/groupes/TableauCycle';
+import { Chargement } from '../../../components/EtatVide';
 
 const dateFr = (d: string | null) => (d ? d.split('-').reverse().join('/') : '—');
 
@@ -146,7 +147,7 @@ function Accueil() {
               )}
               {!tontines && !erreur && (
                 <tr>
-                  <td colSpan={6} className="vide">Chargement…</td>
+                  <td colSpan={6} className="vide"><Chargement /></td>
                 </tr>
               )}
             </tbody>
@@ -210,7 +211,7 @@ function DetailTontine() {
     };
   }, [id]);
 
-  if (donnees === undefined) return <p className="doux">Chargement…</p>;
+  if (donnees === undefined) return <Chargement />;
   if (!donnees || donnees.t.emf_id !== session?.emfId) {
     return (
       <section>
@@ -272,7 +273,7 @@ function DetailCollecte() {
     [d],
   );
 
-  if (d === undefined) return <p className="doux">Chargement…</p>;
+  if (d === undefined) return <Chargement />;
   if (!d || !etat || d.collecte.emf_id !== session?.emfId) {
     return (
       <section>
@@ -294,10 +295,10 @@ function DetailCollecte() {
       </p>
       <div className="carte pile">
         <div className="grille-indicateurs">
-          <CarteIndicateur titre="Collecté" icone="wallet" valeur={formaterFcfa(etat.total_contributions)} meta={`collectés${c.montant_objectif ? ` sur ${formaterFcfa(c.montant_objectif)}` : ''}`} principal />
+          <CarteIndicateur titre="Collecté" icone="wallet" valeur={formaterFcfa(etat.total_contributions)} meta={`collectés${c.montant_objectif ? ` sur ${formaterFcfa(c.montant_objectif)}` : ''}`} />
           <CarteIndicateur titre="Contributeurs" icone="users" valeur={etat.nb_contributeurs} meta="contributeurs" />
           <CarteIndicateur titre="Retraits" icone="activity" valeur={formaterFcfa(etat.total_retraits)} meta={`retirés (commission ${formaterFcfa(etat.total_commissions)})`} />
-          <CarteIndicateur titre="Solde" icone="layers" valeur={formaterFcfa(etat.solde)} meta="solde du compte de groupe" iconeVerte />
+          <CarteIndicateur titre="Solde" icone="layers" valeur={formaterFcfa(etat.solde)} meta="solde du compte de groupe" />
         </div>
         {etat.progression !== null && (
           <div className="barre-progression" role="progressbar" aria-valuenow={etat.progression} aria-valuemin={0} aria-valuemax={100}>

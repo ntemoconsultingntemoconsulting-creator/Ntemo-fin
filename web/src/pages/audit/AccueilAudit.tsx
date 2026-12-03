@@ -11,6 +11,7 @@ import { listerReclamations, type Reclamation } from '../../services/reclamation
 import { indicateurs } from '../../services/reclamationsRegles';
 import { aujourdhui } from '../../services/referentielEmf';
 import { lundi, parSemaine } from '../../services/tableauDeBord';
+import { Chargement } from '../../components/EtatVide';
 
 const jourMois = (d: string) => d.slice(8, 10) + '/' + d.slice(5, 7);
 
@@ -75,13 +76,13 @@ export function AccueilAudit() {
     <section>
       <h1>Bonjour{prenom ? ` ${prenom}` : ''}</h1>
       <p className="sous-titre">Espace d’audit · accès en lecture seule à l’ensemble de la plateforme</p>
-      {!calc && <p className="doux">Chargement…</p>}
+      {!calc && <Chargement />}
 
       {calc && d && (
         <div className="pile">
           <div className="grille-indicateurs grille-indicateurs-larges">
             {d.journal && (
-              <CarteIndicateur titre="Journal d’audit" icone="activity" valeur={calc.actions30} meta="actions journalisées en 30 jours" principal />
+              <CarteIndicateur titre="Journal d’audit" icone="activity" valeur={calc.actions30} meta="actions journalisées en 30 jours" />
             )}
             {d.alertes && (
               <CarteIndicateur titre="Alertes LBC" icone="shield" valeur={calc.alertesOuvertes} meta="alertes anti-blanchiment en cours de traitement (tous EMF)" />
@@ -102,7 +103,6 @@ export function AccueilAudit() {
                 valeur={calc.rec.tauxDansLeDelai === null ? '—' : `${calc.rec.tauxDansLeDelai} %`}
                 meta={`réclamations résolues sous 48 h · ${calc.rec.enRetard} en retard`}
                 alerte={calc.rec.enRetard > 0}
-                iconeVerte
               />
             )}
           </div>

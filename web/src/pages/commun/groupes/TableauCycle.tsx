@@ -59,7 +59,6 @@ export function TableauCycle({ tontine, paiements, aujourdhui }: { tontine: Tont
           icone="clock"
           valeur={etat.termine ? 'Terminé' : `Tour ${etat.tour_courant} / ${etat.tours.length}`}
           meta={tourCourant ? `${dateFr(tourCourant.date)} · pour ${nom(tourCourant.beneficiaire_uid)}` : 'cycle achevé'}
-          principal
         />
         <CarteIndicateur
           titre="Taux de défaut"

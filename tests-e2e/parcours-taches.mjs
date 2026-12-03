@@ -87,10 +87,12 @@ await capture(a, 'incomplet');
 const RAPPEL = 'Analyse anti-blanchiment et contrôle des listes';
 const tableau = async (page) => {
   await aller(page, '/admin');
-  await texteVisible(page, 'Par EMF partenaire');
+  await texteVisible(page, 'Inscriptions par semaine');
   return page.evaluate(() => document.body.innerText);
 };
-if (!(await tableau(a)).includes(`${RAPPEL} : incomplet`)) throw new Error('rappel absent du tableau de bord');
+await tableau(a);
+const rappel = await a.$$eval('.ligne-alerte', (l, r) => l.map((x) => x.innerText).find((x) => x.includes(r)), RAPPEL);
+if (!/incomplet/i.test(rappel ?? '')) throw new Error('rappel absent du tableau de bord');
 await capture(a, 'rappel');
 await (await a.waitForSelector(`::-p-xpath(//a[contains(., '${RAPPEL}')])`)).evaluate((l) => l.click());
 await texteVisible(a, 'Ce suivi est technique');

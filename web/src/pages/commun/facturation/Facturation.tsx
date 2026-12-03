@@ -36,6 +36,7 @@ import {
 import { aujourdhui } from '../../../services/referentielEmf';
 import { dateHeureRegistre, messageErreurRegistre } from '../../../services/registre';
 import { useMessage } from '../../admin/plateforme/usePlateforme';
+import { Chargement } from '../../../components/EtatVide';
 
 /** Côté NTÊMO (établit, envoie, encaisse), côté EMF (valide ou conteste) ou audit (lecture seule). */
 export type Cote = 'ntemo' | 'emf' | 'audit';
@@ -207,7 +208,7 @@ export function PageReleve({ base, retour, cote, noms }: { base: string; retour?
           {erreur}
         </p>
       )}
-      {!d && !erreur && <p className="doux">Chargement…</p>}
+      {!d && !erreur && <Chargement />}
       {d && r && (
         <div className="pile">
           <div className="entete-page">
@@ -417,7 +418,7 @@ export function PageFacture({ base, retour, cote }: { base: string; retour?: str
             {erreur}
           </p>
         )}
-        {!d && !erreur && <p className="doux">Chargement…</p>}
+        {!d && !erreur && <Chargement />}
       </div>
       {d && f && (
         <div className="pile">
@@ -689,7 +690,7 @@ export function PageAvoir({ base, retour, reglable }: { base: string; retour?: s
             {erreur}
           </p>
         )}
-        {!a && !erreur && <p className="doux">Chargement…</p>}
+        {!a && !erreur && <Chargement />}
       </div>
       {a && (
         <div className="pile">

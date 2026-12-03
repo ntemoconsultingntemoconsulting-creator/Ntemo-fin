@@ -24,6 +24,7 @@ import {
 import { lireReleve, type ResultatLecture } from '../../../services/releveOperateur';
 import { decalerJour } from '../../../services/tableauDeBord';
 import { useMessage } from '../../admin/plateforme/usePlateforme';
+import { Chargement } from '../../../components/EtatVide';
 
 const BASE = '/emf/rapprochement';
 const NOM_OPERATEUR = { MTN: 'MTN Mobile Money', AIRTEL: 'Airtel Money' } as const;
@@ -94,7 +95,7 @@ function ListeJournees() {
         {erreur}
       </p>
     );
-  if (!liste) return <p className="doux">Chargement…</p>;
+  if (!liste) return <Chargement />;
 
   const aFaire = liste.filter((j) => etatJourneeResume(j).aFaire);
   const derniere = liste.find((j) => j.statut === 'CLOTURE');
@@ -108,7 +109,7 @@ function ListeJournees() {
       <div className="grille-indicateurs grille-indicateurs-larges">
         <CarteIndicateur titre="À rapprocher" icone="clock" valeur={aFaire.length} meta="journée(s) à rapprocher ou à clôturer" alerte={aFaire.length > 0} />
         <CarteIndicateur titre="Écarts ouverts" icone="alert" valeur={ouverts} meta="écart(s) en attente de justification" alerte={ouverts > 0} />
-        <CarteIndicateur titre="Dernière clôture" icone="shield" valeur={derniere ? `${derniere.journee.slice(8, 10)}/${derniere.journee.slice(5, 7)}` : '—'} meta="dernière journée clôturée" iconeVerte />
+        <CarteIndicateur titre="Dernière clôture" icone="shield" valeur={derniere ? `${derniere.journee.slice(8, 10)}/${derniere.journee.slice(5, 7)}` : '—'} meta="dernière journée clôturée" />
       </div>
 
       <div className="carte carte-tableau">
@@ -186,7 +187,7 @@ function PageJournee() {
           {erreur}
         </p>
       )}
-      {!etat && !erreur && <p className="doux">Chargement…</p>}
+      {!etat && !erreur && <Chargement />}
       {etat && (
         <div className="pile">
           {cloturee ? (
@@ -538,7 +539,7 @@ function OngletTresorerie() {
         {erreur}
       </p>
     );
-  if (!t) return <p className="doux">Chargement…</p>;
+  if (!t) return <Chargement />;
 
   const derniere = t.clotures[0];
   const serie = [...t.clotures].reverse();
@@ -556,11 +557,10 @@ function OngletTresorerie() {
           icone="shield"
           valeur={derniere?.taux_couverture === null || !derniere ? '—' : `${derniere.taux_couverture.toLocaleString('fr-FR')} %`}
           meta={`taux de couverture à la dernière clôture${derniere ? ` (${derniere.journee.slice(8, 10)}/${derniere.journee.slice(5, 7)})` : ''}`}
-          principal
         />
         <CarteIndicateur titre="Encours clients" icone="users" valeur={formaterFcfa(t.registre.encours_clients)} meta="encours dû aux clients, à l’instant" />
         <CarteIndicateur titre="Marchand MTN" icone="wallet" valeur={formaterFcfa(t.registre.mtn)} meta="compte marchand MTN selon le registre" />
-        <CarteIndicateur titre="Marchand Airtel" icone="wallet" valeur={formaterFcfa(t.registre.airtel)} meta="compte marchand Airtel selon le registre" iconeVerte />
+        <CarteIndicateur titre="Marchand Airtel" icone="wallet" valeur={formaterFcfa(t.registre.airtel)} meta="compte marchand Airtel selon le registre" />
       </div>
 
       {serie.length > 0 ? (

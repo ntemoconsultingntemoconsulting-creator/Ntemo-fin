@@ -37,27 +37,52 @@ const s = await nouvellePage();
 await tableau(s, 'superadmin@demo.local');
 // Les chiffres financiers viennent du registre (Cloud Functions), chargés à part.
 await s.waitForFunction(() => document.body.innerText.includes('clients actifs ce mois'), { timeout: 15000 });
-const t = await texte(s);
-// Comparaison sans tenir compte des majuscules : les libellés suivent le design, pas le contenu.
-for (const attendu of ['clients inscrits', 'identité vérifiée', 'EMF partenaires', 'réclamations < 48 h', 'taux de défaut tontines', 'Inscriptions par semaine', 'Clients par niveau', 'Par EMF partenaire', 'Indicateurs financiers ·', 'clients actifs ce mois', 'revenus NTÊMO facturés', 'Clients actifs par mois', 'Argent déposé par mois', 'Encours clients', '2 846 900 FCFA']) {
-  if (!t.toLowerCase().includes(attendu.toLowerCase())) throw new Error(`absent du tableau de bord : ${attendu}`);
+/** Ouvre un onglet du tableau de bord et rend son texte une fois les données arrivées. */
+async function onglet(page, libelle) {
+  await page.evaluate((l) => [...document.querySelectorAll('[role=tab]')].find((b) => b.textContent === l).click(), libelle);
+  await page.waitForFunction((l) => document.querySelector('[role=tab][aria-selected=true]')?.textContent === l, {}, libelle);
+  await page.waitForFunction(() => !document.body.innerText.includes('Chargement…'), { timeout: 15000 });
+  return texte(page);
 }
-ok('super admin : indicateurs clés, graphiques, tableau par EMF et indicateurs financiers du registre (encours EMF Démo 2 846 900 FCFA, actifs et dépôts par mois)');
+// Comparaison sans tenir compte des majuscules : les libellés suivent le design, pas le contenu.
+function verifier(contenu, attendus, ou) {
+  for (const attendu of attendus) if (!contenu.toLowerCase().includes(attendu.toLowerCase())) throw new Error(`absent de « ${ou} » : ${attendu}`);
+}
+const t = await texte(s);
+verifier(t, ['clients inscrits', 'clients actifs ce mois', 'revenus NTÊMO facturés', 'Encours clients', '2 846 900 FCFA', 'Argent déposé et retiré par mois', 'Inscriptions par semaine'], 'Vue d’ensemble');
+await s.screenshot({ path: `${OUT}tableau-01-superadmin.png`, fullPage: true });
+verifier(await onglet(s, 'Partenaires'), ['Par EMF partenaire', 'Signatures', 'Meilleurs ambassadeurs'], 'Partenaires');
+const ordreEmf = await s.$$eval('.tableau-emf tbody .cellule-personne', (l) => l.map((x) => x.lastElementChild.textContent));
+if (ordreEmf[0] !== 'EMF Démo') throw new Error(`EMF non triés par encours : ${ordreEmf}`);
+verifier(await onglet(s, 'Activité'), ['Dernières opérations', 'Dernières réclamations', 'mobile money', 'rapprochements', 'à encaisser', 'identité vérifiée', 'réclamations < 48 h', 'taux de défaut tontines', 'collectes'], 'Activité');
+verifier(await onglet(s, 'Statistiques'), ['Argent déposé et retiré par mois', 'Cotisations par mois', 'Revenus NTÊMO facturés par mois', 'Inscriptions par semaine', 'Clients par niveau', 'Clients actifs par mois', 'Réclamations par motif'], 'Statistiques');
+ok('super admin : quatre onglets, indicateurs du registre (encours EMF Démo 2 846 900 FCFA), EMF triés par encours');
+const nbLignes = await s.$$eval('.ligne-serie', (l) => l.length);
+if (nbLignes !== 2) throw new Error(`courbes attendues : 2, trouvées : ${nbLignes}`);
+await s.evaluate(() => document.querySelector('.lignes .colonne:last-of-type').focus());
+const bulleLigne = await s.$eval('.infobulle-lignes', (b) => b.textContent);
+if (!/Dépôts/.test(bulleLigne) || !/Retraits/.test(bulleLigne)) throw new Error('détail de la courbe incomplet');
+ok('courbes : dépôts et retraits, détail des deux séries au clavier');
 const nbColonnes = await s.$$eval('figure.graphique', (f) => f.find((x) => x.innerText.includes('Inscriptions par semaine'))?.querySelectorAll('.colonne').length ?? 0);
 const nbBarres = await s.$$eval('.barre-ligne', (c) => c.length);
-ok(`graphiques : ${nbColonnes} semaines, ${nbBarres} niveaux de vérification`);
-await s.focus('.colonne:last-child');
+ok(`graphiques : ${nbColonnes} semaines, ${nbBarres} barres de répartition`);
+await s.evaluate(() => [...document.querySelectorAll('figure.graphique')].find((f) => f.innerText.includes('Inscriptions par semaine')).querySelector('.colonne:last-child').focus());
 const bulle = await s.$eval('.infobulle', (b) => b.textContent).catch(() => null);
 if (!bulle?.includes('Semaine du')) throw new Error('infobulle absente au clavier');
 ok(`détail au clavier : « ${bulle} »`);
 ok(t.includes('À surveiller aujourd’hui') ? 'encadré « À surveiller aujourd’hui » présent' : 'aucun point d’attention (rien en retard)');
-await s.screenshot({ path: `${OUT}tableau-01-superadmin.png`, fullPage: true });
+await s.screenshot({ path: `${OUT}tableau-01-statistiques.png`, fullPage: true });
 
 // Commercial : il ne lit ni les réclamations ni les validations ; ces sections disparaissent sans erreur.
 const c = await nouvellePage();
 await tableau(c, 'commercial@demo.local');
-const tc = await texte(c);
-ok(`commercial : réclamations ${tc.toLowerCase().includes('réclamations < 48 h') ? 'VISIBLES !' : 'masquées'}, validations ${tc.includes('Validations en attente') ? 'VISIBLES !' : 'masquées'}`);
+const ongletsCommercial = await c.$$eval('[role=tab]', (l) => l.map((x) => x.textContent));
+if (ongletsCommercial.some((o) => /Activité|Modules/.test(o))) throw new Error(`onglets de trop pour le commercial : ${ongletsCommercial}`);
+let tc = '';
+for (const o of ongletsCommercial) tc += await onglet(c, o);
+if (/réclamations/i.test(tc) || /validations en attente|signatures/i.test(tc) || /Encours clients|Argent déposé/i.test(tc)) throw new Error('commercial : données réservées visibles');
+if (!tc.includes('Total des clients inscrits')) throw new Error('commercial : courbe du total des clients absente');
+ok(`commercial : ${ongletsCommercial.length} onglets, sans réclamations, validations ni montants`);
 
 // Sombre et téléphone.
 const d = await nouvellePage(1280, 900, true);

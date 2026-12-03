@@ -1,8 +1,8 @@
-/** Icônes duotone professionnelles (20×20 sur grille 24×24) pour la barre latérale. */
+/** Icônes duotone professionnelles (23×23 sur grille 24×24) pour la barre latérale. */
 export function NavIcon({ chemin }: { chemin: string }) {
   const props = {
-    width: 19,
-    height: 19,
+    width: 23,
+    height: 23,
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',

@@ -4,6 +4,7 @@ import { aUnRole, ROLES } from '../../../auth/roles';
 import { Champ, ChampCase, ChampNombre, ChampSelect } from '../../../components/Champ';
 import { CarteEdition, PastilleActif, ouNull, ouVide } from '../../../components/Edition';
 import { MessageModule, Onglets } from '../../../components/Onglets';
+import { CarteIndicateur } from '../../../components/CarteIndicateur';
 import { UiIcon } from '../../../components/UiIcon';
 import { formaterFcfa } from '../../../lib/format';
 import {
@@ -30,6 +31,8 @@ import { enregistrerPlateforme, lireIdentiteSociete, lireParametresFiscaux, type
 import { aujourdhui, MOTIF_DATE, sansId } from '../../../services/referentielEmf';
 import { OngletTontines } from './TontinesOnglet';
 import { useCollectionPlateforme, useMessage, type Signaler } from '../plateforme/usePlateforme';
+import { Chargement, EtatVide } from '../../../components/EtatVide';
+import { BoutonIcone } from '../../../components/BoutonIcone';
 
 type Onglet = 'offres' | 'commissions' | 'tontines' | 'fiscalite';
 
@@ -77,7 +80,7 @@ export function OffresModule() {
           effacer();
         }}
       />
-      <div className="carte">
+      <div className={onglet === 'offres' ? undefined : 'carte'}>
         {onglet === 'offres' && tva && <OngletOffres peutModifier={peutModifier} signaler={signaler} tauxTva={tva.taux_tva} />}
         {onglet === 'commissions' && <OngletCommissions peutModifier={peutModifier} signaler={signaler} />}
         {onglet === 'tontines' && <OngletTontines peutModifier={peutModifier} signaler={signaler} />}
@@ -110,7 +113,7 @@ function OngletOffres({ peutModifier, signaler, tauxTva }: { peutModifier: boole
   const [edition, setEdition] = useState<Offre | null>(null);
   const [initialisation, setInitialisation] = useState(false);
 
-  if (!elements) return <p className="doux">Chargement…</p>;
+  if (!elements) return <Chargement />;
   const offres = [...elements].sort((a, b) => a.ordre - b.ordre);
 
   async function initialiser() {
@@ -134,40 +137,13 @@ function OngletOffres({ peutModifier, signaler, tauxTva }: { peutModifier: boole
   return (
     <div className="pile">
       <div className="grille-indicateurs grille-indicateurs-larges">
-        <div className="carte indicateur">
-          <div className="indicateur-entete">
-            <span className="indicateur-titre">Offres actives</span>
-            <span className="indicateur-icone">
-              <UiIcon nom="layers" taille={18} />
-            </span>
-          </div>
-          <strong>{actives}</strong>
-          <span className="indicateur-meta">sur {offres.length} formule(s) configurée(s)</span>
-        </div>
-        <div className="carte indicateur">
-          <div className="indicateur-entete">
-            <span className="indicateur-titre">TVA appliquée</span>
-            <span className="indicateur-icone">
-              <UiIcon nom="wallet" taille={18} />
-            </span>
-          </div>
-          <strong>{(tauxTva * 100).toLocaleString('fr-FR')} %</strong>
-          <span className="indicateur-meta">calcul automatique du prix TTC</span>
-        </div>
-        <div className="carte indicateur">
-          <div className="indicateur-entete">
-            <span className="indicateur-titre">Commission standard</span>
-            <span className="indicateur-icone indicateur-icone-vert">
-              <UiIcon nom="activity" taille={18} />
-            </span>
-          </div>
-          <strong>1 %</strong>
-          <span className="indicateur-meta">sur chaque tour de tontine et collecte</span>
-        </div>
+        <CarteIndicateur titre="Offres actives" icone="layers" valeur={actives} meta={<>sur {offres.length} formule(s) configurée(s)</>} />
+        <CarteIndicateur titre="TVA appliquée" icone="wallet" valeur={<>{(tauxTva * 100).toLocaleString('fr-FR')} %</>} meta="calcul automatique du prix TTC" />
+        <CarteIndicateur titre="Commission standard" icone="activity" valeur="1 %" meta="sur chaque tour de tontine et collecte" />
       </div>
 
       <p className="doux titre-avec-icone note-offres">
-        <UiIcon nom="info" taille={16} />
+        <UiIcon nom="info" taille={20} />
         <span>
           Prix saisis <strong>hors taxes</strong> ; le prix TTC inclut la TVA de {(tauxTva * 100).toLocaleString('fr-FR')} %. Les
           droits de chaque offre sont ajustables sans redéveloppement.
@@ -175,13 +151,20 @@ function OngletOffres({ peutModifier, signaler, tauxTva }: { peutModifier: boole
       </p>
 
       {offres.length === 0 && (
-        <div className="alerte alerte-info">
-          <p>Aucune offre n’est encore définie.</p>
-          {peutModifier && (
-            <button type="button" className="btn btn-primaire" onClick={initialiser} disabled={initialisation}>
-              {initialisation ? 'Création…' : 'Créer les 4 offres de la présentation'}
-            </button>
-          )}
+        <div className="carte">
+          <EtatVide
+            icone="layers"
+            titre="Aucune offre n’est encore définie."
+            action={
+              peutModifier && (
+                <button type="button" className="btn btn-primaire" onClick={initialiser} disabled={initialisation}>
+                  {initialisation ? 'Création…' : 'Créer les 4 offres de la présentation'}
+                </button>
+              )
+            }
+          >
+            Les prix et les droits proposés restent modifiables ensuite.
+          </EtatVide>
         </div>
       )}
 
@@ -409,7 +392,7 @@ function OngletCommissions({ peutModifier, signaler }: { peutModifier: boolean; 
   const problemes = useMemo(() => chevauchements(regles), [regles]);
   const nomEmf = (code: string | null) => (code === null ? 'Tous les EMF (règle générale)' : (emfs.find((e) => e.code === code)?.sigle ?? code));
 
-  if (!elements) return <p className="doux">Chargement…</p>;
+  if (!elements) return <Chargement />;
 
   async function initialiser() {
     setInitialisation(true);
@@ -507,9 +490,7 @@ function OngletCommissions({ peutModifier, signaler }: { peutModifier: boolean; 
                 </td>
                 {peutModifier && (
                   <td className="actions-ligne">
-                    <button type="button" className="btn-lien" onClick={() => setEdition({ id: r.id, avant: sansId(r) })}>
-                      Modifier
-                    </button>
+                    <BoutonIcone icone="edit" libelle="Modifier" onClick={() => setEdition({ id: r.id, avant: sansId(r) })} />
                   </td>
                 )}
               </tr>

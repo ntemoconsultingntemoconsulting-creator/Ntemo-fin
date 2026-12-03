@@ -1232,6 +1232,37 @@ Dans **Journal d'audit > Contrôle d'intégrité** (super administrateur et audi
 
 ---
 
+## Le design de l'administration (03/12/2026)
+
+### Ce qu'on a fait
+
+Toutes les pages de l'administration partagent maintenant les mêmes formes. Le portail EMF et l'espace Audit utilisent la même feuille de style : ils en profitent aussi.
+
+- **Mise en page :** le contenu et la barre du haut ont les mêmes bords sur grand écran. Chaque bloc d'une page est séparé du suivant par le même espace.
+- **Menu :** les entrées de l'administration sont rangées dans trois menus déroulants : « Partenaires et revenus », « Suivi » et « Plateforme ». Celui de la page ouverte est déroulé ; les autres s'ouvrent d'un clic. La barre du haut indique la page ouverte.
+- **Cartes d'indicateurs :** un seul composant (`CarteIndicateur`) : grande icône ronde colorée, titre, valeur, précision. La couleur suit la place dans la grille ; le rouge signale une alerte. Sur téléphone, il y en a deux par ligne.
+- **Tableaux :** avatar aux initiales, statut avec un point de couleur, actions en icônes rondes (le libellé s'affiche au survol et reste lu par les lecteurs d'écran). Pages de 10 lignes pour les EMF, le personnel, les réclamations, les ambassadeurs et les listes.
+- **Tableau de bord complet, rangé en onglets :**
+  1. Vue d'ensemble : chiffres clés, « À surveiller aujourd'hui » (une tuile par alerte, les urgentes d'abord, six visibles puis un bouton), une courbe et un graphique en bâtons ;
+  2. Statistiques, par thème : argent, clients, réclamations (courbes, bâtons, barres) ;
+  3. Partenaires : un seul tableau par EMF, du plus gros encours au plus petit, et les meilleurs ambassadeurs ;
+  4. Activité : sept cartes de suivi, les dernières opérations et réclamations.
+
+  Règle de tri : un élément reste s'il aide à décider ou à agir. Retirés, car déjà dans leur page : équipe et accès, dernières actions du journal, offres, documents légaux, listes de contrôle.
+
+  Si une source ne répond pas, la place de ses graphiques reste visible avec l'explication (avant, ils disparaissaient).
+  Chaque section ne s'affiche que pour les rôles qui y ont droit ; une source en panne n'affecte que ses chiffres. Les dossiers KYC et les alertes anti-blanchiment n'y figurent pas : ils sont réservés aux EMF et aux auditeurs.
+- **Pages réorganisées :** EMF (indicateurs et filtre par statut), Listes (import CSV ouvert à la demande), Journal d'audit (onglets « Entrées » et « Contrôle d'intégrité »).
+- **États vides et chargements :** `EtatVide` (ce qui manque, pourquoi, l'action possible) et `Chargement`, dans `web/src/components/EtatVide.tsx`.
+- **Données illisibles :** si un administrateur ne peut pas lire une source (clients, tontines…), une alerte urgente la nomme. Avant, la section disparaissait sans explication.
+- **Lisibilité :** textes verts et textes blancs sur fond bleu plus contrastés, en clair et en sombre. Les graphiques n'ont plus de dégradé : une série, une couleur.
+
+### Comment le vérifier
+
+Ouvrir `/admin` en grand écran, en 1280 px et sur téléphone, en clair et en sombre : aucune page ne doit déborder en largeur. Les tableaux larges défilent dans leur cadre.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)

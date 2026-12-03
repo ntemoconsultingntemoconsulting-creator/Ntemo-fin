@@ -3,6 +3,7 @@ import { formaterDateHeure } from '../../../lib/format';
 import { listerExecutions, type ExecutionTache } from '../../../services/taches';
 import { etatTache, LIBELLES_ETAT_TACHE, suiviTaches, TACHES, type EtatTache, type Tache } from '../../../services/tachesRegles';
 import type { Noms } from '../../commun/registre/Operations';
+import { Chargement, EtatVide } from '../../../components/EtatVide';
 
 const classe = (e: EtatTache) => (e === 'REUSSIE' ? 'pastille-ok' : e === 'EN_COURS' ? 'pastille-neutre' : 'pastille-avert');
 
@@ -31,7 +32,7 @@ export function TachesOnglet({ noms }: { noms: Noms }) {
       </p>
     );
   }
-  if (!executions) return <p className="doux">Chargement…</p>;
+  if (!executions) return <Chargement />;
 
   const liste = (ids: string[]) => ids.map((i) => noms[i] ?? i).join(', ');
   const derniere = (tache: Tache) => {
@@ -86,7 +87,9 @@ export function TachesOnglet({ noms }: { noms: Noms }) {
             {executions.length === 0 && (
               <tr>
                 <td colSpan={6} className="vide">
-                  Aucune exécution enregistrée.
+                  <EtatVide icone="clock" titre="Aucune exécution enregistrée.">
+                    Chaque passage des traitements automatiques sera inscrit ici.
+                  </EtatVide>
                 </td>
               </tr>
             )}

@@ -3,6 +3,7 @@ import { lireTontine, paiementsTontine, type Tontine } from '../../../services/g
 import type { Paiement } from '../../../services/moteurTontine';
 import { aujourdhui } from '../../../services/referentielEmf';
 import { TableauCycle } from './TableauCycle';
+import { Chargement } from '../../../components/EtatVide';
 
 /** Litige de tontine [SUP-05] : historique complet des paiements de la tontine concernée. */
 export function LitigeTontine({ tontineId }: { tontineId: string }) {
@@ -22,7 +23,7 @@ export function LitigeTontine({ tontineId }: { tontineId: string }) {
   return (
     <div className="carte">
       <h3>Tontine concernée{d ? ` : ${d.t.nom}` : ''}</h3>
-      {d === undefined && <p className="doux">Chargement…</p>}
+      {d === undefined && <Chargement />}
       {d === null && <p className="alerte alerte-erreur">Tontine introuvable ou inaccessible.</p>}
       {d && <TableauCycle tontine={d.t} paiements={d.p} aujourdhui={jour} />}
     </div>

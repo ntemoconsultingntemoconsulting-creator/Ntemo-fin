@@ -18,6 +18,7 @@ import {
 import { useMessage } from '../../admin/plateforme/usePlateforme';
 import { Delai, Fil, PastilleStatutReclamation, Redaction } from '../../commun/reclamations/Fil';
 import { LitigeTontine } from '../../commun/groupes/LitigeTontine';
+import { Chargement } from '../../../components/EtatVide';
 
 /**
  * Réclamations escaladées à l'EMF : il ne voit que celles que le support NTÊMO lui a transmises,
@@ -110,7 +111,7 @@ function Liste() {
             )}
             {!liste && !erreur && (
               <tr>
-                <td colSpan={5} className="vide">Chargement…</td>
+                <td colSpan={5} className="vide"><Chargement /></td>
               </tr>
             )}
           </tbody>
@@ -147,7 +148,7 @@ function Detail() {
   }, [id, version]);
   const recharger = useCallback(() => setVersion((v) => v + 1), []);
 
-  if (rec === undefined) return <p className="doux">Chargement…</p>;
+  if (rec === undefined) return <Chargement />;
   if (!rec || rec.emf_id !== session?.emfId) {
     return (
       <section>

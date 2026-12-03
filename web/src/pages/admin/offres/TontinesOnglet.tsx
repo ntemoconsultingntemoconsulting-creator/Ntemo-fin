@@ -5,6 +5,7 @@ import { messageErreurEcriture } from '../../../services/emf';
 import { enregistrerPlateforme, lireReglesTontine } from '../../../services/plateforme';
 import { erreursReglesTontine, penaliteRetard, REGLES_TONTINE_PAR_DEFAUT, type ReglesTontine } from '../../../services/reglesTontine';
 import type { Signaler } from '../plateforme/usePlateforme';
+import { Chargement } from '../../../components/EtatVide';
 
 const COTISATION_EXEMPLE = 10_000;
 
@@ -29,7 +30,7 @@ export function OngletTontines({ peutModifier, signaler }: { peutModifier: boole
       </p>
     );
   }
-  if (avant === undefined) return <p className="doux">Chargement…</p>;
+  if (avant === undefined) return <Chargement />;
   return <Formulaire key={JSON.stringify(avant)} avant={avant} peutModifier={peutModifier} signaler={signaler} onEnregistre={() => setVersion((v) => v + 1)} />;
 }
 

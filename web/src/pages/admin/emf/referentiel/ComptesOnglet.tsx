@@ -14,6 +14,8 @@ import {
   type OperateurMm,
 } from '../../../../services/referentielEmf';
 import { CarteEdition, PastilleActif, texteOuNull, useSousCollection, type PropsOnglet } from './commun';
+import { Chargement } from '../../../../components/EtatVide';
+import { BoutonIcone } from '../../../../components/BoutonIcone';
 
 const CLASSES_STATUT = { EN_ATTENTE_CONTRAT: 'pastille-info', ACTIF: 'pastille-ok', SUSPENDU: 'pastille-avert' } as const;
 
@@ -23,7 +25,7 @@ export function ComptesOnglet({ code, peutModifier, onMessage, nomEmf }: PropsOn
   const [editionMarchand, setEditionMarchand] = useState<{ operateur: OperateurMm; avant: CompteMarchand | null } | null>(null);
   const [editionBanque, setEditionBanque] = useState<{ id: string | null; avant: CompteBancaire | null } | null>(null);
 
-  if (!marchands.elements || !bancaires.elements) return <p className="doux">Chargement…</p>;
+  if (!marchands.elements || !bancaires.elements) return <Chargement />;
   const parOperateur = Object.fromEntries(marchands.elements.map((m) => [m.id, m])) as Partial<Record<OperateurMm, CompteMarchand>>;
 
   return (
@@ -141,9 +143,7 @@ export function ComptesOnglet({ code, peutModifier, onMessage, nomEmf }: PropsOn
                 </td>
                 {peutModifier && (
                   <td className="actions-ligne">
-                    <button type="button" className="btn-lien" onClick={() => setEditionBanque({ id: c.id, avant: sansId(c) })}>
-                      Modifier
-                    </button>
+                    <BoutonIcone icone="edit" libelle="Modifier" onClick={() => setEditionBanque({ id: c.id, avant: sansId(c) })} />
                   </td>
                 )}
               </tr>

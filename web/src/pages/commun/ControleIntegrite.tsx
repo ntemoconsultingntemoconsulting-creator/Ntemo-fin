@@ -33,7 +33,7 @@ export function ControleIntegrite() {
   const alteree = !!v && (v.nb_anomalies > 0 || v.reference_trouvee === false);
 
   return (
-    <div className={`carte pile ${alteree ? 'carte-attention' : ''}`} style={{ marginBottom: '1rem' }}>
+    <div className={`carte pile ${alteree ? 'carte-attention' : ''}`}>
       <h2>Contrôle d’intégrité</h2>
       <p className="doux">
         Le serveur scelle chaque entrée avec une empreinte qui dépend de la précédente : une entrée modifiée ou supprimée casse la chaîne.

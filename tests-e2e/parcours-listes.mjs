@@ -69,7 +69,8 @@ for (const x of ['Grâce NKOUKA', 'Pierre NGOMA', 'Jean-Baptiste KOUMBA', 'alias
 ok('administration : 4 entrées de démonstration (3 sanctions, 1 PPE), alias et références affichés');
 
 // Import CSV : aperçu puis enregistrement
-await (await a.$('input[type=file][accept*=csv]')).uploadFile(CSV);
+await cliquer(a, "//button[contains(., 'Importer un CSV')]");
+await (await a.waitForSelector('input[type=file][accept*=csv]')).uploadFile(CSV);
 await texteVisible(a, '2 entrée(s) lisible(s), dont 2 nouvelle(s)');
 await texteVisible(a, 'Ligne 4 : liste « AUTRE » inconnue');
 await capture(a, 'import-apercu');

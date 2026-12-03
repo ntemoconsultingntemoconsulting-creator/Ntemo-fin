@@ -9,6 +9,7 @@ import { lireEmf } from '../../../services/emf';
 import { dateHeureRegistre, LIBELLES_TYPE_COMPTE, lireComptes, messageErreurRegistre, type CompteRegistre, type ComptesEmf } from '../../../services/registre';
 import { DepotGuichet } from './DepotGuichet';
 import { DetailOperationPage, JournalOperations, type Noms } from '../../commun/registre/Operations';
+import { Chargement } from '../../../components/EtatVide';
 
 const BASE = '/emf/comptes';
 
@@ -102,7 +103,7 @@ function OngletComptes({ emfId, noms, voirOperations }: { emfId: string; noms: N
         {erreur}
       </p>
     );
-  if (!d) return <p className="doux">Chargement…</p>;
+  if (!d) return <Chargement />;
 
   const epargnes = d.comptes.filter((c) => c.type === 'EPARGNE_CLIENT');
   const coffres = d.comptes.filter((c) => c.type === 'COFFRE');
@@ -128,9 +129,9 @@ function OngletComptes({ emfId, noms, voirOperations }: { emfId: string; noms: N
         />
       )}
       <div className="grille-indicateurs grille-indicateurs-larges">
-        <CarteIndicateur titre="Encours clients" icone="wallet" valeur={formaterFcfa(d.totaux.encours_clients)} meta="encours dû aux clients (épargne, coffres, groupes, retraits en cours)" principal />
+        <CarteIndicateur titre="Encours clients" icone="wallet" valeur={formaterFcfa(d.totaux.encours_clients)} meta="encours dû aux clients (épargne, coffres, groupes, retraits en cours)" />
         <CarteIndicateur titre="Comptes" icone="users" valeur={epargnes.length} meta={`comptes d’épargne ouverts · ${coffres.length} coffre(s)`} />
-        <CarteIndicateur titre="Trésorerie" icone="building" valeur={formaterFcfa(d.totaux.tresorerie)} meta="trésorerie selon le registre (comptes marchands, banque, caisses)" iconeVerte />
+        <CarteIndicateur titre="Trésorerie" icone="building" valeur={formaterFcfa(d.totaux.tresorerie)} meta="trésorerie selon le registre (comptes marchands, banque, caisses)" />
         <CarteIndicateur titre="Frais perçus" icone="layers" valeur={formaterFcfa(d.totaux.produits)} meta="frais perçus" />
       </div>
 

@@ -35,6 +35,10 @@ import { useMessage } from '../plateforme/usePlateforme';
 import { Delai, Fil, PastilleStatutReclamation, Redaction } from '../../commun/reclamations/Fil';
 import { LitigeTontine } from '../../commun/groupes/LitigeTontine';
 import { tontinesDuClient, type Tontine } from '../../../services/groupes';
+import { Chargement, EtatVide } from '../../../components/EtatVide';
+import { Pagination } from '../../../components/Pagination';
+import { usePagination } from '../../../components/usePagination';
+import { Avatar } from '../../../components/Avatar';
 
 /** Nom affiché dans le fil pour la personne connectée. */
 function useNomAuteur() {
@@ -107,6 +111,7 @@ function Liste() {
       .sort((a, b) => PRIORITE_TRI[a.r.priorite] - PRIORITE_TRI[b.r.priorite] || a.creeLe.getTime() - b.creeLe.getTime())
       .map(({ r }) => r);
   }, [avecDates, filtre, recherche, maintenant, session]);
+  const pagination = usePagination(affichees);
 
   const FILTRES: { id: Filtre; libelle: string }[] = [
     { id: 'A_TRAITER', libelle: `À traiter (${ind.ouvertes})` },
@@ -136,10 +141,10 @@ function Liste() {
       {erreur && <p className="alerte alerte-erreur">{erreur}</p>}
 
       <div className="grille-indicateurs">
-        <CarteIndicateur titre="En cours" icone="clock" valeur={ind.ouvertes} meta="en cours" principal />
+        <CarteIndicateur titre="En cours" icone="clock" valeur={ind.ouvertes} meta="en cours" />
         <CarteIndicateur titre="En retard" icone="alert" valeur={ind.enRetard} meta="en retard (> 48 h)" alerte={ind.enRetard > 0} />
         <CarteIndicateur titre="Escaladées" icone="building" valeur={ind.escaladees} meta="escaladées aux EMF" />
-        <CarteIndicateur titre="Délai 48 h" icone="shield" valeur={ind.tauxDansLeDelai === null ? '—' : `${ind.tauxDansLeDelai} %`} meta="traitées sous 48 h" iconeVerte />
+        <CarteIndicateur titre="Délai 48 h" icone="shield" valeur={ind.tauxDansLeDelai === null ? '—' : `${ind.tauxDansLeDelai} %`} meta="traitées sous 48 h" />
         <CarteIndicateur titre="Délai moyen" icone="activity" valeur={ind.delaiMoyenMinutes === null ? '—' : formaterDuree(ind.delaiMoyenMinutes)} meta="délai moyen de traitement" />
       </div>
 
@@ -168,7 +173,7 @@ function Liste() {
             </tr>
           </thead>
           <tbody>
-            {affichees.map((r) => (
+            {pagination.visibles.map((r) => (
               <tr key={r.id}>
                 <td>
                   <Link to={r.id}>
@@ -185,8 +190,13 @@ function Liste() {
                   </div>
                 </td>
                 <td>
-                  {r.client_nom}
-                  <div className="doux">{r.client_telephone}</div>
+                  <div className="cellule-personne">
+                    <Avatar nom={r.client_nom} />
+                    <div>
+                      {r.client_nom}
+                      <div className="doux">{r.client_telephone}</div>
+                    </div>
+                  </div>
                 </td>
                 <td>{LIBELLES_CATEGORIE[r.categorie]}</td>
                 <td>
@@ -200,17 +210,22 @@ function Liste() {
             ))}
             {reclamations && affichees.length === 0 && (
               <tr>
-                <td colSpan={6} className="vide">Aucune réclamation.</td>
+                <td colSpan={6} className="vide">
+                  <EtatVide icone="shield" titre="Aucune réclamation.">
+                    {reclamations.length > 0 && 'Aucune ne correspond à ce filtre ou à cette recherche.'}
+                  </EtatVide>
+                </td>
               </tr>
             )}
             {!reclamations && !erreur && (
               <tr>
-                <td colSpan={6} className="vide">Chargement…</td>
+                <td colSpan={6} className="vide"><Chargement /></td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
+      <Pagination {...pagination} />
     </section>
   );
 }
@@ -426,7 +441,7 @@ function Detail() {
 
   const recharger = useCallback(() => setVersion((v) => v + 1), []);
 
-  if (rec === undefined) return <p className="doux">Chargement…</p>;
+  if (rec === undefined) return <Chargement />;
   if (!rec) {
     return (
       <section>

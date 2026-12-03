@@ -28,6 +28,13 @@ export function parSemaine(dates: readonly (string | null)[], aujourdhui: string
   return semaines.map((semaine) => ({ semaine, nombre: compte.get(semaine) ?? 0 }));
 }
 
+/** Total atteint à la fin de chaque semaine. Les éléments sans date connue sont comptés dès le départ. */
+export function cumulParSemaine(dates: readonly (string | null)[], aujourdhui: string, nb = 12): { semaine: string; total: number }[] {
+  const semaines = parSemaine(dates, aujourdhui, nb);
+  let total = dates.filter((d) => !d || lundi(d) < semaines[0].semaine).length;
+  return semaines.map(({ semaine, nombre }) => ({ semaine, total: (total += nombre) }));
+}
+
 /** Répartition des clients par niveau KYC (0 à 3). */
 export function parNiveau(niveaux: readonly number[]): { niveau: number; nombre: number }[] {
   return [0, 1, 2, 3].map((niveau) => ({ niveau, nombre: niveaux.filter((n) => n === niveau).length }));

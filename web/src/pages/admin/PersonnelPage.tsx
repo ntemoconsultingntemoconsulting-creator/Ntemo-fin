@@ -20,6 +20,11 @@ import {
   type OrganisationPersonnel,
 } from '../../services/personnel';
 import { useMessage } from './plateforme/usePlateforme';
+import { Chargement, EtatVide } from '../../components/EtatVide';
+import { BoutonIcone } from '../../components/BoutonIcone';
+import { Pagination } from '../../components/Pagination';
+import { usePagination } from '../../components/usePagination';
+import { Avatar } from '../../components/Avatar';
 
 const LIBELLES_ORGANISATION: Record<OrganisationPersonnel, string> = { NTEMO: 'NTÊMO', EMF: 'EMF', EXTERNE: 'Externe (audit)' };
 const CLASSES_STATUT = { ACTIF: 'pastille-ok', INVITE: 'pastille-info', DESACTIVE: 'pastille-off' } as const;
@@ -93,6 +98,7 @@ export function PersonnelPage() {
         (!r || [m.nom, m.prenoms, m.email, m.emf_id, m.emf_id ? nomsEmf[m.emf_id] : undefined].some((v) => v?.toLowerCase().includes(r))),
     );
   }, [membres, recherche, organisation, voirDesactives, nomsEmf]);
+  const pagination = usePagination(filtres);
 
   const actifs = membres.filter((m) => m.statut === 'ACTIF').length;
   const invites = membres.filter((m) => m.statut === 'INVITE').length;
@@ -154,10 +160,10 @@ export function PersonnelPage() {
       <MessageModule message={message} />
 
       {lienGenere && (
-        <div className="carte carte-info" role="status" style={{ marginBottom: '1rem' }}>
+        <div className="carte carte-info" role="status">
           <div className="entete-carte">
             <p className="titre-avec-icone" style={{ margin: 0 }}>
-              <UiIcon nom="info" taille={18} />
+              <UiIcon nom="info" taille={22} />
               <span>
                 Lien pour que <strong>{lienGenere.email}</strong> définisse son mot de passe (à transmettre de façon sûre) :
               </span>
@@ -177,10 +183,10 @@ export function PersonnelPage() {
         </div>
       )}
 
-      <div className="grille-indicateurs grille-indicateurs-larges" style={{ marginBottom: '1rem' }}>
-        <CarteIndicateur titre="Comptes actifs" icone="users" valeur={actifs} meta={`sur ${membres.length} compte(s) enregistré(s)`} principal />
+      <div className="grille-indicateurs grille-indicateurs-larges">
+        <CarteIndicateur titre="Comptes actifs" icone="users" valeur={actifs} meta={`sur ${membres.length} compte(s) enregistré(s)`} />
         <CarteIndicateur titre="Équipe NTÊMO" icone="shield" valeur={ntemo} meta="administrateurs et support" />
-        <CarteIndicateur titre="Invitations en attente" icone="clock" valeur={invites} meta="première connexion attendue" iconeVerte />
+        <CarteIndicateur titre="Invitations en attente" icone="clock" valeur={invites} meta="première connexion attendue" />
       </div>
 
       {edition && (
@@ -235,17 +241,22 @@ export function PersonnelPage() {
             </tr>
           </thead>
           <tbody>
-            {filtres.map((m) => {
+            {pagination.visibles.map((m) => {
               const estMoi = m.uid === monUid;
               const enCours = actionEnCours === m.uid;
               return (
                 <tr key={m.uid} className={m.statut === 'DESACTIVE' ? 'ligne-inactive' : ''}>
                   <td>
+                  <div className="cellule-personne">
+                    <Avatar nom={[m.prenoms, m.nom].filter(Boolean).join(' ') || m.email} />
+                    <div>
                     <strong>{[m.prenoms, m.nom].filter(Boolean).join(' ') || '—'}</strong>
                     {estMoi && <span className="doux"> (vous)</span>}
                     <div className="doux">{m.email}</div>
                     {m.fonction && <div className="doux">{m.fonction}</div>}
-                  </td>
+                    </div>
+                  </div>
+                </td>
                   <td>
                     {LIBELLES_ORGANISATION[m.organisation] ?? m.organisation}
                     {m.emf_id && <div className="doux">{nomsEmf[m.emf_id] ? `${nomsEmf[m.emf_id]} (${m.emf_id})` : m.emf_id}</div>}
@@ -268,51 +279,31 @@ export function PersonnelPage() {
                     <div className="entete-actions" style={{ justifyContent: 'flex-end' }}>
                       {m.statut !== 'DESACTIVE' ? (
                         <>
-                          <button
-                            type="button"
-                            className="btn-lien"
+                          <BoutonIcone icone="edit" libelle="Modifier"
                             disabled={enCours}
                             onClick={() => {
                               effacer();
                               setEdition({ mode: 'modifier', membre: m });
-                            }}
-                          >
-                            Modifier
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-lien"
+                            }} />
+                          <BoutonIcone icone="key" libelle="Lien mot de passe"
                             disabled={enCours}
-                            onClick={() => void demanderLien(m)}
-                          >
-                            Lien mot de passe
-                          </button>
+                            onClick={() => void demanderLien(m)} />
                           {!estMoi && (
-                            <button
-                              type="button"
-                              className="btn-lien texte-alerte"
+                            <BoutonIcone icone="ban" libelle="Désactiver" ton="danger"
                               disabled={enCours}
                               onClick={() => {
                                 effacer();
                                 setADesactiver(m);
-                              }}
-                            >
-                              Désactiver
-                            </button>
+                              }} />
                           )}
                         </>
                       ) : (
-                        <button
-                          type="button"
-                          className="btn-lien"
+                        <BoutonIcone icone="check" libelle="Réactiver" ton="succes"
                           disabled={enCours}
                           onClick={() => {
                             effacer();
                             setEdition({ mode: 'reactiver', membre: m });
-                          }}
-                        >
-                          Réactiver
-                        </button>
+                          }} />
                       )}
                     </div>
                   </td>
@@ -321,15 +312,16 @@ export function PersonnelPage() {
             })}
             {!chargement && filtres.length === 0 && !erreur && (
               <tr>
-                <td colSpan={6} className="vide">Aucun membre ne correspond.</td>
+                <td colSpan={6} className="vide">
+                  <EtatVide icone="search" titre="Aucun membre ne correspond." />
+                </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
-      <div className="pied-tableau">
-        {chargement ? <span className="doux">Chargement…</span> : <span className="doux">{filtres.length} membre(s)</span>}
-      </div>
+      <Pagination {...pagination} />
+      {chargement && <Chargement />}
 
       {aDesactiver && (
         <div className="modale-voile" role="presentation" onClick={() => !actionEnCours && setADesactiver(null)}>

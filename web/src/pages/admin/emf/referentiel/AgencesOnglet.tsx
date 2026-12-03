@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Champ, ChampCase } from '../../../../components/Champ';
 import { sansId, validerAgence, type Agence } from '../../../../services/referentielEmf';
 import { CarteEdition, PastilleActif, texteOuNull, useSousCollection, type PropsOnglet } from './commun';
+import { Chargement } from '../../../../components/EtatVide';
+import { BoutonIcone } from '../../../../components/BoutonIcone';
 
 const NOUVELLE: Agence = { nom: '', ville: 'Brazzaville', adresse: null, telephone: null, actif: true };
 
@@ -9,7 +11,7 @@ export function AgencesOnglet({ code, peutModifier, onMessage }: PropsOnglet) {
   const { elements, enregistrer } = useSousCollection(code, 'agences', onMessage);
   const [edition, setEdition] = useState<{ id: string | null; avant: Agence | null } | null>(null);
 
-  if (!elements) return <p className="doux">Chargement…</p>;
+  if (!elements) return <Chargement />;
   const agences = [...elements].sort((a, b) => Number(b.actif) - Number(a.actif) || a.ville.localeCompare(b.ville, 'fr') || a.nom.localeCompare(b.nom, 'fr'));
 
   return (
@@ -62,16 +64,9 @@ export function AgencesOnglet({ code, peutModifier, onMessage }: PropsOnglet) {
                 </td>
                 {peutModifier && (
                   <td className="actions-ligne">
-                    <button type="button" className="btn-lien" onClick={() => setEdition({ id: a.id, avant: sansId(a) })}>
-                      Modifier
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-lien"
-                      onClick={() => enregistrer(a.id, { ...sansId(a), actif: !a.actif }, sansId(a), a.actif ? 'Agence fermée.' : 'Agence rouverte.')}
-                    >
-                      {a.actif ? 'Fermer' : 'Rouvrir'}
-                    </button>
+                    <BoutonIcone icone="edit" libelle="Modifier" onClick={() => setEdition({ id: a.id, avant: sansId(a) })} />
+                    <BoutonIcone icone={a.actif ? 'ban' : 'check'} libelle={a.actif ? 'Fermer' : 'Rouvrir'} ton={a.actif ? 'danger' : 'succes'}
+                      onClick={() => enregistrer(a.id, { ...sansId(a), actif: !a.actif }, sansId(a), a.actif ? 'Agence fermée.' : 'Agence rouverte.')} />
                   </td>
                 )}
               </tr>

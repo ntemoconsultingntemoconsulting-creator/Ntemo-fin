@@ -21,6 +21,7 @@ import { aujourdhui } from '../../../services/referentielEmf';
 import { messageErreurRegistre } from '../../../services/registre';
 import { ListeAvoirs, PageAvoir, PageFacture, PageReleve, PastilleReleve, TableFactures, TableReleves, type Noms } from '../../commun/facturation/Facturation';
 import { useMessage } from '../plateforme/usePlateforme';
+import { Chargement } from '../../../components/EtatVide';
 
 const BASE = '/admin/facturation';
 
@@ -137,7 +138,7 @@ function OngletReleves({ noms }: { noms: Noms }) {
           {erreur}
         </p>
       )}
-      {!apercus && !erreur && <p className="doux">Chargement…</p>}
+      {!apercus && !erreur && <Chargement />}
       {apercus && (
         <div className="carte carte-tableau">
           <table className="tableau">
@@ -239,16 +240,16 @@ function OngletFactures({ noms }: { noms: Noms }) {
         {erreur}
       </p>
     );
-  if (!factures) return <p className="doux">Chargement…</p>;
+  if (!factures) return <Chargement />;
   const aEncaisser = factures.filter((f) => f.statut === 'EMISE');
   const enRetard = aEncaisser.filter((f) => f.date_echeance < jour);
   const encaisse = factures.reduce((s, f) => s + montantEncaisse(f), 0);
   return (
     <div className="pile">
       <div className="grille-indicateurs grille-indicateurs-larges">
-        <CarteIndicateur titre="À encaisser" icone="wallet" valeur={formaterFcfa(aEncaisser.reduce((s, f) => s + resteAPayer(f), 0))} meta={`à encaisser (${aEncaisser.length} facture(s))`} principal />
+        <CarteIndicateur titre="À encaisser" icone="wallet" valeur={formaterFcfa(aEncaisser.reduce((s, f) => s + resteAPayer(f), 0))} meta={`à encaisser (${aEncaisser.length} facture(s))`} />
         <CarteIndicateur titre="Échus" icone="alert" valeur={formaterFcfa(enRetard.reduce((s, f) => s + resteAPayer(f), 0))} meta={`échus et impayés (${enRetard.length})`} alerte={enRetard.length > 0} />
-        <CarteIndicateur titre="Encaissés" icone="shield" valeur={formaterFcfa(encaisse)} meta="versés par les EMF (avoirs et déductions retirés)" iconeVerte />
+        <CarteIndicateur titre="Encaissés" icone="shield" valeur={formaterFcfa(encaisse)} meta="versés par les EMF (avoirs et déductions retirés)" />
       </div>
       <TableFactures base={BASE} factures={factures} noms={noms} afficherEmf />
       <ListeAvoirs base={BASE} noms={noms} afficherEmf />

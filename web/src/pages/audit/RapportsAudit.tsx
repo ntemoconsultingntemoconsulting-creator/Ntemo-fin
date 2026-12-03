@@ -131,7 +131,7 @@ export function RapportsAudit() {
                 <p className="doux">{r.description}</p>
                 <div className="carte-rapport-pied">
                   <button type="button" className="btn btn-primaire" disabled={!periodeValide || enCours !== null} onClick={() => void exporter(r)}>
-                    <UiIcon nom="download" taille={16} />
+                    <UiIcon nom="download" taille={20} />
                     <span>{enCours === r.code ? 'Préparation…' : 'Télécharger (CSV)'}</span>
                   </button>
                   {res && (

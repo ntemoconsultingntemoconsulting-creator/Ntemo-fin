@@ -1,9 +1,15 @@
 import { collection, getDocs, type Timestamp } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { listerEmf, type Emf } from './emf';
-import { paiementsTontine, type Tontine } from './groupes';
+import { listerFactures, listerReleves } from './facturation';
+import { paiementsTontine, type Collecte, type Tontine } from './groupes';
+import { moisDe, synthetiser } from './indicateursFinanciers';
+import { listerEntrees } from './listesSurveillance';
 import { etatCycle, type EtatCycle } from './moteurTontine';
+import { listerPlateforme } from './plateforme';
 import { listerReclamations, type Reclamation } from './reclamations';
+import { lireIndicateurs, lireSupervision, lireSyntheseRapprochements } from './registre';
+import { decalerJour } from './tableauDeBord';
 import { listerExecutions, type ExecutionTache } from './taches';
 import type { StatutValidation } from './validationsRegles';
 
@@ -72,3 +78,23 @@ export async function chargerTableau(aujourdhui: string): Promise<DonneesTableau
     executions: valeur(executions),
   };
 }
+
+/** Sources réservées aux administrateurs, chargées séparément par le tableau de bord. */
+export const SOURCES_ADMIN = {
+  indicateurs: (jour: string) => lireIndicateurs(moisDe(jour)).then(synthetiser),
+  supervision: (jour: string) => lireSupervision(decalerJour(jour, -29), jour),
+  factures: () => listerFactures(),
+  releves: () => listerReleves(),
+  rapprochements: (jour: string) => lireSyntheseRapprochements(decalerJour(jour, -29), jour),
+  collectes: async () => (await getDocs(collection(base(), 'collectes'))).docs.map((d) => d.data() as Collecte),
+  contenus: async () => {
+    const [offres, documents, faq, annonces] = await Promise.all([
+      listerPlateforme('offres'),
+      listerPlateforme('documents_legaux'),
+      listerPlateforme('faq'),
+      listerPlateforme('annonces'),
+    ]);
+    return { offres, documents, faq: faq.length, annonces: annonces.length };
+  },
+  listes: () => listerEntrees(),
+};

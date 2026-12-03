@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decalerJour, echelleRonde, lundi, parNiveau, parSemaine, part, serieJournaliere } from './tableauDeBord.ts';
+import { cumulParSemaine, decalerJour, echelleRonde, lundi, parNiveau, parSemaine, part, serieJournaliere } from './tableauDeBord.ts';
 
 test('lundi de la semaine', () => {
   assert.equal(lundi('2026-11-29'), '2026-11-23'); // dimanche
@@ -15,6 +15,14 @@ test('inscriptions par semaine : 12 semaines, la plus ancienne d’abord, hors f
   assert.equal(r[11].nombre, 2);
   assert.equal(r[10].nombre, 1);
   assert.equal(r.reduce((s, x) => s + x.nombre, 0), 3);
+});
+
+test('total cumulé par semaine : inscriptions anciennes et sans date comprises dès le départ', () => {
+  const r = cumulParSemaine(['2026-11-24', '2026-11-16', '2025-01-01', null], '2026-11-29');
+  assert.equal(r.length, 12);
+  assert.equal(r[0].total, 2);
+  assert.equal(r[10].total, 3);
+  assert.equal(r[11].total, 4);
 });
 
 test('répartition par niveau et parts', () => {

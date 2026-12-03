@@ -19,7 +19,17 @@ export type NomUiIcon =
   | 'eye'
   | 'eye-off'
   | 'lock'
-  | 'mail';
+  | 'mail'
+  | 'edit'
+  | 'key'
+  | 'ban'
+  | 'check'
+  | 'trend'
+  | 'clipboard'
+  | 'coins'
+  | 'message'
+  | 'chevron-left'
+  | 'chevron-right';
 
 /** Icônes vectorielles UI (cartes KPI, barres de recherche, boutons d'action). */
 export function UiIcon({ nom, taille = 18 }: { nom: NomUiIcon; taille?: number }) {
@@ -189,6 +199,75 @@ export function UiIcon({ nom, taille = 18 }: { nom: NomUiIcon; taille?: number }
           <rect x="4" y="11" width="16" height="10" rx="2.5" fill="currentColor" fillOpacity="0.14" />
           <rect x="4" y="11" width="16" height="10" rx="2.5" />
           <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </svg>
+      );
+    case 'edit':
+      return (
+        <svg {...props}>
+          <path d="M4 20h4L19 9l-4-4L4 16v4z" fill="currentColor" fillOpacity="0.14" />
+          <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />
+        </svg>
+      );
+    case 'key':
+      return (
+        <svg {...props}>
+          <circle cx="8" cy="15" r="4" fill="currentColor" fillOpacity="0.14" />
+          <circle cx="8" cy="15" r="4" />
+          <path d="M11 12l8-8M16 7l3 3" />
+        </svg>
+      );
+    case 'ban':
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M5.7 5.7l12.6 12.6" />
+        </svg>
+      );
+    case 'check':
+      return (
+        <svg {...props}>
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+      );
+    case 'trend':
+      return (
+        <svg {...props}>
+          <path d="M3 17l6-6 4 4 8-8M15 7h6v6" />
+        </svg>
+      );
+    case 'clipboard':
+      return (
+        <svg {...props}>
+          <rect x="5" y="4" width="14" height="17" rx="2.5" fill="currentColor" fillOpacity="0.14" />
+          <rect x="5" y="4" width="14" height="17" rx="2.5" />
+          <path d="M9 4V3h6v1M9 10h6M9 14h6" />
+        </svg>
+      );
+    case 'coins':
+      return (
+        <svg {...props}>
+          <circle cx="9" cy="9" r="6" fill="currentColor" fillOpacity="0.14" />
+          <circle cx="9" cy="9" r="6" />
+          <path d="M14.5 9.2A6 6 0 1 1 9.2 14.5" />
+        </svg>
+      );
+    case 'message':
+      return (
+        <svg {...props}>
+          <path d="M4 5h16v11H9l-5 4V5z" fill="currentColor" fillOpacity="0.14" />
+          <path d="M4 5h16v11H9l-5 4V5zM8 9h8M8 12h5" />
+        </svg>
+      );
+    case 'chevron-left':
+      return (
+        <svg {...props}>
+          <path d="M15 18l-6-6 6-6" />
+        </svg>
+      );
+    case 'chevron-right':
+      return (
+        <svg {...props}>
+          <path d="M9 18l6-6-6-6" />
         </svg>
       );
     case 'mail':

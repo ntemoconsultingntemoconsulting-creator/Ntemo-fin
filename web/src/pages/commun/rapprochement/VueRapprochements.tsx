@@ -18,6 +18,7 @@ import {
   type Tresorerie,
 } from '../../../services/registre';
 import { decalerJour } from '../../../services/tableauDeBord';
+import { Chargement } from '../../../components/EtatVide';
 
 const formatJour = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
 const libelleJour = (j: string) => formatJour.format(new Date(`${j}T12:00:00Z`));
@@ -49,7 +50,7 @@ export function VueRapprochements({ base, noms }: { base: string; noms: Record<s
         {erreur}
       </p>
     );
-  if (!liste) return <p className="doux">Chargement…</p>;
+  if (!liste) return <Chargement />;
 
   const totalOuverts = liste.reduce((s, l) => s + l.ecarts_ouverts, 0);
   const totalEnCours = liste.reduce((s, l) => s + l.en_cours, 0);
@@ -58,7 +59,7 @@ export function VueRapprochements({ base, noms }: { base: string; noms: Record<s
   return (
     <div className="pile">
       <div className="grille-indicateurs grille-indicateurs-larges">
-        <CarteIndicateur titre="Journées clôturées" icone="shield" valeur={totalClotures} meta="journées clôturées (30 derniers jours)" iconeVerte />
+        <CarteIndicateur titre="Journées clôturées" icone="shield" valeur={totalClotures} meta="journées clôturées (30 derniers jours)" />
         <CarteIndicateur
           titre="À rapprocher"
           icone="clock"
@@ -166,7 +167,7 @@ export function RapprochementsEmfLecture({ base, retour, noms }: { base: string;
           {erreur}
         </p>
       )}
-      {(!journees || !treso) && !erreur && <p className="doux">Chargement…</p>}
+      {(!journees || !treso) && !erreur && <Chargement />}
 
       {journees && treso && (
         <div className="pile">
@@ -176,11 +177,10 @@ export function RapprochementsEmfLecture({ base, retour, noms }: { base: string;
               icone="shield"
               valeur={derniere?.taux_couverture === null || !derniere ? '—' : `${derniere.taux_couverture.toLocaleString('fr-FR')} %`}
               meta={derniere ? `dernière clôture (${derniere.journee.slice(8, 10)}/${derniere.journee.slice(5, 7)})` : 'aucune clôture'}
-              principal
             />
             <CarteIndicateur titre="Encours clients" icone="users" valeur={formaterFcfa(treso.registre.encours_clients)} meta="encours dû aux clients" />
             <CarteIndicateur titre="Marchand MTN" icone="wallet" valeur={formaterFcfa(treso.registre.mtn)} meta="compte marchand MTN" />
-            <CarteIndicateur titre="Marchand Airtel" icone="wallet" valeur={formaterFcfa(treso.registre.airtel)} meta="compte marchand Airtel" iconeVerte />
+            <CarteIndicateur titre="Marchand Airtel" icone="wallet" valeur={formaterFcfa(treso.registre.airtel)} meta="compte marchand Airtel" />
           </div>
 
           {serie.length > 0 && (
@@ -270,7 +270,7 @@ export function DetailJourneeLecture({ base, noms }: { base: string; noms: Recor
           {erreur}
         </p>
       )}
-      {!etat && !erreur && <p className="doux">Chargement…</p>}
+      {!etat && !erreur && <Chargement />}
       {etat && (
         <div className="pile">
           {cloturee && etat.rapprochement && (

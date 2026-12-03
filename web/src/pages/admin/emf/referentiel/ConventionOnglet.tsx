@@ -13,6 +13,8 @@ import {
   type Convention,
 } from '../../../../services/referentielEmf';
 import { CarteEdition, texteOuNull, useSousCollection, type PropsOnglet } from './commun';
+import { Chargement } from '../../../../components/EtatVide';
+import { BoutonIcone } from '../../../../components/BoutonIcone';
 
 const CLASSES_STATUT = { BROUILLON: 'pastille-info', SIGNEE: 'pastille-ok', RESILIEE: 'pastille-off' } as const;
 
@@ -36,7 +38,7 @@ export function ConventionOnglet({ code, peutModifier, onMessage }: PropsOnglet)
   const { elements, enregistrer } = useSousCollection(code, 'conventions', onMessage);
   const [edition, setEdition] = useState<{ id: string | null; avant: Convention | null } | null>(null);
 
-  if (!elements) return <p className="doux">Chargement…</p>;
+  if (!elements) return <Chargement />;
   const conventions = [...elements].sort((a, b) => b.date_debut.localeCompare(a.date_debut));
   const { active, conflit } = conventionEnVigueur(conventions);
 
@@ -135,9 +137,7 @@ export function ConventionOnglet({ code, peutModifier, onMessage }: PropsOnglet)
                 </td>
                 {peutModifier && (
                   <td className="actions-ligne">
-                    <button type="button" className="btn-lien" onClick={() => setEdition({ id: c.id, avant: sansId(c) })}>
-                      Modifier
-                    </button>
+                    <BoutonIcone icone="edit" libelle="Modifier" onClick={() => setEdition({ id: c.id, avant: sansId(c) })} />
                   </td>
                 )}
               </tr>

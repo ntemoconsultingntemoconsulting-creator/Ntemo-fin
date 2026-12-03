@@ -9,11 +9,15 @@ import {
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { CarteIndicateur } from '../../components/CarteIndicateur';
 import { UiIcon } from '../../components/UiIcon';
 import { formaterDateHeure, idCourt } from '../../lib/format';
 import { versCsv } from '../../services/csv';
+import { Onglets } from '../../components/Onglets';
 import { ControleIntegrite } from './ControleIntegrite';
 import { LIBELLES_ACTIONS, type EntreeJournal } from '../../services/journal';
+import { Chargement, EtatVide } from '../../components/EtatVide';
+import { BoutonIcone } from '../../components/BoutonIcone';
 
 const TAILLE_PAGE = 25;
 
@@ -55,6 +59,7 @@ function classeAction(action: string): string {
 }
 
 export function JournalAuditPage() {
+  const [onglet, setOnglet] = useState<'entrees' | 'controle'>('entrees');
   const [entrees, setEntrees] = useState<EntreeJournal[]>([]);
   const [curseur, setCurseur] = useState<QueryDocumentSnapshot | null>(null);
   const [fin, setFin] = useState(false);
@@ -162,66 +167,39 @@ export function JournalAuditPage() {
             onClick={exporterCsv}
             disabled={filtres.length === 0}
           >
-            <UiIcon nom="download" taille={16} />
+            <UiIcon nom="download" taille={20} />
             <span>Exporter CSV</span>
           </button>
           <button type="button" className="btn btn-primaire" onClick={() => void charger(null)} disabled={chargement}>
-            <UiIcon nom="refresh" taille={16} />
+            <UiIcon nom="refresh" taille={20} />
             <span>{chargement ? 'Actualisation…' : 'Actualiser'}</span>
           </button>
         </div>
       </div>
 
-      <div className="grille-indicateurs grille-indicateurs-larges" style={{ marginBottom: '1rem' }}>
-        <div className="carte indicateur indicateur-principal">
-          <div className="indicateur-entete">
-            <span className="indicateur-titre">Événements affichés</span>
-            <span className="indicateur-icone">
-              <UiIcon nom="activity" taille={18} />
-            </span>
-          </div>
-          <strong>{filtres.length}</strong>
-          <span className="indicateur-meta">sur {entrees.length} chargé(s) · heure de Brazzaville</span>
-        </div>
-        <div className="carte indicateur">
-          <div className="indicateur-entete">
-            <span className="indicateur-titre">Dernière activité</span>
-            <span className="indicateur-icone">
-              <UiIcon nom="clock" taille={18} />
-            </span>
-          </div>
-          <strong style={{ fontSize: '1.15rem' }}>{derniere ? formaterDateHeure(derniere.horodatage) : '—'}</strong>
-          <span className="indicateur-meta">
-            {derniere ? (LIBELLES_ACTIONS[derniere.action] ?? derniere.action) : 'Aucune entrée'}
-          </span>
-        </div>
-        <div className="carte indicateur">
-          <div className="indicateur-entete">
-            <span className="indicateur-titre">Types d’actions</span>
-            <span className="indicateur-icone">
-              <UiIcon nom="layers" taille={18} />
-            </span>
-          </div>
-          <strong>{actionsPresentes.length}</strong>
-          <span className="indicateur-meta">opérations distinctes tracées</span>
-        </div>
-        <div className="carte indicateur">
-          <div className="indicateur-entete">
-            <span className="indicateur-titre">Intégrité</span>
-            <span className="indicateur-icone indicateur-icone-vert">
-              <UiIcon nom="shield" taille={18} />
-            </span>
-          </div>
-          <strong style={{ fontSize: '1.15rem' }}>Ajout seul</strong>
-          <span className="indicateur-meta">altérations détectées par le contrôle ci-dessous</span>
-        </div>
+      <div className="grille-indicateurs grille-indicateurs-larges">
+        <CarteIndicateur titre="Événements affichés" icone="activity" valeur={filtres.length} meta={<>sur {entrees.length} chargé(s) · heure de Brazzaville</>} />
+        <CarteIndicateur titre="Dernière activité" icone="clock" valeur={derniere ? formaterDateHeure(derniere.horodatage) : '—'} meta={<>{derniere ? (LIBELLES_ACTIONS[derniere.action] ?? derniere.action) : 'Aucune entrée'}</>} texte />
+        <CarteIndicateur titre="Types d’actions" icone="layers" valeur={actionsPresentes.length} meta="opérations distinctes tracées" />
+        <CarteIndicateur titre="Intégrité" icone="shield" valeur="Ajout seul" meta="voir l’onglet Contrôle d’intégrité" texte />
       </div>
 
-      <ControleIntegrite />
+      <Onglets
+        onglets={[
+          { id: 'entrees', libelle: 'Entrées du journal' },
+          { id: 'controle', libelle: 'Contrôle d’intégrité' },
+        ]}
+        actif={onglet}
+        onChange={setOnglet}
+      />
 
+      {onglet === 'controle' ? (
+        <ControleIntegrite />
+      ) : (
+        <>
       <div className="barre-filtres">
         <div className="champ-recherche">
-          <UiIcon nom="search" taille={16} />
+          <UiIcon nom="search" taille={20} />
           <input
             type="search"
             aria-label="Rechercher dans le journal"
@@ -303,14 +281,9 @@ export function JournalAuditPage() {
                   </td>
                   <td className="actions-ligne">
                     {(e.valeur_avant !== undefined || e.valeur_apres !== undefined) && (
-                      <button
-                        type="button"
-                        className="btn-lien"
+                      <BoutonIcone icone={ouverte === e.id ? 'eye-off' : 'eye'} libelle={ouverte === e.id ? 'Masquer' : 'Détails'}
                         aria-expanded={ouverte === e.id}
-                        onClick={() => setOuverte(ouverte === e.id ? null : e.id)}
-                      >
-                        {ouverte === e.id ? 'Masquer' : 'Détails'}
-                      </button>
+                        onClick={() => setOuverte(ouverte === e.id ? null : e.id)} />
                     )}
                   </td>
                 </tr>
@@ -339,7 +312,7 @@ export function JournalAuditPage() {
             {!chargement && filtres.length === 0 && !erreur && (
               <tr>
                 <td colSpan={5} className="vide">
-                  {entrees.length === 0 ? 'Aucune entrée pour l’instant.' : 'Aucune entrée ne correspond aux filtres.'}
+                  <EtatVide icone="search" titre={entrees.length === 0 ? 'Aucune entrée pour l’instant.' : 'Aucune entrée ne correspond aux filtres.'} />
                 </td>
               </tr>
             )}
@@ -349,13 +322,15 @@ export function JournalAuditPage() {
 
       {(chargement || (!fin && curseur)) && (
         <div className="pied-tableau">
-          {chargement && <span className="doux">Chargement…</span>}
+          {chargement && <Chargement />}
           {!chargement && !fin && curseur && (
             <button type="button" className="btn btn-secondaire" onClick={() => void charger(curseur)}>
               Afficher plus
             </button>
           )}
         </div>
+      )}
+        </>
       )}
     </section>
   );

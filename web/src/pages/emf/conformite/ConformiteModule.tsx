@@ -27,6 +27,7 @@ import {
 import { LIBELLES_REGLE, type CodeRegle, type ParametresLbc } from '../../../services/detectionLbc';
 import { messageErreurEcriture } from '../../../services/emf';
 import { useMessage } from '../../admin/plateforme/usePlateforme';
+import { Chargement } from '../../../components/EtatVide';
 
 const CLASSES_STATUT: Record<StatutAlerte, string> = { NOUVELLE: 'pastille-off', EN_ANALYSE: 'pastille-avert', CLASSEE: 'pastille-info', DECLAREE: 'pastille-ok' };
 const LIBELLES_TYPE_OP = { DEPOT: 'Dépôt', RETRAIT: 'Retrait', TRANSFERT_ENTRANT: 'Transfert reçu', TRANSFERT_SORTANT: 'Transfert envoyé' } as const;
@@ -193,7 +194,7 @@ function Accueil() {
                 )}
                 {!alertes && (
                   <tr>
-                    <td colSpan={5} className="vide">Chargement…</td>
+                    <td colSpan={5} className="vide"><Chargement /></td>
                   </tr>
                 )}
               </tbody>
@@ -316,7 +317,7 @@ function Parametres({ emfId, signaler }: { emfId: string; signaler: (t: 'ok' | '
   }, [emfId, signaler]);
   useEffect(charger, [charger]);
 
-  if (!regles || !initial) return <p className="doux">Chargement…</p>;
+  if (!regles || !initial) return <Chargement />;
   const maj = (r: CodeRegle, cle: string, v: number | boolean) => setRegles((x) => (x ? { ...x, [r]: { ...x[r], [cle]: v } } : x));
   const invalide = Object.entries(regles).some(([, v]) => Object.entries(v).some(([k, x]) => k !== 'actif' && !(typeof x === 'number' && x > 0)));
   const modifie = JSON.stringify(regles) !== JSON.stringify(initial.regles) || !initial.definis;
@@ -397,7 +398,7 @@ function DetailAlerte() {
     };
   }, [id, version]);
 
-  if (d === undefined) return <p className="doux">Chargement…</p>;
+  if (d === undefined) return <Chargement />;
   if (!d || d.alerte.emf_id !== session?.emfId) {
     return (
       <section>

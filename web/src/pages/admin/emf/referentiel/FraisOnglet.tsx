@@ -14,6 +14,8 @@ import {
 } from '../../../../services/frais';
 import { sansId, validerLigneFrais, type AvecId } from '../../../../services/referentielEmf';
 import { CarteEdition, PastilleActif, ouNull, ouVide, useSousCollection, type PropsOnglet } from './commun';
+import { Chargement } from '../../../../components/EtatVide';
+import { BoutonIcone } from '../../../../components/BoutonIcone';
 
 const LIBELLES_OPERATEUR_FRAIS = { MTN: 'MTN MoMo', AIRTEL: 'Airtel Money', TOUS: 'Tous les opérateurs' } as const;
 /** « payés par … » : on ne met pas NTÊMO en minuscules. */
@@ -63,7 +65,7 @@ export function FraisOnglet({ code, peutModifier, onMessage }: PropsOnglet) {
   );
   const problemes = useMemo(() => controlerGrille(lignes), [lignes]);
 
-  if (!elements) return <p className="doux">Chargement…</p>;
+  if (!elements) return <Chargement />;
 
   return (
     <div className="pile">
@@ -130,18 +132,11 @@ export function FraisOnglet({ code, peutModifier, onMessage }: PropsOnglet) {
                 </td>
                 {peutModifier && (
                   <td className="actions-ligne">
-                    <button type="button" className="btn-lien" onClick={() => setEdition({ id: l.id, avant: sansId(l) })}>
-                      Modifier
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-lien"
+                    <BoutonIcone icone="edit" libelle="Modifier" onClick={() => setEdition({ id: l.id, avant: sansId(l) })} />
+                    <BoutonIcone icone={l.actif ? 'ban' : 'check'} libelle={l.actif ? 'Désactiver' : 'Réactiver'} ton={l.actif ? 'danger' : 'succes'}
                       onClick={() =>
                         enregistrer(l.id, { ...sansId(l), actif: !l.actif }, sansId(l), l.actif ? 'Ligne désactivée.' : 'Ligne réactivée.')
-                      }
-                    >
-                      {l.actif ? 'Désactiver' : 'Réactiver'}
-                    </button>
+                      } />
                   </td>
                 )}
               </tr>

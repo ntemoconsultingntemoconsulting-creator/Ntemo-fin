@@ -83,6 +83,7 @@ for (let i = 0; i < 40; i++) {
 if (entrees.length !== sceaux.length) throw new Error(`${entrees.length} entrées, ${sceaux.length} sceaux`);
 
 await aller(a, '/admin/journal');
+await bouton(a, 'Contrôle d’intégrité');
 await verifier(a, `Chaîne intacte : ${entrees.length} entrée(s)`);
 const empreinte = await a.evaluate(() => document.body.innerText.match(/\b[0-9a-f]{64}\b/)?.[0]);
 if (!empreinte) throw new Error('empreinte de tête absente');
@@ -118,6 +119,7 @@ await capture(a, 'reecrite');
 const u = await nouvellePage(390, 844);
 await connexion(u, 'auditeur@demo.local');
 await aller(u, '/audit/journal');
+await bouton(u, 'Contrôle d’intégrité');
 await verifier(u, 'Chaîne intacte');
 const nouvelle = await u.evaluate(() => document.body.innerText.match(/\b[0-9a-f]{64}\b/)?.[0]);
 await (await u.waitForSelector("::-p-xpath(//div[label[contains(., 'Empreinte notée')]]/input)")).type(nouvelle);

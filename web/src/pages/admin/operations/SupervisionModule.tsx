@@ -18,6 +18,7 @@ import { decalerJour, part, serieJournaliere } from '../../../services/tableauDe
 import { DetailOperationPage, JournalOperations, type Noms } from '../../commun/registre/Operations';
 import { TachesOnglet } from './TachesOnglet';
 import { DetailJourneeLecture, RapprochementsEmfLecture, VueRapprochements } from '../../commun/rapprochement/VueRapprochements';
+import { Chargement, EtatVide } from '../../../components/EtatVide';
 
 const BASE = '/admin/operations';
 const PERIODES = [
@@ -136,7 +137,7 @@ export function VueEnsembleSupervision({ base, emfs, noms }: { base: string; emf
           {erreur}
         </p>
       )}
-      {!s && !erreur && <p className="doux">Chargement…</p>}
+      {!s && !erreur && <Chargement />}
 
       {s && t && (
         <>
@@ -189,9 +190,9 @@ export function VueEnsembleSupervision({ base, emfs, noms }: { base: string; emf
           )}
 
           <div className="grille-indicateurs grille-indicateurs-larges">
-            <CarteIndicateur titre="Dépôts" icone="activity" valeur={formaterFcfa(t.depots)} meta="déposés par mobile money" principal />
+            <CarteIndicateur titre="Dépôts" icone="activity" valeur={formaterFcfa(t.depots)} meta="déposés par mobile money" />
             <CarteIndicateur titre="Retraits" icone="wallet" valeur={formaterFcfa(t.retraits)} meta="retirés par mobile money" />
-            <CarteIndicateur titre="Frais perçus" icone="layers" valeur={formaterFcfa(t.frais)} meta="frais perçus par les EMF" iconeVerte />
+            <CarteIndicateur titre="Frais perçus" icone="layers" valeur={formaterFcfa(t.frais)} meta="frais perçus par les EMF" />
             <CarteIndicateur
               titre="Taux d’échec"
               icone="alert"
@@ -261,7 +262,7 @@ export function VueEnsembleSupervision({ base, emfs, noms }: { base: string; emf
                 {s.parEmf.length === 0 && (
                   <tr>
                     <td colSpan={7} className="vide">
-                      Aucune opération mobile money sur la période.
+                      <EtatVide icone="activity" titre="Aucune opération mobile money sur la période." />
                     </td>
                   </tr>
                 )}

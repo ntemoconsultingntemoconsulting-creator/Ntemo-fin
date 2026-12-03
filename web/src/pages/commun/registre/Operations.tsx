@@ -16,6 +16,7 @@ import {
   type OperationRegistre,
   type StatutOperation,
 } from '../../../services/registre';
+import { Chargement, EtatVide } from '../../../components/EtatVide';
 
 /** Noms à afficher : identifiant du titulaire (client, tontine…) ou code d'EMF → libellé. */
 export type Noms = Record<string, string>;
@@ -211,15 +212,13 @@ export function JournalOperations({
             {liste && liste.length === 0 && (
               <tr>
                 <td colSpan={afficherEmf ? 6 : 5} className="vide">
-                  {filtresActifs ? 'Aucune opération ne correspond à ces filtres.' : 'Aucune opération.'}
+                  <EtatVide icone="activity" titre={filtresActifs ? 'Aucune opération ne correspond à ces filtres.' : 'Aucune opération.'} />
                 </td>
               </tr>
             )}
             {!liste && !erreur && (
               <tr>
-                <td colSpan={afficherEmf ? 6 : 5} className="vide">
-                  Chargement…
-                </td>
+                <td colSpan={afficherEmf ? 6 : 5} className="vide"><Chargement /></td>
               </tr>
             )}
           </tbody>
@@ -263,7 +262,7 @@ export function DetailOperationPage({ base, noms }: { base: string; noms: Noms }
           {erreur}
         </p>
       )}
-      {!d && !erreur && <p className="doux">Chargement…</p>}
+      {!d && !erreur && <Chargement />}
       {d && (
         <>
           <div className="entete-page">

@@ -10,6 +10,7 @@ import { libelleMois, listerFactures, listerReleves, resteAPayer, type Facture, 
 import { aujourdhui } from '../../../services/referentielEmf';
 import { messageErreurRegistre } from '../../../services/registre';
 import { ListeAvoirs, PageAvoir, PageFacture, PageReleve, TableFactures, TableReleves, type Noms } from '../../commun/facturation/Facturation';
+import { Chargement } from '../../../components/EtatVide';
 
 const BASE = '/emf/commissions';
 
@@ -65,13 +66,13 @@ function Accueil({ noms }: { noms: Noms }) {
           {erreur}
         </p>
       )}
-      {!releves && !erreur && <p className="doux">Chargement…</p>}
+      {!releves && !erreur && <Chargement />}
       {releves && (
         <div className="pile">
           {aDecider.length > 0 && (
             <div className="carte carte-attention">
               <h2 className="titre-avec-icone">
-                <UiIcon nom="alert" taille={18} />
+                <UiIcon nom="alert" taille={22} />
                 <span>À valider</span>
               </h2>
               <ul className="liste-simple">
@@ -92,7 +93,6 @@ function Accueil({ noms }: { noms: Noms }) {
               icone="wallet"
               valeur={formaterFcfa(aPayer.reduce((s, f) => s + resteAPayer(f), 0))}
               meta={`à régler à NTÊMO (${aPayer.length} facture(s))`}
-              principal={!aPayer.some((f) => f.date_echeance < jour)}
               alerte={aPayer.some((f) => f.date_echeance < jour)}
             />
             <CarteIndicateur
@@ -100,7 +100,6 @@ function Accueil({ noms }: { noms: Noms }) {
               icone="activity"
               valeur={formaterFcfa(releves.filter((r) => r.statut === 'VALIDE').reduce((s, r) => s + r.total_commissions, 0))}
               meta="commissions prélevées sur les relevés validés"
-              iconeVerte
             />
           </div>
           <h2>Relevés</h2>

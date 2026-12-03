@@ -25,6 +25,8 @@ import {
 } from '../../../services/plateforme';
 import { aujourdhui, MOTIF_DATE, sansId, type AvecId } from '../../../services/referentielEmf';
 import { useCollectionPlateforme, useMessage, type Signaler } from '../plateforme/usePlateforme';
+import { Chargement } from '../../../components/EtatVide';
+import { BoutonIcone } from '../../../components/BoutonIcone';
 
 type Onglet = 'documents' | 'faq' | 'annonces';
 const dateFr = (d: string | null) => (d ? d.split('-').reverse().join('/') : '—');
@@ -76,7 +78,7 @@ function OngletDocuments({ peutModifier, signaler }: { peutModifier: boolean; si
   const [lecture, setLecture] = useState<AvecId<DocumentLegal> | null>(null);
   const [publication, setPublication] = useState<AvecId<DocumentLegal> | null>(null);
 
-  if (!elements) return <p className="doux">Chargement…</p>;
+  if (!elements) return <Chargement />;
   const parType = (t: TypeDocument) => elements.filter((d) => d.type === t).sort((a, b) => parseFloat(b.version) - parseFloat(a.version));
 
   function nouvelleVersion(t: TypeDocument) {
@@ -187,17 +189,11 @@ function OngletDocuments({ peutModifier, signaler }: { peutModifier: boolean; si
                           <span className={`pastille ${CLASSES_STATUT[d.statut]}`}>{LIBELLES_STATUT_DOCUMENT[d.statut]}</span>
                         </td>
                         <td className="actions-ligne">
-                          <button type="button" className="btn-lien" onClick={() => setLecture(d)}>
-                            Lire
-                          </button>
+                          <BoutonIcone icone="eye" libelle="Lire" onClick={() => setLecture(d)} />
                           {peutModifier && d.statut === 'BROUILLON' && !edition && (
                             <>
-                              <button type="button" className="btn-lien" onClick={() => setEdition({ id: d.id, avant: sansId(d), initial: sansId(d) })}>
-                                Modifier
-                              </button>
-                              <button type="button" className="btn-lien" onClick={() => setPublication(d)}>
-                                Publier
-                              </button>
+                              <BoutonIcone icone="edit" libelle="Modifier" onClick={() => setEdition({ id: d.id, avant: sansId(d), initial: sansId(d) })} />
+                              <BoutonIcone icone="check" libelle="Publier" ton="succes" onClick={() => setPublication(d)} />
                             </>
                           )}
                         </td>
@@ -322,7 +318,7 @@ function OngletFaq({ peutModifier, signaler }: { peutModifier: boolean; signaler
         .sort((a, b) => CATEGORIES_FAQ.indexOf(a.categorie) - CATEGORIES_FAQ.indexOf(b.categorie) || a.ordre - b.ordre),
     [elements, filtre],
   );
-  if (!elements) return <p className="doux">Chargement…</p>;
+  if (!elements) return <Chargement />;
 
   return (
     <div className="pile">
@@ -448,7 +444,7 @@ function OngletAnnonces({ peutModifier, signaler }: { peutModifier: boolean; sig
   const { elements, enregistrer } = useCollectionPlateforme('annonces', signaler);
   const [edition, setEdition] = useState<{ id: string | null; avant: Annonce | null } | null>(null);
 
-  if (!elements) return <p className="doux">Chargement…</p>;
+  if (!elements) return <Chargement />;
   const jour = aujourdhui();
   const annonces = [...elements].sort((a, b) => b.debut.localeCompare(a.debut));
   const etat = (a: Annonce) =>
@@ -502,9 +498,7 @@ function OngletAnnonces({ peutModifier, signaler }: { peutModifier: boolean; sig
                   </td>
                   {peutModifier && (
                     <td className="actions-ligne">
-                      <button type="button" className="btn-lien" onClick={() => setEdition({ id: a.id, avant: sansId(a) })}>
-                        Modifier
-                      </button>
+                      <BoutonIcone icone="edit" libelle="Modifier" onClick={() => setEdition({ id: a.id, avant: sansId(a) })} />
                     </td>
                   )}
                 </tr>

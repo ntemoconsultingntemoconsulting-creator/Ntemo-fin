@@ -13,6 +13,7 @@ import { lireJournees } from '../../../services/registre';
 import { decalerJour, parNiveau, parSemaine, part } from '../../../services/tableauDeBord';
 import { chargerTableauEmf, type DonneesTableauEmf } from '../../../services/tableauEmfDonnees';
 import { raisonDeNePasSigner } from '../../../services/validationsRegles';
+import { Chargement } from '../../../components/EtatVide';
 
 const LIBELLES_NIVEAU = ['Niveau 0 · inscrit', 'Niveau 1 · téléphone vérifié', 'Niveau 2 · pièce validée', 'Niveau 3 · renforcé'];
 const jourMois = (d: string) => d.slice(8, 10) + '/' + d.slice(5, 7);
@@ -141,33 +142,33 @@ export function TableauDeBordEmf() {
         <div className="actions-rapides">
           {roles?.some((r) => r === ROLES.GESTIONNAIRE_EMF || r === ROLES.CONFORMITE_EMF) && (
             <Link to="/emf/clients" className="btn btn-primaire">
-              <UiIcon nom="users" taille={16} />
+              <UiIcon nom="users" taille={20} />
               <span>Clients et KYC</span>
             </Link>
           )}
           {roles?.includes(ROLES.GESTIONNAIRE_EMF) && (
             <Link to="/emf/rapprochement" className="btn btn-secondaire">
-              <UiIcon nom="activity" taille={16} />
+              <UiIcon nom="activity" taille={20} />
               <span>Rapprochement</span>
             </Link>
           )}
           {roles?.some((r) => r === ROLES.GESTIONNAIRE_EMF || r === ROLES.VALIDEUR_EMF) && (
             <Link to="/emf/validations" className="btn btn-secondaire">
-              <UiIcon nom="shield" taille={16} />
+              <UiIcon nom="shield" taille={20} />
               <span>Validations</span>
             </Link>
           )}
         </div>
       </div>
       {erreur && <p className="alerte alerte-erreur">Impossible de charger le tableau de bord.</p>}
-      {!calc && !erreur && <p className="doux">Chargement…</p>}
+      {!calc && !erreur && <Chargement />}
 
       {calc && d && (
         <div className="pile">
           {attention.length > 0 ? (
             <div className="carte carte-attention">
               <h2 className="titre-avec-icone">
-                <UiIcon nom="alert" taille={18} />
+                <UiIcon nom="alert" taille={22} />
                 <span>À traiter aujourd’hui</span>
               </h2>
               <ul>{attention}</ul>
@@ -186,7 +187,6 @@ export function TableauDeBordEmf() {
                 icone="users"
                 valeur={calc.clients.length.toLocaleString('fr-FR')}
                 meta={`clients · ${calc.actifs} actifs, ${pluriel(calc.comptes, 'compte')} d’épargne`}
-                principal
               />
             )}
             {d.clients && (
@@ -195,7 +195,6 @@ export function TableauDeBordEmf() {
                 icone="shield"
                 valeur={`${part(calc.verifies, calc.clients.length) ?? '—'} %`}
                 meta={`identité vérifiée (${calc.verifies})`}
-                iconeVerte
               />
             )}
             {d.validations && (
@@ -204,7 +203,6 @@ export function TableauDeBordEmf() {
                 icone="clock"
                 valeur={calc.enAttente.length}
                 meta={`${s(calc.enAttente.length, 'demande', 'demandes')} en attente de signature, dont ${calc.aSigner.length} pour vous`}
-                principal={!d.clients}
                 alerte={calc.aSigner.length > 0}
               />
             )}

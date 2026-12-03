@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { ESPACES, ROLE_LIBELLES, aUnRole, espacesAccessibles, type Espace } from '../auth/roles';
 import { Logo } from '../components/Logo';
 import { NavIcon } from '../components/NavIcon';
 import { UiIcon } from '../components/UiIcon';
-import { MENUS } from './navigation';
+import { ICONES_GROUPE, MENUS, type GroupeMenu } from './navigation';
 
 type Theme = 'light' | 'dark';
 
@@ -27,11 +27,23 @@ function lireSidebarReduite(): boolean {
   return window.localStorage.getItem('ntemo-sidebar-reduite') === '1';
 }
 
+// Même seuil que la feuille de style : en dessous, le menu est un panneau qui s'ouvre par-dessus la page.
+const ecranEtroit = window.matchMedia('(max-width: 860px)');
+function suivreLargeur(rappel: () => void) {
+  ecranEtroit.addEventListener('change', rappel);
+  return () => ecranEtroit.removeEventListener('change', rappel);
+}
+
 export function EspaceLayout({ espace }: { espace: Espace }) {
   const { session, deconnexion } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [menuOuvert, setMenuOuvert] = useState(false);
-  const [sidebarReduite, setSidebarReduite] = useState<boolean>(lireSidebarReduite);
+  const [reductionChoisie, setSidebarReduite] = useState<boolean>(lireSidebarReduite);
+  const etroit = useSyncExternalStore(suivreLargeur, () => ecranEtroit.matches);
+  const sidebarReduite = reductionChoisie && !etroit;
+  // Choix de la personne ; sans choix, seul le menu de la page ouverte est déroulé.
+  const [menusDeroules, setMenusDeroules] = useState<Partial<Record<GroupeMenu, boolean>>>({});
   const [theme, setTheme] = useState<Theme>(lireThemeInitial);
   const [confirmDeconnexion, setConfirmDeconnexion] = useState(false);
   const [deconnexionEnCours, setDeconnexionEnCours] = useState(false);
@@ -42,8 +54,8 @@ export function EspaceLayout({ espace }: { espace: Espace }) {
   }, [theme]);
 
   useEffect(() => {
-    window.localStorage.setItem('ntemo-sidebar-reduite', sidebarReduite ? '1' : '0');
-  }, [sidebarReduite]);
+    window.localStorage.setItem('ntemo-sidebar-reduite', reductionChoisie ? '1' : '0');
+  }, [reductionChoisie]);
 
   useEffect(() => {
     if (!confirmDeconnexion) return;
@@ -70,6 +82,8 @@ export function EspaceLayout({ espace }: { espace: Espace }) {
 
   const base = ESPACES[espace].chemin;
   const entrees = MENUS[espace].filter((e) => !e.roles || aUnRole(session.roles, e.roles));
+  const groupes = [...new Set(entrees.map((e) => e.groupe))];
+  const pageActive = entrees.find((e) => e.chemin === (pathname.slice(base.length + 1).split('/')[0] ?? ''));
   const autresEspaces = espacesAccessibles(session.roles).filter((e) => e !== espace);
   const nomAffiche = session.fiche
     ? `${session.fiche.prenoms} ${session.fiche.nom}`
@@ -96,21 +110,47 @@ export function EspaceLayout({ espace }: { espace: Espace }) {
           <span className="sidebar-espace">{ESPACES[espace].libelle}</span>
         </div>
         <nav>
-          <ul>
-            {entrees.map((e) => (
-              <li key={e.chemin}>
-                <NavLink
-                  to={e.chemin ? `${base}/${e.chemin}` : base}
-                  end={e.chemin === ''}
-                  title={sidebarReduite ? e.libelle : undefined}
-                  onClick={() => setMenuOuvert(false)}
+          {groupes.map((g, i) => {
+            const contientPage = g !== undefined && pageActive?.groupe === g;
+            // Menu réduit aux icônes : tout reste accessible, il n'y a pas la place d'un titre.
+            const deroule = g === undefined || sidebarReduite || (menusDeroules[g] ?? contientPage);
+            return (
+            <div key={g ?? ''} className={`sidebar-groupe ${g ? 'sidebar-deroulant' : ''}`}>
+              {g && (
+                <button
+                  type="button"
+                  className={`sidebar-groupe-titre ${contientPage ? 'contient-page' : ''}`}
+                  aria-expanded={deroule}
+                  aria-controls={`menu-${i}`}
+                  onClick={() => setMenusDeroules((m) => ({ ...m, [g]: !deroule }))}
                 >
-                  <NavIcon chemin={e.chemin} />
-                  <span>{e.libelle}</span>
-                </NavLink>
-              </li>
-            ))}
-          </ul>
+                  <UiIcon nom={ICONES_GROUPE[g]} taille={23} />
+                  <span>{g}</span>
+                  <svg className="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+              )}
+              <ul id={`menu-${i}`} hidden={!deroule}>
+                {entrees
+                  .filter((e) => e.groupe === g)
+                  .map((e) => (
+                    <li key={e.chemin}>
+                      <NavLink
+                        to={e.chemin ? `${base}/${e.chemin}` : base}
+                        end={e.chemin === ''}
+                        title={sidebarReduite ? e.libelle : undefined}
+                        onClick={() => setMenuOuvert(false)}
+                      >
+                        <NavIcon chemin={e.chemin} />
+                        <span>{e.libelle}</span>
+                      </NavLink>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+            );
+          })}
         </nav>
         <div className="sidebar-pied">
           {autresEspaces.length > 0 && (
@@ -145,9 +185,17 @@ export function EspaceLayout({ espace }: { espace: Espace }) {
             aria-expanded={menuOuvert}
             onClick={() => setMenuOuvert((v) => !v)}
           >
-            <UiIcon nom="menu" taille={20} />
+            <UiIcon nom="menu" taille={24} />
           </button>
-          <span className="topbar-espace">{ESPACES[espace].libelle}</span>
+          <span className="topbar-espace">
+            {ESPACES[espace].libelle}
+            {pageActive && (
+              <>
+                <span aria-hidden="true">/</span>
+                <strong>{pageActive.libelle}</strong>
+              </>
+            )}
+          </span>
           <div className="topbar-utilisateur">
             <button
               type="button"
@@ -156,7 +204,7 @@ export function EspaceLayout({ espace }: { espace: Espace }) {
               title={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}
               onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
             >
-              <UiIcon nom={theme === 'dark' ? 'sun' : 'moon'} taille={18} />
+              <UiIcon nom={theme === 'dark' ? 'sun' : 'moon'} taille={22} />
             </button>
             <span className="avatar-utilisateur" aria-hidden="true">
               {initiales(nomAffiche)}
@@ -170,11 +218,12 @@ export function EspaceLayout({ espace }: { espace: Espace }) {
             </div>
             <button
               type="button"
-              className="btn btn-secondaire"
+              className="btn-theme"
+              aria-label="Se déconnecter"
+              title="Se déconnecter"
               onClick={() => setConfirmDeconnexion(true)}
             >
-              <UiIcon nom="logout" taille={16} />
-              <span>Se déconnecter</span>
+              <UiIcon nom="logout" taille={22} />
             </button>
           </div>
         </header>

@@ -9,6 +9,7 @@ import { VueEnsembleSupervision } from '../admin/operations/SupervisionModule';
 import { ListeAvoirs, PageAvoir, PageFacture, PageReleve, TableFactures, TableReleves, type Noms } from '../commun/facturation/Facturation';
 import { DetailJourneeLecture, RapprochementsEmfLecture, VueRapprochements } from '../commun/rapprochement/VueRapprochements';
 import { DetailOperationPage, JournalOperations } from '../commun/registre/Operations';
+import { Chargement } from '../../components/EtatVide';
 
 const BASE = '/audit/registre';
 
@@ -94,7 +95,7 @@ function OngletFacturationAudit({ noms }: { noms: Noms }) {
         {erreur}
       </p>
     );
-  if (!releves) return <p className="doux">Chargement…</p>;
+  if (!releves) return <Chargement />;
 
   return (
     <div className="pile">

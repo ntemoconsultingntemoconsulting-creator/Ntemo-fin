@@ -19,6 +19,7 @@ import {
   type DemandeValidation,
 } from '../../../services/validationsRegles';
 import { useMessage } from '../../admin/plateforme/usePlateforme';
+import { Chargement } from '../../../components/EtatVide';
 
 const LIBELLES_STATUT = { EN_ATTENTE: 'En attente', APPROUVEE: 'Approuvée', REJETEE: 'Refusée', EXECUTEE: 'Exécutée', EXPIREE: 'Expirée' } as const;
 const CLASSES_STATUT = { EN_ATTENTE: 'pastille-avert', APPROUVEE: 'pastille-ok', REJETEE: 'pastille-off', EXECUTEE: 'pastille-ok', EXPIREE: 'pastille-off' } as const;
@@ -118,7 +119,7 @@ export function ValidationsModule() {
         actif={onglet}
         onChange={setOnglet}
       />
-      {!demandes && <p className="doux">Chargement…</p>}
+      {!demandes && <Chargement />}
       <div className="pile">
         {(onglet === 'a-traiter' ? aTraiter : historique).map((d) => (
           <CarteDemande

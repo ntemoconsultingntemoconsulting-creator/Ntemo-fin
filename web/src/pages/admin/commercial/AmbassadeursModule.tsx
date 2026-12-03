@@ -9,6 +9,11 @@ import { messageErreurEcriture } from '../../../services/emf';
 import { inscritsSansParrain, proposerCode, statistiques, type ClientParraine } from '../../../services/parrainage';
 import { aujourdhui } from '../../../services/referentielEmf';
 import { useMessage } from '../plateforme/usePlateforme';
+import { Chargement, EtatVide } from '../../../components/EtatVide';
+import { BoutonIcone } from '../../../components/BoutonIcone';
+import { Pagination } from '../../../components/Pagination';
+import { usePagination } from '../../../components/usePagination';
+import { Avatar } from '../../../components/Avatar';
 
 /** Ambassadeurs et parrainage [KYC-09, ADM-05] : qui fait venir les clients, et avec quel résultat. */
 export function AmbassadeursModule() {
@@ -39,6 +44,7 @@ export function AmbassadeursModule() {
         .sort((x, y) => Number(y.a.statut === 'ACTIF') - Number(x.a.statut === 'ACTIF') || y.s.verifies - x.s.verifies || y.s.inscrits - x.s.inscrits),
     [ambassadeurs, clients, jour],
   );
+  const pagination = usePagination(lignes);
   const total = lignes.reduce(
     (t, { s }) => ({ inscrits: t.inscrits + s.inscrits, verifies: t.verifies + s.verifies, prime: t.prime + s.prime_due }),
     { inscrits: 0, verifies: 0, prime: 0 },
@@ -75,9 +81,9 @@ export function AmbassadeursModule() {
       <MessageModule message={message} />
 
       <div className="grille-indicateurs">
-        <CarteIndicateur titre="Réseau actif" icone="users" valeur={lignes.filter((l) => l.a.statut === 'ACTIF').length} meta="ambassadeurs actifs" principal />
+        <CarteIndicateur titre="Réseau actif" icone="users" valeur={lignes.filter((l) => l.a.statut === 'ACTIF').length} meta="ambassadeurs actifs" />
         <CarteIndicateur titre="Parrainages" icone="activity" valeur={total.inscrits} meta="clients parrainés" />
-        <CarteIndicateur titre="Taux KYC" icone="shield" valeur={total.inscrits ? `${Math.round((total.verifies / total.inscrits) * 100)} %` : '—'} meta={`dont identité vérifiée (${total.verifies})`} iconeVerte />
+        <CarteIndicateur titre="Taux KYC" icone="shield" valeur={total.inscrits ? `${Math.round((total.verifies / total.inscrits) * 100)} %` : '—'} meta={`dont identité vérifiée (${total.verifies})`} />
         <CarteIndicateur titre="Direct" icone="layers" valeur={inscritsSansParrain(clients)} meta="clients venus sans parrain" />
         <CarteIndicateur titre="Primes" icone="wallet" valeur={formaterFcfa(total.prime)} meta="primes acquises" />
       </div>
@@ -92,29 +98,34 @@ export function AmbassadeursModule() {
       )}
 
       <div className="carte carte-tableau">
-        <table className="tableau">
+        <table className="tableau tableau-ambassadeurs">
           <thead>
             <tr>
               <th>Ambassadeur</th>
               <th>Code</th>
-              <th>Clients parrainés</th>
+              <th>Parrainés</th>
               <th>Identité vérifiée</th>
-              <th>30 derniers jours</th>
+              <th>30 jours</th>
               <th>Prime acquise</th>
               <th>Statut</th>
               <th aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
-            {lignes.map(({ a, s }, i) => (
+            {pagination.visibles.map(({ a, s }, i) => (
               <tr key={a.code} className={a.statut === 'ACTIF' ? '' : 'ligne-inactive'}>
                 <td>
-                  {a.statut === 'ACTIF' && i < 3 && s.verifies > 0 && <span className="rang">{i + 1}</span>}
+                  <div className="cellule-personne">
+                    <Avatar nom={`${a.prenoms} ${a.nom}`} />
+                    <div>
+                  {a.statut === 'ACTIF' && pagination.page === 1 && i < 3 && s.verifies > 0 && <span className="rang">{i + 1}</span>}
                   <strong>
                     {a.prenoms} {a.nom}
                   </strong>
                   <div className="doux">
                     {a.zone} · {a.telephone}
+                  </div>
+                    </div>
                   </div>
                 </td>
                 <td>
@@ -134,38 +145,36 @@ export function AmbassadeursModule() {
                   <span className={`pastille ${a.statut === 'ACTIF' ? 'pastille-ok' : 'pastille-off'}`}>{a.statut === 'ACTIF' ? 'Actif' : 'Suspendu'}</span>
                 </td>
                 <td className="actions-ligne">
-                  <button type="button" className="btn-lien" onClick={() => setEdition({ avant: a })}>
-                    Modifier
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-lien"
+                  <BoutonIcone icone="edit" libelle="Modifier" onClick={() => setEdition({ avant: a })} />
+                  <BoutonIcone icone={a.statut === 'ACTIF' ? 'ban' : 'check'} libelle={a.statut === 'ACTIF' ? 'Suspendre' : 'Réactiver'} ton={a.statut === 'ACTIF' ? 'danger' : 'succes'}
                     onClick={() =>
                       enregistrer(
                         { code: a.code, nom: a.nom, prenoms: a.prenoms, telephone: a.telephone, zone: a.zone, prime_par_client: a.prime_par_client, statut: a.statut === 'ACTIF' ? 'SUSPENDU' : 'ACTIF' },
                         a,
                         a.statut === 'ACTIF' ? 'Ambassadeur suspendu.' : 'Ambassadeur réactivé.',
                       )
-                    }
-                  >
-                    {a.statut === 'ACTIF' ? 'Suspendre' : 'Réactiver'}
-                  </button>
+                    } />
                 </td>
               </tr>
             ))}
             {ambassadeurs && lignes.length === 0 && (
               <tr>
-                <td colSpan={8} className="vide">Aucun ambassadeur.</td>
+                <td colSpan={8} className="vide">
+                  <EtatVide icone="users" titre="Aucun ambassadeur.">
+                    Ajoutez un ambassadeur pour lui attribuer un code de parrainage.
+                  </EtatVide>
+                </td>
               </tr>
             )}
             {!ambassadeurs && (
               <tr>
-                <td colSpan={8} className="vide">Chargement…</td>
+                <td colSpan={8} className="vide"><Chargement /></td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
+      <Pagination {...pagination} />
       <p className="doux">
         Le client saisit le code de son ambassadeur à l’inscription dans l’application, ou ouvre son lien de parrainage (KYC-09). Les primes
         affichées sont acquises ; leur versement relèvera de la comptabilité de NTÊMO.

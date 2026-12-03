@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CarteIndicateur } from '../../../components/CarteIndicateur';
+import { UiIcon } from '../../../components/UiIcon';
+import { CarteIndicateur, ChampRecherche } from '../../../components/CarteIndicateur';
 import { Champ, ChampSelect } from '../../../components/Champ';
 import { CarteEdition } from '../../../components/Edition';
 import { MessageModule } from '../../../components/Onglets';
@@ -8,6 +9,11 @@ import { messageErreurEcriture } from '../../../services/emf';
 import { COLONNES_IMPORT, lireCsvListes, type EntreeImportee } from '../../../services/listesImport';
 import { enregistrerEntree, importerEntrees, LIBELLES_LISTE, listerEntrees, type EntreeSurveillance } from '../../../services/listesSurveillance';
 import { useMessage } from '../plateforme/usePlateforme';
+import { Chargement, EtatVide } from '../../../components/EtatVide';
+import { BoutonIcone } from '../../../components/BoutonIcone';
+import { Pagination } from '../../../components/Pagination';
+import { usePagination } from '../../../components/usePagination';
+import { Avatar } from '../../../components/Avatar';
 
 const dateFr = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '—');
 
@@ -20,6 +26,7 @@ export function ListesModule() {
   const { message, signaler } = useMessage();
   const [entrees, setEntrees] = useState<EntreeSurveillance[] | null>(null);
   const [edition, setEdition] = useState<{ avant: EntreeSurveillance | null } | null>(null);
+  const [importOuvert, setImportOuvert] = useState(false);
   const [recherche, setRecherche] = useState('');
   const [filtre, setFiltre] = useState<'TOUTES' | TypeListe | 'INACTIVES'>('TOUTES');
   const [version, setVersion] = useState(0);
@@ -43,6 +50,7 @@ export function ListesModule() {
       return cherche.every((t) => tout.includes(t));
     });
   }, [entrees, recherche, filtre]);
+  const pagination = usePagination(visibles);
 
   const actives = (entrees ?? []).filter((e) => e.actif);
   const sources = new Set(actives.map((e) => e.source));
@@ -69,11 +77,17 @@ export function ListesModule() {
             serveur y compare les clients de tous les EMF : une correspondance crée une alerte chez le responsable conformité de l’EMF concerné.
           </p>
         </div>
-        {!edition && (
-          <button type="button" className="btn btn-primaire" onClick={() => setEdition({ avant: null })}>
-            + Nouvelle entrée
+        <div className="entete-actions">
+          <button type="button" className="btn btn-secondaire" aria-expanded={importOuvert} onClick={() => setImportOuvert((o) => !o)}>
+            <UiIcon nom="download" taille={20} />
+            <span>Importer un CSV</span>
           </button>
-        )}
+          {!edition && (
+            <button type="button" className="btn btn-primaire" onClick={() => setEdition({ avant: null })}>
+              + Nouvelle entrée
+            </button>
+          )}
+        </div>
       </div>
       <MessageModule message={message} />
 
@@ -83,7 +97,6 @@ export function ListesModule() {
           icone="alert"
           valeur={actives.filter((e) => e.liste === 'SANCTIONS').length}
           meta="personnes sous sanctions"
-          principal
         />
         <CarteIndicateur titre="PPE" icone="shield" valeur={actives.filter((e) => e.liste === 'PPE').length} meta="personnes politiquement exposées" />
         <CarteIndicateur titre="Sources" icone="layers" valeur={sources.size} meta={[...sources].slice(0, 4).join(', ') || 'aucune'} />
@@ -100,17 +113,16 @@ export function ListesModule() {
         />
       )}
 
-      <ImportCsv existantes={entrees ?? []} signaler={signaler} onImporte={recharger} />
+      {importOuvert && <ImportCsv existantes={entrees ?? []} signaler={signaler} onImporte={recharger} />}
 
-      <div className="grille-champs">
-        <Champ libelle="Rechercher" valeur={recherche} onChange={setRecherche} placeholder="nom, alias, référence, source" />
-        <ChampSelect
-          libelle="Afficher"
-          valeur={filtre}
-          options={['TOUTES', 'SANCTIONS', 'PPE', 'INACTIVES'] as const}
-          libelles={{ TOUTES: 'Toutes les entrées actives', SANCTIONS: 'Sanctions', PPE: 'PPE', INACTIVES: 'Entrées désactivées' }}
-          onChange={setFiltre}
-        />
+      <div className="barre-filtres">
+        <ChampRecherche placeholder="nom, alias, référence, source" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+        <select aria-label="Afficher" value={filtre} onChange={(e) => setFiltre(e.target.value as typeof filtre)}>
+          <option value="TOUTES">Toutes les entrées actives</option>
+          <option value="SANCTIONS">Sanctions</option>
+          <option value="PPE">PPE</option>
+          <option value="INACTIVES">Entrées désactivées</option>
+        </select>
       </div>
 
       <div className="carte carte-tableau">
@@ -125,12 +137,17 @@ export function ListesModule() {
             </tr>
           </thead>
           <tbody>
-            {visibles.map((e) => (
+            {pagination.visibles.map((e) => (
               <tr key={e.id} className={e.actif ? '' : 'ligne-inactive'}>
                 <td>
+                  <div className="cellule-personne">
+                    <Avatar nom={e.nom_complet} />
+                    <div>
                   <strong>{e.nom_complet}</strong>
                   {e.alias.length > 0 && <div className="doux">alias : {e.alias.join(', ')}</div>}
                   {(e.fonction || e.nationalite) && <div className="doux">{[e.fonction, e.nationalite].filter(Boolean).join(' · ')}</div>}
+                    </div>
+                  </div>
                 </td>
                 <td>
                   <span className={`pastille ${e.liste === 'SANCTIONS' ? 'pastille-erreur' : 'pastille-avert'}`}>
@@ -143,38 +160,36 @@ export function ListesModule() {
                   {e.reference && <div className="doux">réf. {e.reference}</div>}
                 </td>
                 <td className="actions-ligne">
-                  <button type="button" className="btn-lien" onClick={() => setEdition({ avant: e })}>
-                    Modifier
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-lien"
+                  <BoutonIcone icone="edit" libelle="Modifier" onClick={() => setEdition({ avant: e })} />
+                  <BoutonIcone icone={e.actif ? 'ban' : 'check'} libelle={e.actif ? 'Désactiver' : 'Réactiver'} ton={e.actif ? 'danger' : 'succes'}
                     onClick={() =>
                       void enregistrer({ ...e, actif: !e.actif }, e, e.actif ? `${e.nom_complet} retiré(e) des listes.` : `${e.nom_complet} réactivé(e).`)
-                    }
-                  >
-                    {e.actif ? 'Désactiver' : 'Réactiver'}
-                  </button>
+                    } />
                 </td>
               </tr>
             ))}
             {entrees && visibles.length === 0 && (
               <tr>
                 <td colSpan={5} className="vide">
-                  {entrees.length === 0 ? 'Aucune liste chargée : importez un fichier CSV ou ajoutez une entrée.' : 'Aucune entrée ne correspond.'}
+                  {entrees.length === 0 ? (
+                    <EtatVide icone="shield" titre="Aucune liste chargée">
+                      Importez un fichier CSV ou ajoutez une entrée : sans liste, aucun client n’est comparé.
+                    </EtatVide>
+                  ) : (
+                    <EtatVide icone="search" titre="Aucune entrée ne correspond." />
+                  )}
                 </td>
               </tr>
             )}
             {!entrees && (
               <tr>
-                <td colSpan={5} className="vide">
-                  Chargement…
-                </td>
+                <td colSpan={5} className="vide"><Chargement /></td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
+      <Pagination {...pagination} />
       <p className="doux">
         La comparaison tient compte des accents, de l’ordre des noms, des alias et d’une faute de frappe. Une date de naissance connue des deux côtés et
         différente écarte l’homonyme. Une entrée désactivée ne déclenche plus d’alerte ; les alertes déjà créées restent.

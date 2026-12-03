@@ -30,6 +30,7 @@ import { age, blocagesValidation, dureeAttente, etatPiece, MAJORITE } from '../.
 import { listerEntrees, type EntreeSurveillance } from '../../../services/listesSurveillance';
 import { aujourdhui } from '../../../services/referentielEmf';
 import { useMessage } from '../../admin/plateforme/usePlateforme';
+import { Chargement } from '../../../components/EtatVide';
 
 const dateFr = (d: string | null | undefined) => (d ? d.split('-').reverse().join('/') : '—');
 const nomComplet = (c: Pick<Client, 'prenoms' | 'nom'>) => `${c.prenoms} ${c.nom}`;
@@ -168,7 +169,7 @@ function Accueil() {
               )}
               {!file && !erreur && (
                 <tr>
-                  <td colSpan={5} className="vide">Chargement…</td>
+                  <td colSpan={5} className="vide"><Chargement /></td>
                 </tr>
               )}
             </tbody>
@@ -387,7 +388,7 @@ function ExamenDossier() {
     };
   }, [id]);
 
-  if (dossier === undefined) return <p className="doux">Chargement…</p>;
+  if (dossier === undefined) return <Chargement />;
   if (!dossier || dossier.emf_id !== session?.emfId) {
     return (
       <section>
@@ -735,7 +736,7 @@ function FicheClient() {
     };
   }, [uid, session?.emfId]);
 
-  if (client === undefined) return <p className="doux">Chargement…</p>;
+  if (client === undefined) return <Chargement />;
   if (!client || client.emf_id !== session?.emfId) {
     return (
       <section>
