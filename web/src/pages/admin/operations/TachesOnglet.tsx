@@ -3,6 +3,8 @@ import { formaterDateHeure } from '../../../lib/format';
 import { listerExecutions, type ExecutionTache } from '../../../services/taches';
 import { etatTache, LIBELLES_ETAT_TACHE, suiviTaches, TACHES, type EtatTache, type Tache } from '../../../services/tachesRegles';
 import type { Noms } from '../../commun/registre/Operations';
+import { BarreFiltres, PeriodeFiltre, SelectFiltre } from '../../../components/Filtres';
+import { dansPeriode, jourLocal } from '../../../components/filtresOutils';
 import { Chargement, EtatVide } from '../../../components/EtatVide';
 
 const classe = (e: EtatTache) => (e === 'REUSSIE' ? 'pastille-ok' : e === 'EN_COURS' ? 'pastille-neutre' : 'pastille-avert');
@@ -15,6 +17,9 @@ function Pastille({ etat }: { etat: EtatTache }) {
 export function TachesOnglet({ noms }: { noms: Noms }) {
   const [executions, setExecutions] = useState<ExecutionTache[] | null>(null);
   const [erreur, setErreur] = useState(false);
+  const [resultat, setResultat] = useState('');
+  const [du, setDu] = useState('');
+  const [au, setAu] = useState('');
   const [maintenant] = useState(() => new Date());
   useEffect(() => {
     listerExecutions()
@@ -40,6 +45,7 @@ export function TachesOnglet({ noms }: { noms: Noms }) {
     return e ? formaterDateHeure(e.debut) : 'aucune';
   };
   const etatLigne = (e: ExecutionTache) => etatTache({ debut: e.debut.toDate(), statut: e.statut }, Infinity, maintenant);
+  const affichees = executions.filter((e) => (!resultat || etatLigne(e) === resultat) && dansPeriode(jourLocal(e.debut.toDate()), du, au));
 
   return (
     <div className="pile">
@@ -55,6 +61,16 @@ export function TachesOnglet({ noms }: { noms: Noms }) {
         Ce suivi est technique : il n’indique ni les alertes anti-blanchiment ni les clients concernés, réservés au responsable conformité de chaque
         EMF. Le détail d’une erreur se trouve dans les journaux du serveur.
       </p>
+      <BarreFiltres actif={[resultat, du, au].some(Boolean)} onReinitialiser={() => [setResultat, setDu, setAu].forEach((vider) => vider(''))}>
+        <SelectFiltre
+          libelle="Résultat"
+          tous="Tous les résultats"
+          options={[...new Set(executions.map(etatLigne))].map((e) => ({ valeur: e, libelle: LIBELLES_ETAT_TACHE[e] }))}
+          valeur={resultat}
+          onChange={setResultat}
+        />
+        <PeriodeFiltre du={du} au={au} onDu={setDu} onAu={setAu} />
+      </BarreFiltres>
       <div className="carte carte-tableau">
         <table className="tableau">
           <thead>
@@ -68,7 +84,7 @@ export function TachesOnglet({ noms }: { noms: Noms }) {
             </tr>
           </thead>
           <tbody>
-            {executions.map((e) => (
+            {affichees.map((e) => (
               <tr key={e.id}>
                 <td>{TACHES[e.tache as Tache]?.libelle ?? e.tache}</td>
                 <td className="nowrap">{formaterDateHeure(e.debut)}</td>
@@ -84,6 +100,13 @@ export function TachesOnglet({ noms }: { noms: Noms }) {
                 </td>
               </tr>
             ))}
+            {executions.length > 0 && affichees.length === 0 && (
+              <tr>
+                <td colSpan={6} className="vide">
+                  <EtatVide icone="search" titre="Aucune exécution ne correspond aux filtres." />
+                </td>
+              </tr>
+            )}
             {executions.length === 0 && (
               <tr>
                 <td colSpan={6} className="vide">

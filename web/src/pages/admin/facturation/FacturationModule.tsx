@@ -8,6 +8,8 @@ import {
   apercuFacturation,
   etablirReleve,
   libelleMois,
+  LIBELLES_STATUT_FACTURE,
+  LIBELLES_STATUT_RELEVE,
   listerFactures,
   montantEncaisse,
   resteAPayer,
@@ -21,6 +23,8 @@ import { aujourdhui } from '../../../services/referentielEmf';
 import { messageErreurRegistre } from '../../../services/registre';
 import { ListeAvoirs, PageAvoir, PageFacture, PageReleve, PastilleReleve, TableFactures, TableReleves, type Noms } from '../../commun/facturation/Facturation';
 import { useMessage } from '../plateforme/usePlateforme';
+import { BarreFiltres, PeriodeFiltre, SelectFiltre } from '../../../components/Filtres';
+import { dansPeriode, enOptions } from '../../../components/filtresOutils';
 import { Chargement } from '../../../components/EtatVide';
 
 const BASE = '/admin/facturation';
@@ -51,6 +55,10 @@ function moisTermines(jour: string): string[] {
     return d.toISOString().slice(0, 7);
   });
 }
+
+/** EMF présents dans une liste de relevés ou de factures. */
+const optionsEmf = (l: readonly { emf_id: string }[], noms: Noms) =>
+  [...new Set(l.map((x) => x.emf_id))].map((id) => ({ valeur: id, libelle: noms[id] ?? id })).sort((a, b) => a.libelle.localeCompare(b.libelle));
 
 function Accueil({ noms }: { noms: Noms }) {
   const [params, setParams] = useSearchParams();
@@ -84,6 +92,8 @@ function OngletReleves({ noms }: { noms: Noms }) {
   const [historique, setHistorique] = useState<Releve[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
+  const [emf, setEmf] = useState('');
+  const [statut, setStatut] = useState('');
   const [envoi, setEnvoi] = useState<string | null>(null);
   const { message, signaler } = useMessage();
   const recharger = useCallback(() => setVersion((v) => v + 1), []);
@@ -220,13 +230,27 @@ function OngletReleves({ noms }: { noms: Noms }) {
         </div>
       )}
       <h2>Tous les relevés</h2>
-      <TableReleves base={BASE} releves={historique} noms={noms} afficherEmf />
+      <BarreFiltres actif={emf !== '' || statut !== ''} onReinitialiser={() => [setEmf, setStatut].forEach((vider) => vider(''))}>
+        <SelectFiltre libelle="EMF" tous="Tous les EMF" options={optionsEmf(historique, noms)} valeur={emf} onChange={setEmf} />
+        <SelectFiltre libelle="Statut" tous="Tous les statuts" options={enOptions(LIBELLES_STATUT_RELEVE)} valeur={statut} onChange={setStatut} />
+      </BarreFiltres>
+      <TableReleves
+        base={BASE}
+        releves={historique.filter((r) => (!emf || r.emf_id === emf) && (!statut || r.statut === statut))}
+        noms={noms}
+        afficherEmf
+      />
     </div>
   );
 }
 
 function OngletFactures({ noms }: { noms: Noms }) {
   const [factures, setFactures] = useState<Facture[] | null>(null);
+  const [recherche, setRecherche] = useState('');
+  const [emf, setEmf] = useState('');
+  const [statut, setStatut] = useState('');
+  const [du, setDu] = useState('');
+  const [au, setAu] = useState('');
   const [erreur, setErreur] = useState<string | null>(null);
   const [jour] = useState(aujourdhui);
   useEffect(() => {
@@ -243,6 +267,14 @@ function OngletFactures({ noms }: { noms: Noms }) {
   if (!factures) return <Chargement />;
   const aEncaisser = factures.filter((f) => f.statut === 'EMISE');
   const enRetard = aEncaisser.filter((f) => f.date_echeance < jour);
+  const q = recherche.trim().toLowerCase();
+  const affichees = factures.filter(
+    (f) =>
+      (!q || f.numero.toLowerCase().includes(q)) &&
+      (!emf || f.emf_id === emf) &&
+      (!statut || (statut === 'ECHUE' ? enRetard.includes(f) : f.statut === statut)) &&
+      dansPeriode(f.date_emission.slice(0, 10), du, au),
+  );
   const encaisse = factures.reduce((s, f) => s + montantEncaisse(f), 0);
   return (
     <div className="pile">
@@ -251,7 +283,24 @@ function OngletFactures({ noms }: { noms: Noms }) {
         <CarteIndicateur titre="Échus" icone="alert" valeur={formaterFcfa(enRetard.reduce((s, f) => s + resteAPayer(f), 0))} meta={`échus et impayés (${enRetard.length})`} alerte={enRetard.length > 0} />
         <CarteIndicateur titre="Encaissés" icone="shield" valeur={formaterFcfa(encaisse)} meta="versés par les EMF (avoirs et déductions retirés)" />
       </div>
-      <TableFactures base={BASE} factures={factures} noms={noms} afficherEmf />
+      <BarreFiltres
+        recherche={recherche}
+        onRecherche={setRecherche}
+        indice="N° de facture…"
+        actif={[recherche, emf, statut, du, au].some(Boolean)}
+        onReinitialiser={() => [setRecherche, setEmf, setStatut, setDu, setAu].forEach((vider) => vider(''))}
+      >
+        <SelectFiltre libelle="EMF" tous="Tous les EMF" options={optionsEmf(factures, noms)} valeur={emf} onChange={setEmf} />
+        <SelectFiltre
+          libelle="Statut"
+          tous="Tous les statuts"
+          options={enOptions({ ...LIBELLES_STATUT_FACTURE, ECHUE: 'Échue, impayée' })}
+          valeur={statut}
+          onChange={setStatut}
+        />
+        <PeriodeFiltre du={du} au={au} onDu={setDu} onAu={setAu} />
+      </BarreFiltres>
+      <TableFactures base={BASE} factures={affichees} noms={noms} afficherEmf />
       <ListeAvoirs base={BASE} noms={noms} afficherEmf />
     </div>
   );

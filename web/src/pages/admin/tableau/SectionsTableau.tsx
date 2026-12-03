@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from '../../../components/Avatar';
 import { Chargement, EtatVide } from '../../../components/EtatVide';
@@ -22,7 +22,6 @@ import {
 
 type Noms = Record<string, string>;
 
-const operations = () => lireOperations({ limite: 6 }).then((r) => r.operations.slice(0, 6));
 const parrainage = async (jour: string) => {
   const [ambassadeurs, clients] = await Promise.all([listerAmbassadeurs(), clientsParraines()]);
   return ambassadeurs
@@ -61,10 +60,11 @@ const CLASSES_OPERATION: Record<StatutOperation, string> = {
   ANNULEE: 'pastille-neutre',
 };
 
-export function DernieresOperations({ jour, noms }: { jour: string; noms: Noms }) {
+export function DernieresOperations({ jour, noms, emf }: { jour: string; noms: Noms; emf: string }) {
+  const operations = useCallback(() => lireOperations({ limite: 6, emfId: emf || null }).then((r) => r.operations.slice(0, 6)), [emf]);
   const source = useSource(operations, jour);
   return (
-    <Section titre="Dernières opérations" sousTitre="Tous les EMF, numéros masqués" lien={{ vers: '/admin/operations?onglet=operations', texte: 'Tout voir' }}>
+    <Section titre="Dernières opérations" sousTitre={`${emf ? (noms[emf] ?? emf) : 'Tous les EMF'}, numéros masqués`} lien={{ vers: '/admin/operations?onglet=operations', texte: 'Tout voir' }}>
       <Contenu source={source}>
         {(liste) =>
           liste.length === 0 ? (
@@ -133,7 +133,7 @@ export function DernieresReclamations({ reclamations }: { reclamations: Reclamat
 export function MeilleursAmbassadeurs({ jour }: { jour: string }) {
   const source = useSource(parrainage, jour);
   return (
-    <Section titre="Meilleurs ambassadeurs" sousTitre="Clients parrainés à l’identité vérifiée" lien={{ vers: '/admin/commercial', texte: 'Tout voir' }}>
+    <Section titre="Meilleurs ambassadeurs" sousTitre="Clients parrainés à l’identité vérifiée, tous EMF" lien={{ vers: '/admin/commercial', texte: 'Tout voir' }}>
       <Contenu source={source}>
         {(liste) =>
           liste.length === 0 ? (

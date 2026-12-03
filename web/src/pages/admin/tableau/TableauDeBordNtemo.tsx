@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../../../auth/AuthProvider';
 import { Avatar } from '../../../components/Avatar';
 import { CarteIndicateur } from '../../../components/CarteIndicateur';
 import { Chargement, EtatVide } from '../../../components/EtatVide';
+import { BarreFiltres, SelectFiltre } from '../../../components/Filtres';
 import { Onglets } from '../../../components/Onglets';
 import { UiIcon, type NomUiIcon } from '../../../components/UiIcon';
 import { useSource } from '../../../components/useSource';
@@ -26,6 +27,9 @@ type Onglet = 'ensemble' | 'statistiques' | 'partenaires' | 'activite';
 
 /** Alertes montrées d'emblée, les urgentes d'abord ; un bouton affiche les autres. */
 const ALERTES_VISIBLES = 6;
+
+/** Périodes proposées, en mois. */
+const PERIODES = [3, 6, 12] as const;
 
 interface Alerte {
   titre: string;
@@ -102,16 +106,39 @@ export function TableauDeBordNtemo() {
   const { session } = useAuth();
   const [jour] = useState(aujourdhui);
   const [maintenant] = useState(() => new Date());
-  const [d, setD] = useState<DonneesTableau | null>(null);
+  const [brut, setBrut] = useState<DonneesTableau | null>(null);
   const [erreur, setErreur] = useState(false);
   const [params, setParams] = useSearchParams();
   const [toutesAlertes, setToutesAlertes] = useState(false);
 
   useEffect(() => {
     chargerTableau(jour)
-      .then(setD)
+      .then(setBrut)
       .catch(() => setErreur(true));
   }, [jour]);
+
+  // Filtres de la page, gardés dans l'adresse : ils s'appliquent à tous les onglets.
+  const emf = params.get('emf') ?? '';
+  const nbMois = PERIODES.find((p) => String(p) === params.get('mois')) ?? 6;
+  const regler = (cle: string, valeur: string) =>
+    setParams((avant) => {
+      const p = new URLSearchParams(avant);
+      if (valeur) p.set(cle, valeur);
+      else p.delete(cle);
+      return p;
+    });
+  const d = useMemo<DonneesTableau | null>(() => {
+    if (!brut || !emf) return brut;
+    const garder = <T extends { emf_id: string }>(l: T[] | null) => l && l.filter((x) => x.emf_id === emf);
+    return {
+      ...brut,
+      clients: garder(brut.clients),
+      emfs: brut.emfs && brut.emfs.filter((e) => e.code === emf),
+      reclamations: garder(brut.reclamations),
+      tontines: brut.tontines && brut.tontines.filter((t) => t.tontine.emf_id === emf),
+      validations: garder(brut.validations),
+    };
+  }, [brut, emf]);
 
   const calc = useMemo(() => {
     if (!d) return null;
@@ -155,18 +182,21 @@ export function TableauDeBordNtemo() {
   const estCommercial = session?.roles.includes('COMMERCIAL_NTEMO') ?? false;
 
   // Sources réservées aux administrateurs : chacune à part, une panne n'affecte que ses chiffres.
-  const ind = useSource(estAdmin ? SOURCES_ADMIN.indicateurs : null, jour);
-  const supervision = useSource(estAdmin ? SOURCES_ADMIN.supervision : null, jour);
-  const factures = useSource(estAdmin ? SOURCES_ADMIN.factures : null, jour);
-  const releves = useSource(estAdmin ? SOURCES_ADMIN.releves : null, jour);
-  const rapprochements = useSource(estAdmin ? SOURCES_ADMIN.rapprochements : null, jour);
-  const collectes = useSource(estAdmin ? SOURCES_ADMIN.collectes : null, jour);
+  const chargerInd = useCallback((j: string) => SOURCES_ADMIN.indicateurs(j, emf || null, nbMois), [emf, nbMois]);
+  const chargerSupervision = useCallback((j: string) => SOURCES_ADMIN.supervision(j, emf || null), [emf]);
+  const deLEmf = <T extends { emf_id: string }>(l: T[] | null | undefined) => (l && emf ? l.filter((x) => x.emf_id === emf) : l);
+  const ind = useSource(estAdmin ? chargerInd : null, jour);
+  const supervision = useSource(estAdmin ? chargerSupervision : null, jour);
+  const factures = deLEmf(useSource(estAdmin ? SOURCES_ADMIN.factures : null, jour));
+  const releves = deLEmf(useSource(estAdmin ? SOURCES_ADMIN.releves : null, jour));
+  const rapprochements = deLEmf(useSource(estAdmin ? SOURCES_ADMIN.rapprochements : null, jour));
+  const collectes = deLEmf(useSource(estAdmin ? SOURCES_ADMIN.collectes : null, jour));
   const contenus = useSource(estAdmin ? SOURCES_ADMIN.contenus : null, jour);
   const listes = useSource(estAdmin ? SOURCES_ADMIN.listes : null, jour);
   const enAttente =
     estAdmin && [ind, supervision, factures, releves, rapprochements, collectes, contenus, listes].some((x) => x === undefined);
 
-  const noms = Object.fromEntries((d?.emfs ?? []).map((e) => [e.code, e.sigle]));
+  const noms = Object.fromEntries((brut?.emfs ?? []).map((e) => [e.code, e.sigle]));
   const emfActifs = (d?.emfs ?? []).filter((e) => e.statut === 'ACTIF').length;
   const reussies = (supervision?.parEmf ?? []).reduce((n, l) => n + l.reussies, 0);
   const echouees = (supervision?.parEmf ?? []).reduce((n, l) => n + l.echouees, 0);
@@ -314,18 +344,36 @@ export function TableauDeBordNtemo() {
 
       {calc && d && (
         <div className="pile">
-          <Onglets onglets={onglets} actif={onglet} onChange={(o) => setParams(o === 'ensemble' ? {} : { onglet: o })} />
+          <Onglets onglets={onglets} actif={onglet} onChange={(o) => regler('onglet', o === 'ensemble' ? '' : o)} />
+          <BarreFiltres actif={emf !== '' || nbMois !== 6} onReinitialiser={() => setParams(onglet === 'ensemble' ? {} : { onglet })}>
+            <div className="segments" role="group" aria-label="Période des graphiques">
+              {PERIODES.map((p) => (
+                <button key={p} type="button" className={nbMois === p ? 'actif' : ''} aria-pressed={nbMois === p} onClick={() => regler('mois', p === 6 ? '' : String(p))}>
+                  {p} mois
+                </button>
+              ))}
+            </div>
+            {brut?.emfs && (
+              <SelectFiltre
+                libelle="EMF"
+                tous="Tous les EMF"
+                options={brut.emfs.map((e) => ({ valeur: e.code, libelle: e.sigle }))}
+                valeur={emf}
+                onChange={(v) => regler('emf', v)}
+              />
+            )}
+            <span className="doux">La période s’applique aux revenus et aux graphiques.</span>
+          </BarreFiltres>
 
           {onglet === 'ensemble' && (
             <>
-          
               <div className="grille-indicateurs">
                 {estAdmin && (
                   <CarteIndicateur
                     titre="Encours clients"
                     icone="wallet"
                     valeur={lu(ind, (x) => formaterFcfa(x.encoursTotal))}
-                    meta="dû aux clients, tous EMF (épargne, coffres, groupes)"
+                    meta={`dû aux clients${emf ? '' : ', tous EMF'} (épargne, coffres, groupes)`}
                   />
                 )}
                 {estAdmin && (
@@ -365,7 +413,7 @@ export function TableauDeBordNtemo() {
                     titre="Revenus NTÊMO"
                     icone="trend"
                     valeur={lu(ind, (x) => formaterFcfa(x.revenusPeriode))}
-                    meta="revenus NTÊMO facturés HT sur 6 mois"
+                    meta={`revenus NTÊMO facturés HT sur ${nbMois} mois`}
                   />
                 )}
                 {!estAdmin && d.clients && (
@@ -431,15 +479,15 @@ export function TableauDeBordNtemo() {
                 </p>
               )}
 
-              <ApercuStatistiques ind={estAdmin ? ind : undefined} argent={estAdmin} clients={d.clients} jour={jour} />
+              <ApercuStatistiques ind={estAdmin ? ind : undefined} argent={estAdmin} clients={d.clients} jour={jour} nbMois={nbMois} />
             </>
           )}
 
           {onglet === 'statistiques' && (
             <>
               {estAdmin && <StatistiquesArgent ind={ind} />}
-              {(d.clients || estAdmin) && <StatistiquesClients clients={d.clients} jour={jour} ind={ind} total={!estAdmin} />}
-              {(d.reclamations || estAdmin) && <StatistiquesReclamations reclamations={d.reclamations} jour={jour} />}
+              {(d.clients || estAdmin) && <StatistiquesClients clients={d.clients} jour={jour} ind={ind} total={!estAdmin} nbMois={nbMois} />}
+              {(d.reclamations || estAdmin) && <StatistiquesReclamations reclamations={d.reclamations} jour={jour} nbMois={nbMois} />}
             </>
           )}
 
@@ -456,7 +504,7 @@ export function TableauDeBordNtemo() {
                           <th>Statut</th>
                           {ind && <th className="num">Encours clients</th>}
                           {ind && <th className="num">Déposé en {mois}</th>}
-                          {ind && <th className="num">Facturé (6 mois)</th>}
+                          {ind && <th className="num">Facturé ({nbMois} mois)</th>}
                           {d.clients && <th className="num">Clients</th>}
                           {d.tontines && <th className="num">Tontines</th>}
                           {d.reclamations && <th className="num">Réclamations</th>}
@@ -591,7 +639,7 @@ export function TableauDeBordNtemo() {
                   />
                 </div>
               )}
-              {estAdmin && <DernieresOperations jour={jour} noms={noms} />}
+              {estAdmin && <DernieresOperations jour={jour} noms={noms} emf={emf} />}
               {d.reclamations && <DernieresReclamations reclamations={d.reclamations} />}
             </>
           )}

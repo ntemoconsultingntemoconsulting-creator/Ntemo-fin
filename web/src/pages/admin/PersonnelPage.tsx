@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/AuthProvider';
 import { ROLE_LIBELLES, ROLES, type Role } from '../../auth/roles';
-import { CarteIndicateur, ChampRecherche } from '../../components/CarteIndicateur';
+import { CarteIndicateur } from '../../components/CarteIndicateur';
 import { Champ, ChampSelect } from '../../components/Champ';
 import { CarteEdition, texteOuNull } from '../../components/Edition';
 import { MessageModule } from '../../components/Onglets';
@@ -24,6 +24,8 @@ import { Chargement, EtatVide } from '../../components/EtatVide';
 import { BoutonIcone } from '../../components/BoutonIcone';
 import { Pagination } from '../../components/Pagination';
 import { usePagination } from '../../components/usePagination';
+import { BarreFiltres, SelectFiltre } from '../../components/Filtres';
+import { enOptions } from '../../components/filtresOutils';
 import { Avatar } from '../../components/Avatar';
 
 const LIBELLES_ORGANISATION: Record<OrganisationPersonnel, string> = { NTEMO: 'NTÊMO', EMF: 'EMF', EXTERNE: 'Externe (audit)' };
@@ -53,6 +55,7 @@ export function PersonnelPage() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [recherche, setRecherche] = useState('');
   const [organisation, setOrganisation] = useState<FiltreOrganisation>('TOUS');
+  const [role, setRole] = useState('');
   const [voirDesactives, setVoirDesactives] = useState(false);
 
   const [edition, setEdition] = useState<EditionPersonnel | null>(null);
@@ -95,9 +98,10 @@ export function PersonnelPage() {
       (m) =>
         (voirDesactives || m.statut !== 'DESACTIVE') &&
         (organisation === 'TOUS' || m.organisation === organisation) &&
+        (!role || m.roles.some((x) => x === role)) &&
         (!r || [m.nom, m.prenoms, m.email, m.emf_id, m.emf_id ? nomsEmf[m.emf_id] : undefined].some((v) => v?.toLowerCase().includes(r))),
     );
-  }, [membres, recherche, organisation, voirDesactives, nomsEmf]);
+  }, [membres, recherche, organisation, role, voirDesactives, nomsEmf]);
   const pagination = usePagination(filtres);
 
   const actifs = membres.filter((m) => m.statut === 'ACTIF').length;
@@ -204,12 +208,18 @@ export function PersonnelPage() {
         />
       )}
 
-      <div className="barre-filtres">
-        <ChampRecherche
-          placeholder="Rechercher un nom, un e-mail, un EMF…"
-          value={recherche}
-          onChange={(e) => setRecherche(e.target.value)}
-        />
+      <BarreFiltres
+        recherche={recherche}
+        onRecherche={setRecherche}
+        indice="Rechercher un nom, un e-mail, un EMF…"
+        actif={recherche !== '' || organisation !== 'TOUS' || role !== '' || voirDesactives}
+        onReinitialiser={() => {
+          setRecherche('');
+          setOrganisation('TOUS');
+          setRole('');
+          setVoirDesactives(false);
+        }}
+      >
         <select
           aria-label="Organisation"
           value={organisation}
@@ -220,11 +230,12 @@ export function PersonnelPage() {
           <option value="EMF">EMF</option>
           <option value="EXTERNE">Externe (audit)</option>
         </select>
+        <SelectFiltre libelle="Rôle" tous="Tous les rôles" options={enOptions(ROLE_LIBELLES)} valeur={role} onChange={setRole} />
         <label className="case">
           <input type="checkbox" checked={voirDesactives} onChange={(e) => setVoirDesactives(e.target.checked)} />
           Afficher les désactivés
         </label>
-      </div>
+      </BarreFiltres>
 
       {erreur && <p className="alerte alerte-erreur" role="alert">{erreur}</p>}
 

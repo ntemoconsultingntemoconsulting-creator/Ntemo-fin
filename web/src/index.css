@@ -3462,3 +3462,9 @@ a.carte-resume-module:hover {
     grid-column: 1 / -1;
   }
 }
+
+.barre-filtres select.filtre-actif {
+  border-color: var(--bleu);
+  color: var(--bleu);
+  font-weight: 600;
+}

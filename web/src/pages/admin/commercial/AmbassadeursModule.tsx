@@ -13,6 +13,8 @@ import { Chargement, EtatVide } from '../../../components/EtatVide';
 import { BoutonIcone } from '../../../components/BoutonIcone';
 import { Pagination } from '../../../components/Pagination';
 import { usePagination } from '../../../components/usePagination';
+import { BarreFiltres, SelectFiltre } from '../../../components/Filtres';
+import { enOptions } from '../../../components/filtresOutils';
 import { Avatar } from '../../../components/Avatar';
 
 /** Ambassadeurs et parrainage [KYC-09, ADM-05] : qui fait venir les clients, et avec quel résultat. */
@@ -44,7 +46,15 @@ export function AmbassadeursModule() {
         .sort((x, y) => Number(y.a.statut === 'ACTIF') - Number(x.a.statut === 'ACTIF') || y.s.verifies - x.s.verifies || y.s.inscrits - x.s.inscrits),
     [ambassadeurs, clients, jour],
   );
-  const pagination = usePagination(lignes);
+  const [recherche, setRecherche] = useState('');
+  const [statut, setStatut] = useState('');
+  const affichees = useMemo(() => {
+    const q = recherche.trim().toLowerCase();
+    return lignes
+      .map((l, i) => ({ ...l, rang: i + 1 }))
+      .filter(({ a }) => (!statut || a.statut === statut) && (!q || `${a.prenoms} ${a.nom} ${a.code} ${a.zone} ${a.telephone}`.toLowerCase().includes(q)));
+  }, [lignes, recherche, statut]);
+  const pagination = usePagination(affichees);
   const total = lignes.reduce(
     (t, { s }) => ({ inscrits: t.inscrits + s.inscrits, verifies: t.verifies + s.verifies, prime: t.prime + s.prime_due }),
     { inscrits: 0, verifies: 0, prime: 0 },
@@ -97,6 +107,19 @@ export function AmbassadeursModule() {
         />
       )}
 
+      <BarreFiltres
+        recherche={recherche}
+        onRecherche={setRecherche}
+        indice="Nom, code, zone, téléphone…"
+        actif={recherche !== '' || statut !== ''}
+        onReinitialiser={() => {
+          setRecherche('');
+          setStatut('');
+        }}
+      >
+        <SelectFiltre libelle="Statut" tous="Tous les statuts" options={enOptions({ ACTIF: 'Actif', SUSPENDU: 'Suspendu' })} valeur={statut} onChange={setStatut} />
+      </BarreFiltres>
+
       <div className="carte carte-tableau">
         <table className="tableau tableau-ambassadeurs">
           <thead>
@@ -112,13 +135,13 @@ export function AmbassadeursModule() {
             </tr>
           </thead>
           <tbody>
-            {pagination.visibles.map(({ a, s }, i) => (
+            {pagination.visibles.map(({ a, s, rang }) => (
               <tr key={a.code} className={a.statut === 'ACTIF' ? '' : 'ligne-inactive'}>
                 <td>
                   <div className="cellule-personne">
                     <Avatar nom={`${a.prenoms} ${a.nom}`} />
                     <div>
-                  {a.statut === 'ACTIF' && pagination.page === 1 && i < 3 && s.verifies > 0 && <span className="rang">{i + 1}</span>}
+                  {a.statut === 'ACTIF' && rang <= 3 && s.verifies > 0 && <span className="rang">{rang}</span>}
                   <strong>
                     {a.prenoms} {a.nom}
                   </strong>
@@ -157,6 +180,13 @@ export function AmbassadeursModule() {
                 </td>
               </tr>
             ))}
+            {ambassadeurs && lignes.length > 0 && affichees.length === 0 && (
+              <tr>
+                <td colSpan={8} className="vide">
+                  <EtatVide icone="search" titre="Aucun ambassadeur ne correspond aux filtres." />
+                </td>
+              </tr>
+            )}
             {ambassadeurs && lignes.length === 0 && (
               <tr>
                 <td colSpan={8} className="vide">

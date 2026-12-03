@@ -81,8 +81,8 @@ export async function chargerTableau(aujourdhui: string): Promise<DonneesTableau
 
 /** Sources réservées aux administrateurs, chargées séparément par le tableau de bord. */
 export const SOURCES_ADMIN = {
-  indicateurs: (jour: string) => lireIndicateurs(moisDe(jour)).then(synthetiser),
-  supervision: (jour: string) => lireSupervision(decalerJour(jour, -29), jour),
+  indicateurs: (jour: string, emf: string | null, nbMois: number) => lireIndicateurs(moisDe(jour), emf, nbMois).then(synthetiser),
+  supervision: (jour: string, emf: string | null) => lireSupervision(decalerJour(jour, -29), jour, emf),
   factures: () => listerFactures(),
   releves: () => listerReleves(),
   rapprochements: (jour: string) => lireSyntheseRapprochements(decalerJour(jour, -29), jour),

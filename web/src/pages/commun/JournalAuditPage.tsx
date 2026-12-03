@@ -6,6 +6,8 @@ import {
   orderBy,
   query,
   startAfter,
+  where,
+  type QueryConstraint,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { db } from '../../firebase/config';
@@ -16,6 +18,7 @@ import { versCsv } from '../../services/csv';
 import { Onglets } from '../../components/Onglets';
 import { ControleIntegrite } from './ControleIntegrite';
 import { LIBELLES_ACTIONS, type EntreeJournal } from '../../services/journal';
+import { PeriodeFiltre } from '../../components/Filtres';
 import { Chargement, EtatVide } from '../../components/EtatVide';
 import { BoutonIcone } from '../../components/BoutonIcone';
 
@@ -70,16 +73,21 @@ export function JournalAuditPage() {
   const [filtreAction, setFiltreAction] = useState('');
   const [filtreActeur, setFiltreActeur] = useState('');
 
+  const [du, setDu] = useState('');
+  const [au, setAu] = useState('');
+
   const charger = useCallback(async (apres: QueryDocumentSnapshot | null) => {
     if (!db) return;
     setChargement(true);
     setErreur(null);
     try {
-      const tri = orderBy('horodatage', 'desc');
-      const q = apres
-        ? query(collection(db, 'journal_audit'), tri, startAfter(apres), limit(TAILLE_PAGE))
-        : query(collection(db, 'journal_audit'), tri, limit(TAILLE_PAGE));
-      const snap = await getDocs(q);
+      // La période est filtrée par la base : elle porte sur tout l'historique, pas seulement sur les lignes chargées.
+      const contraintes: QueryConstraint[] = [];
+      if (du) contraintes.push(where('horodatage', '>=', new Date(`${du}T00:00:00+01:00`)));
+      if (au) contraintes.push(where('horodatage', '<', new Date(new Date(`${au}T00:00:00+01:00`).getTime() + 86_400_000)));
+      contraintes.push(orderBy('horodatage', 'desc'));
+      if (apres) contraintes.push(startAfter(apres));
+      const snap = await getDocs(query(collection(db, 'journal_audit'), ...contraintes, limit(TAILLE_PAGE)));
       const nouvelles = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as EntreeJournal);
       setEntrees((prec) => (apres ? [...prec, ...nouvelles] : nouvelles));
       setCurseur(snap.docs.at(-1) ?? null);
@@ -90,7 +98,7 @@ export function JournalAuditPage() {
     } finally {
       setChargement(false);
     }
-  }, []);
+  }, [du, au]);
 
   useEffect(() => {
     // Chargement initial depuis Firestore (système externe) : setState est voulu ici.
@@ -128,7 +136,7 @@ export function JournalAuditPage() {
   }, [entrees, recherche, filtreAction, filtreActeur]);
 
   const derniere = entrees[0];
-  const filtresActifs = Boolean(recherche || filtreAction || filtreActeur);
+  const filtresActifs = Boolean(recherche || filtreAction || filtreActeur || du || au);
 
   function exporterCsv() {
     const contenu = versCsv(
@@ -224,6 +232,7 @@ export function JournalAuditPage() {
             </option>
           ))}
         </select>
+        <PeriodeFiltre du={du} au={au} onDu={setDu} onAu={setAu} />
         {filtresActifs && (
           <button
             type="button"
@@ -232,6 +241,8 @@ export function JournalAuditPage() {
               setRecherche('');
               setFiltreAction('');
               setFiltreActeur('');
+              setDu('');
+              setAu('');
             }}
           >
             <UiIcon nom="x" taille={15} />
@@ -312,7 +323,7 @@ export function JournalAuditPage() {
             {!chargement && filtres.length === 0 && !erreur && (
               <tr>
                 <td colSpan={5} className="vide">
-                  <EtatVide icone="search" titre={entrees.length === 0 ? 'Aucune entrée pour l’instant.' : 'Aucune entrée ne correspond aux filtres.'} />
+                  <EtatVide icone="search" titre={entrees.length === 0 && !filtresActifs ? 'Aucune entrée pour l’instant.' : 'Aucune entrée ne correspond aux filtres.'} />
                 </td>
               </tr>
             )}

@@ -164,14 +164,16 @@ export const registreSupervision = appel(async (req) => {
   return supervision(registre(), p, du, au);
 });
 
-/** Indicateurs financiers du pilote sur 6 mois : volumes, clients actifs, revenus facturés, encours [ADM-05]. */
+/** Indicateurs financiers du pilote sur 3, 6 (par défaut) ou 12 mois : volumes, clients actifs, revenus facturés, encours [ADM-05]. */
 export const registreIndicateurs = appel(async (req) => {
   const j = lireJeton(req.auth);
   if (!peutSuperviser(j)) throw new HttpsError('permission-denied', 'Réservé à l’administration NTÊMO et aux auditeurs.');
   const p = perimetreRegistre(j, texte(req.data?.emfId, 64));
   const mois = typeof req.data?.mois === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(req.data.mois) ? req.data.mois : null;
   if (!mois) throw new HttpsError('invalid-argument', 'Mois invalide (AAAA-MM).');
-  return indicateursFinanciers(registre(), p.emfId, mois, 6);
+  const nbMois = Number(req.data?.nbMois ?? 6);
+  if (![3, 6, 12].includes(nbMois)) throw new HttpsError('invalid-argument', 'Période invalide (3, 6 ou 12 mois).');
+  return indicateursFinanciers(registre(), p.emfId, mois, nbMois);
 });
 
 // ---------------------------------------------------------------- Rapprochement et trésorerie [EMF-04, EMF-10, RG-04]

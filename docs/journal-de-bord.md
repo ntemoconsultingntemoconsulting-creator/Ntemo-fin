@@ -1252,6 +1252,12 @@ Toutes les pages de l'administration partagent maintenant les mêmes formes. Le 
 
   Si une source ne répond pas, la place de ses graphiques reste visible avec l'explication (avant, ils disparaissaient).
   Chaque section ne s'affiche que pour les rôles qui y ont droit ; une source en panne n'affecte que ses chiffres. Les dossiers KYC et les alertes anti-blanchiment n'y figurent pas : ils sont réservés aux EMF et aux auditeurs.
+- **Filtres :** une barre commune (`web/src/components/Filtres.tsx`), avec « Réinitialiser » dès qu'un filtre est actif.
+  - Tableau de bord : EMF et période (3, 6 ou 12 mois), gardés dans l'adresse et valables pour tous les onglets. `registreIndicateurs` accepte `nbMois` (3, 6 ou 12 ; 6 par défaut). Les meilleurs ambassadeurs restent tous EMF confondus.
+  - Réclamations : EMF, catégorie, priorité, période. Factures : numéro, EMF, statut, date d'émission. Relevés : EMF, statut.
+  - Ambassadeurs : recherche, statut. Personnel : rôle en plus. Traitements : résultat, période. Rapprochements : 7, 30 ou 90 jours.
+  - Journal d'audit : période filtrée par la base, donc sur tout l'historique. Les filtres par action et par acteur portent sur les lignes chargées.
+  - Parcours : `parcours-filtres.mjs`.
 - **Pages réorganisées :** EMF (indicateurs et filtre par statut), Listes (import CSV ouvert à la demande), Journal d'audit (onglets « Entrées » et « Contrôle d'intégrité »).
 - **États vides et chargements :** `EtatVide` (ce qui manque, pourquoi, l'action possible) et `Chargement`, dans `web/src/components/EtatVide.tsx`.
 - **Données illisibles :** si un administrateur ne peut pas lire une source (clients, tontines…), une alerte urgente la nomme. Avant, la section disparaissait sans explication.

@@ -35,14 +35,19 @@ function etatJourneeResume(j: JourneeResume): { libelle: string; classe: string;
 /** Vue transversale en lecture seule des rapprochements de tous les EMF (NTÊMO et auditeur). */
 export function VueRapprochements({ base, noms }: { base: string; noms: Record<string, string> }) {
   const [jour] = useState(aujourdhui);
+  const [jours, setJours] = useState(30);
   const [liste, setListe] = useState<SyntheseRapprochementEmf[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
   useEffect(() => {
-    lireSyntheseRapprochements(decalerJour(jour, -30), decalerJour(jour, -1))
-      .then(setListe)
-      .catch((e) => setErreur(messageErreurRegistre(e)));
-  }, [jour]);
+    let actif = true;
+    lireSyntheseRapprochements(decalerJour(jour, -jours), decalerJour(jour, -1))
+      .then((l) => actif && setListe(l))
+      .catch((e) => actif && setErreur(messageErreurRegistre(e)));
+    return () => {
+      actif = false;
+    };
+  }, [jour, jours]);
 
   if (erreur)
     return (
@@ -58,8 +63,17 @@ export function VueRapprochements({ base, noms }: { base: string; noms: Record<s
 
   return (
     <div className="pile">
+      <div className="barre-filtres">
+        <div className="segments" role="group" aria-label="Période">
+          {[7, 30, 90].map((n) => (
+            <button key={n} type="button" className={jours === n ? 'actif' : ''} aria-pressed={jours === n} onClick={() => setJours(n)}>
+              {n} jours
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="grille-indicateurs grille-indicateurs-larges">
-        <CarteIndicateur titre="Journées clôturées" icone="shield" valeur={totalClotures} meta="journées clôturées (30 derniers jours)" />
+        <CarteIndicateur titre="Journées clôturées" icone="shield" valeur={totalClotures} meta={`journées clôturées (${jours} derniers jours)`} />
         <CarteIndicateur
           titre="À rapprocher"
           icone="clock"

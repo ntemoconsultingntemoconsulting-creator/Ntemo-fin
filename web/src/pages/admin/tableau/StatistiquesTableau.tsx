@@ -14,6 +14,8 @@ import type { ClientResume } from '../../../services/tableauDeBordDonnees';
 
 const LIBELLES_NIVEAU = ['Niveau 0 · inscrit', 'Niveau 1 · téléphone vérifié', 'Niveau 2 · pièce validée', 'Niveau 3 · renforcé'];
 const jourMois = (d: string) => d.slice(8, 10) + '/' + d.slice(5, 7);
+/** Nombre de semaines d'une période en mois : 13, 26 ou 52. */
+const semaines = (nbMois: number) => Math.round((nbMois * 52) / 12);
 const pluriel = (n: number, mot: string) => `${n.toLocaleString('fr-FR')} ${mot}${n > 1 ? 's' : ''}`;
 
 function Theme({ titre, children }: { titre: string; children: ReactNode }) {
@@ -44,6 +46,7 @@ function CourbeArgent({ ind }: { ind: SyntheseFinanciere }) {
       <Lignes
         titre="Argent déposé et retiré par mois"
         entete="Mois"
+        labelTous={ind.parMois.length > 6 ? 2 : 1}
         series={['Dépôts', 'Retraits']}
         format={formatCompact}
         formatDetail={formaterFcfa}
@@ -53,33 +56,35 @@ function CourbeArgent({ ind }: { ind: SyntheseFinanciere }) {
   );
 }
 
-function CourbeClients({ clients, jour }: { clients: ClientResume[]; jour: string }) {
+function CourbeClients({ clients, jour, nbMois }: { clients: ClientResume[]; jour: string; nbMois: number }) {
   return (
     <div className="carte">
       <Lignes
         titre="Total des clients inscrits"
         entete="Semaine du"
         series={['Clients inscrits']}
-        labelTous={3}
+        labelTous={Math.max(1, Math.round(semaines(nbMois) / 5))}
         points={cumulParSemaine(
           clients.map((c) => c.inscrit_le),
           jour,
+          semaines(nbMois),
         ).map((s) => ({ libelle: jourMois(s.semaine), titre: `Semaine du ${jourMois(s.semaine)}`, valeurs: [s.total] }))}
       />
     </div>
   );
 }
 
-function BatonsInscriptions({ clients, jour }: { clients: ClientResume[]; jour: string }) {
+function BatonsInscriptions({ clients, jour, nbMois }: { clients: ClientResume[]; jour: string; nbMois: number }) {
   return (
     <div className="carte">
       <Colonnes
-        titre="Inscriptions par semaine (12 dernières semaines)"
+        titre={`Inscriptions par semaine (${semaines(nbMois)} dernières semaines)`}
         entete={['Semaine du', 'Inscriptions']}
-        labelTous={3}
+        labelTous={Math.max(1, Math.round(semaines(nbMois) / 5))}
         points={parSemaine(
           clients.map((c) => c.inscrit_le),
           jour,
+          semaines(nbMois),
         ).map((s) => ({
           libelle: jourMois(s.semaine),
           valeur: s.nombre,
@@ -96,11 +101,13 @@ export function ApercuStatistiques({
   ind,
   clients,
   jour,
+  nbMois,
 }: {
   argent: boolean;
   ind: SyntheseFinanciere | null | undefined;
   clients: ClientResume[] | null;
   jour: string;
+  nbMois: number;
 }) {
   return (
     <div className="grille-statistiques">
@@ -111,8 +118,8 @@ export function ApercuStatistiques({
         </div>
       )}
       {argent && ind === null && <Indisponible titre="Argent déposé et retiré">Le registre des opérations ne répond pas.</Indisponible>}
-      {!argent && clients && <CourbeClients clients={clients} jour={jour} />}
-      {clients ? <BatonsInscriptions clients={clients} jour={jour} /> : argent && <Indisponible titre="Inscriptions par semaine">{sansAcces}</Indisponible>}
+      {!argent && clients && <CourbeClients clients={clients} jour={jour} nbMois={nbMois} />}
+      {clients ? <BatonsInscriptions clients={clients} jour={jour} nbMois={nbMois} /> : argent && <Indisponible titre="Inscriptions par semaine">{sansAcces}</Indisponible>}
     </div>
   );
 }
@@ -143,7 +150,7 @@ export function StatistiquesArgent({ ind }: { ind: SyntheseFinanciere | null | u
         <Colonnes
           titre="Cotisations par mois (tontines et collectes)"
           entete={['Mois', 'Cotisations (FCFA)']}
-          labelTous={1}
+          labelTous={ind.parMois.length > 6 ? 2 : 1}
           format={formatCompact}
           points={parMois(ind.parMois, (m) => m.cotisations, 'cotisés')}
         />
@@ -152,7 +159,7 @@ export function StatistiquesArgent({ ind }: { ind: SyntheseFinanciere | null | u
         <Colonnes
           titre="Revenus NTÊMO facturés par mois (HT)"
           entete={['Mois', 'Revenus HT (FCFA)']}
-          labelTous={1}
+          labelTous={ind.parMois.length > 6 ? 2 : 1}
           format={formatCompact}
           points={parMois(ind.parMois, (m) => m.revenus_ht, 'facturés HT')}
         />
@@ -167,9 +174,11 @@ export function StatistiquesClients({
   jour,
   ind,
   total,
+  nbMois,
 }: {
   clients: ClientResume[] | null;
   jour: string;
+  nbMois: number;
   ind: SyntheseFinanciere | null | undefined;
   total: boolean;
 }) {
@@ -181,14 +190,14 @@ export function StatistiquesClients({
     );
   return (
     <Theme titre="Clients">
-      {total && <CourbeClients clients={clients} jour={jour} />}
-      <BatonsInscriptions clients={clients} jour={jour} />
+      {total && <CourbeClients clients={clients} jour={jour} nbMois={nbMois} />}
+      <BatonsInscriptions clients={clients} jour={jour} nbMois={nbMois} />
       {ind && (
         <div className="carte">
           <Colonnes
             titre="Clients actifs par mois (au moins une opération réussie)"
             entete={['Mois', 'Clients actifs']}
-            labelTous={1}
+            labelTous={ind.parMois.length > 6 ? 2 : 1}
             points={ind.parMois.map((m) => ({
               libelle: libelleMois(m.mois, true),
               valeur: m.clients_actifs,
@@ -212,7 +221,7 @@ export function StatistiquesClients({
   );
 }
 
-export function StatistiquesReclamations({ reclamations, jour }: { reclamations: Reclamation[] | null; jour: string }) {
+export function StatistiquesReclamations({ reclamations, jour, nbMois }: { reclamations: Reclamation[] | null; jour: string; nbMois: number }) {
   if (!reclamations)
     return (
       <Theme titre="Réclamations">
@@ -228,10 +237,11 @@ export function StatistiquesReclamations({ reclamations, jour }: { reclamations:
         <Colonnes
           titre="Réclamations reçues par semaine"
           entete={['Semaine du', 'Réclamations']}
-          labelTous={3}
+          labelTous={Math.max(1, Math.round(semaines(nbMois) / 5))}
           points={parSemaine(
             reclamations.map((r) => r.created_at?.toDate().toISOString().slice(0, 10) ?? null),
             jour,
+            semaines(nbMois),
           ).map((s) => ({
             libelle: jourMois(s.semaine),
             valeur: s.nombre,

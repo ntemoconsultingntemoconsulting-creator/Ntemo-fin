@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../../../auth/AuthProvider';
-import { CarteIndicateur, ChampRecherche } from '../../../components/CarteIndicateur';
+import { CarteIndicateur } from '../../../components/CarteIndicateur';
 import { Champ, ChampSelect } from '../../../components/Champ';
 import { CarteEdition } from '../../../components/Edition';
 import { MessageModule } from '../../../components/Onglets';
 import { formaterDateHeure } from '../../../lib/format';
-import { messageErreurEcriture } from '../../../services/emf';
+import { listerEmf, messageErreurEcriture } from '../../../services/emf';
 import {
   CANAUX,
   CATEGORIES_RECLAMATION,
@@ -38,6 +38,8 @@ import { tontinesDuClient, type Tontine } from '../../../services/groupes';
 import { Chargement, EtatVide } from '../../../components/EtatVide';
 import { Pagination } from '../../../components/Pagination';
 import { usePagination } from '../../../components/usePagination';
+import { BarreFiltres, PeriodeFiltre, SelectFiltre, type OptionFiltre } from '../../../components/Filtres';
+import { dansPeriode, enOptions, jourLocal } from '../../../components/filtresOutils';
 import { Avatar } from '../../../components/Avatar';
 
 /** Nom affiché dans le fil pour la personne connectée. */
@@ -70,8 +72,19 @@ function Liste() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [filtre, setFiltre] = useState<Filtre>('A_TRAITER');
   const [recherche, setRecherche] = useState('');
+  const [emf, setEmf] = useState('');
+  const [categorie, setCategorie] = useState('');
+  const [priorite, setPriorite] = useState('');
+  const [du, setDu] = useState('');
+  const [au, setAu] = useState('');
+  const [emfs, setEmfs] = useState<OptionFiltre[]>([]);
   const [maintenant] = useState(() => new Date());
 
+  useEffect(() => {
+    listerEmf()
+      .then((l) => setEmfs(l.map((e) => ({ valeur: e.code, libelle: e.sigle }))))
+      .catch(console.error);
+  }, []);
   useEffect(() => {
     listerReclamations()
       .then(setReclamations)
@@ -105,12 +118,20 @@ function Liste() {
           !q ||
           [r.numero, r.client_nom, r.objet].some((v) => v.toLowerCase().includes(q)) ||
           (qChiffres.length >= 4 && chiffres(r.client_telephone ?? '').includes(qChiffres));
-        return passe && correspond;
+        const jour = jourLocal(creeLe);
+        return (
+          passe &&
+          correspond &&
+          (!emf || r.emf_id === emf) &&
+          (!categorie || r.categorie === categorie) &&
+          (!priorite || r.priorite === priorite) &&
+          dansPeriode(jour, du, au)
+        );
       })
       // Les plus urgentes et les plus anciennes d'abord.
       .sort((a, b) => PRIORITE_TRI[a.r.priorite] - PRIORITE_TRI[b.r.priorite] || a.creeLe.getTime() - b.creeLe.getTime())
       .map(({ r }) => r);
-  }, [avecDates, filtre, recherche, maintenant, session]);
+  }, [avecDates, filtre, recherche, emf, categorie, priorite, du, au, maintenant, session]);
   const pagination = usePagination(affichees);
 
   const FILTRES: { id: Filtre; libelle: string }[] = [
@@ -148,7 +169,13 @@ function Liste() {
         <CarteIndicateur titre="Délai moyen" icone="activity" valeur={ind.delaiMoyenMinutes === null ? '—' : formaterDuree(ind.delaiMoyenMinutes)} meta="délai moyen de traitement" />
       </div>
 
-      <div className="barre-filtres">
+      <BarreFiltres
+        recherche={recherche}
+        onRecherche={setRecherche}
+        indice="N°, client, téléphone, objet…"
+        actif={[recherche, emf, categorie, priorite, du, au].some(Boolean)}
+        onReinitialiser={() => [setRecherche, setEmf, setCategorie, setPriorite, setDu, setAu].forEach((vider) => vider(''))}
+      >
         <div className="filtres-pastilles" role="radiogroup" aria-label="Filtre">
           {FILTRES.map((f) => (
             <label key={f.id} className={`option-statut ${filtre === f.id ? 'choisie' : ''}`}>
@@ -157,8 +184,11 @@ function Liste() {
             </label>
           ))}
         </div>
-        <ChampRecherche placeholder="N°, client, téléphone, objet…" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
-      </div>
+        <SelectFiltre libelle="EMF" tous="Tous les EMF" options={emfs} valeur={emf} onChange={setEmf} />
+        <SelectFiltre libelle="Filtrer par catégorie" tous="Toutes les catégories" options={enOptions(LIBELLES_CATEGORIE)} valeur={categorie} onChange={setCategorie} />
+        <SelectFiltre libelle="Filtrer par priorité" tous="Toutes les priorités" options={enOptions(LIBELLES_PRIORITE)} valeur={priorite} onChange={setPriorite} />
+        <PeriodeFiltre du={du} au={au} onDu={setDu} onAu={setAu} />
+      </BarreFiltres>
 
       <div className="carte carte-tableau">
         <table className="tableau">
