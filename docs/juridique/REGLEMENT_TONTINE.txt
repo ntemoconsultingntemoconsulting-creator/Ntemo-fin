@@ -1,0 +1,122 @@
+RÈGLEMENT TYPE DES TONTINES NTÊMO FIN
+
+Version 1.0 – en vigueur le [À COMPLÉTER : date d'effet]
+
+Ce règlement s'applique à toute tontine créée dans l'application NTÊMO Fin. Chaque membre l'accepte en rejoignant la tontine. Les valeurs propres à chaque tontine (montant, fréquence, pénalité, délai de grâce…) sont affichées avant l'adhésion et ne changent plus une fois la tontine démarrée.
+
+
+ARTICLE 1 – PRINCIPE
+
+1.1. Une tontine est un groupe de personnes qui versent régulièrement la même cotisation. À chaque tour, la somme collectée est versée à un membre, le bénéficiaire du tour, jusqu'à ce que chacun ait reçu son tour.
+
+1.2. L'argent de la tontine est déposé sur un compte de groupe ouvert à l'EMF partenaire. Ni NTÊMO, ni le créateur de la tontine ne détiennent cet argent.
+
+
+ARTICLE 2 – CRÉATION ET PARAMÈTRES
+
+2.1. Le créateur fixe, avant le démarrage :
+- le nom de la tontine ;
+- le montant de la cotisation, en FCFA ;
+- la fréquence : chaque semaine, chaque quinzaine ou chaque mois ;
+- le nombre de membres, qui est aussi le nombre de tours ;
+- la date de début ;
+- l'ordre de passage : fixé par le créateur, ou tiré au sort ;
+- la pénalité de retard, le délai de grâce et le nombre de retards au-delà duquel l'exclusion peut être proposée, dans les limites fixées par NTÊMO.
+
+2.2. Ces paramètres sont affichés à chaque membre avant qu'il rejoigne la tontine.
+
+
+ARTICLE 3 – ADHÉSION
+
+3.1. On rejoint une tontine par une invitation (lien ou QR code) ou par une demande, que le créateur accepte ou refuse.
+
+3.2. Pour rejoindre une tontine, il faut avoir un compte NTÊMO dont l'identité a été vérifiée au niveau exigé par l'EMF.
+
+3.3. En rejoignant la tontine, le membre accepte le présent règlement et les paramètres de la tontine. Son acceptation est enregistrée.
+
+
+ARTICLE 4 – GARANTIE
+
+4.1. Avant le démarrage, chaque membre verse une garantie égale à [À COMPLÉTER : une cotisation, à confirmer avec l'EMF]. Elle est bloquée sur un compte de garantie de la tontine.
+
+4.2. La garantie sert uniquement à couvrir une cotisation que le membre n'aurait pas payée à temps (article 7).
+
+4.3. La garantie est restituée à la fin de la tontine, déduction faite des sommes mobilisées et non remboursées.
+
+4.4. Un membre qui a déjà reçu son tour ne peut pas récupérer sa garantie avant la fin de la tontine.
+
+
+ARTICLE 5 – ORDRE DE PASSAGE
+
+5.1. L'ordre de passage est fixé avant le démarrage et communiqué à tous les membres.
+
+5.2. En cas de tirage au sort, le tirage est réalisé par l'Application. Son résultat et les éléments permettant de le vérifier sont conservés et consultables par les membres.
+
+5.3. L'ordre ne peut plus être modifié après le démarrage, sauf échange entre deux membres qui en sont d'accord, accepté par le créateur et enregistré dans l'Application.
+
+
+ARTICLE 6 – COTISATIONS
+
+6.1. À chaque tour, chaque membre verse sa cotisation, y compris le bénéficiaire du tour. [À COMPLÉTER : règle à confirmer avec l'EMF]
+
+6.2. La cotisation est payée depuis le compte d'épargne du membre ou par mobile money. Le membre peut autoriser un prélèvement automatique à chaque échéance.
+
+6.3. Une cotisation n'est comptée comme payée qu'après la confirmation de l'opération.
+
+6.4. Chaque membre peut voir, à tout moment, qui a payé et qui est en retard pour chaque tour.
+
+
+ARTICLE 7 – RETARDS
+
+7.1. Le membre dispose d'un délai de grâce après la date limite, fixé à la création de la tontine. Pendant ce délai, il peut payer sans pénalité ; il reçoit des rappels.
+
+7.2. Après le délai de grâce :
+- une pénalité de retard, fixée à la création en FCFA, est due ;
+- la cotisation manquante peut être couverte par la garantie du membre, pour que le bénéficiaire du tour soit payé.
+
+7.3. Le membre doit alors reconstituer sa garantie et payer la pénalité.
+
+7.4. Les pénalités versées reviennent [À COMPLÉTER : au groupe / au bénéficiaire du tour / à répartir – à confirmer avec l'EMF].
+
+7.5. Au-delà du nombre de retards fixé à la création, le créateur peut proposer l'exclusion du membre (article 9).
+
+
+ARTICLE 8 – VERSEMENT DU TOUR
+
+8.1. Le tour est versé au bénéficiaire lorsque toutes les cotisations du tour sont réglées, ou couvertes par les garanties.
+
+8.2. Une commission de [À COMPLÉTER : taux, 1 % par défaut] du montant du tour est prélevée au moment du versement, au profit de l'EMF et de NTÊMO. Le bénéficiaire reçoit le montant du tour diminué de cette commission. Le montant exact est affiché à l'avance.
+
+8.3. Le tour est versé sur le compte d'épargne du bénéficiaire, à l'EMF partenaire.
+
+
+ARTICLE 9 – SORTIE ET EXCLUSION
+
+9.1. Un membre ne peut pas quitter une tontine en cours. Un membre qui a déjà reçu son tour reste tenu de payer toutes ses cotisations jusqu'à la fin.
+
+9.2. L'exclusion d'un membre, proposée par le créateur en cas de retards répétés, est notifiée au membre concerné, avec le motif.
+
+9.3. Lorsqu'un membre exclu a déjà reçu son tour, les cotisations qu'il doit encore restent dues ; sa garantie est mobilisée et l'EMF peut en poursuivre le recouvrement.
+
+9.4. Lorsqu'un membre exclu n'a pas encore reçu son tour, [À COMPLÉTER : règle de restitution de ses cotisations et de remplacement – à définir avec l'EMF].
+
+
+ARTICLE 10 – SUSPENSION, ANNULATION ET FIN
+
+10.1. Une tontine qui n'a pas démarré peut être annulée par son créateur : les garanties sont restituées.
+
+10.2. En cas d'incident grave (fraude, décision d'une autorité, défaut de plusieurs membres), l'EMF peut suspendre la tontine. Les membres en sont informés.
+
+10.3. La tontine se termine lorsque tous les tours ont été versés. Les garanties restantes sont alors restituées.
+
+
+ARTICLE 11 – LITIGES
+
+11.1. Tout désaccord peut être signalé depuis l'Application (rubrique « Aide »). Le support NTÊMO l'examine et, s'il concerne des sommes, le transmet à l'EMF partenaire.
+
+11.2. L'historique de l'Application (cotisations, paiements, retards, tirage) fait foi entre les membres, sous réserve des livres de l'EMF.
+
+
+ARTICLE 12 – MODIFICATION DU RÈGLEMENT
+
+Une nouvelle version du présent règlement ne s'applique qu'aux tontines créées après son entrée en vigueur.

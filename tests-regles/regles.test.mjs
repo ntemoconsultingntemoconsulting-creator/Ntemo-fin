@@ -488,6 +488,15 @@ describe('Paramétrage de la plateforme : offres, commissions, TVA, contenus', (
     );
   });
 
+  test('documents légaux : un projet qui contient encore « [À COMPLÉTER » ne se publie pas', async () => {
+    const projet = 'Article 1. Éditeur : [À COMPLÉTER : raison sociale], République du Congo.';
+    await assertSucceeds(ecrire(ADMIN, 'documents_legaux/d1', document({ contenu: projet }), 'CGU', 'DOCUMENT_LEGAL'));
+    await assertFails(ecrire(ADMIN, 'documents_legaux/d1', document({ contenu: projet, statut: 'PUBLIE', date_effet: '2026-12-01' }), 'CGU', 'DOCUMENT_LEGAL'));
+    await assertSucceeds(
+      ecrire(ADMIN, 'documents_legaux/d1', document({ contenu: 'Article 1. Éditeur : NTÊMO SA, République du Congo.', statut: 'PUBLIE', date_effet: '2026-12-01' }), 'CGU', 'DOCUMENT_LEGAL'),
+    );
+  });
+
   test('documents légaux : impossible de créer directement une version publiée', async () => {
     await assertFails(ecrire(ADMIN, 'documents_legaux/d1', document({ statut: 'PUBLIE', date_effet: '2026-12-01' }), 'CGU', 'DOCUMENT_LEGAL'));
   });

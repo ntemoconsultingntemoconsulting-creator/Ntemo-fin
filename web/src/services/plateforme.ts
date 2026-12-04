@@ -22,6 +22,8 @@ export const LIBELLES_TYPE_DOCUMENT: Record<TypeDocument, string> = {
   REGLEMENT_COLLECTE: 'Règlement des collectes',
 };
 
+export { MARQUE_A_COMPLETER, passagesACompleter } from './documentsLegaux.ts';
+
 export type StatutDocument = 'BROUILLON' | 'PUBLIE' | 'ARCHIVE';
 export const LIBELLES_STATUT_DOCUMENT: Record<StatutDocument, string> = {
   BROUILLON: 'Brouillon',

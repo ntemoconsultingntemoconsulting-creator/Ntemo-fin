@@ -1,0 +1,120 @@
+POLITIQUE DE CONFIDENTIALITÉ DE NTÊMO FIN
+
+Version 1.0 – en vigueur le [À COMPLÉTER : date d'effet]
+
+Cette politique explique quelles données nous collectons quand vous utilisez l'application NTÊMO Fin, pourquoi, avec qui nous les partageons, combien de temps nous les gardons et quels sont vos droits. Elle s'applique conformément à la loi congolaise sur la protection des données à caractère personnel.
+
+
+1. QUI EST RESPONSABLE DE VOS DONNÉES ?
+
+1.1. Pour le fonctionnement de l'Application : [À COMPLÉTER : raison sociale de NTÊMO], [À COMPLÉTER : adresse], République du Congo (« NTÊMO »).
+
+1.2. Pour la tenue de votre compte, la vérification de votre identité et la lutte contre le blanchiment : l'établissement de microfinance qui tient votre compte (« l'EMF partenaire »), indiqué dans l'Application à la rubrique « Mon EMF ».
+
+1.3. Pour toute question sur vos données : [À COMPLÉTER : adresse e-mail dédiée aux données personnelles].
+
+
+2. QUELLES DONNÉES ?
+
+2.1. Votre identité : nom, prénoms, date et lieu de naissance, sexe, nationalité, profession, adresse.
+
+2.2. Vos coordonnées : numéro de téléphone (votre identifiant), adresse e-mail si vous la donnez, numéros de mobile money enregistrés.
+
+2.3. Votre dossier de vérification d'identité : copie de votre pièce d'identité (recto et verso), photo de vous (selfie), justificatif de domicile selon le niveau demandé, et la décision de l'EMF.
+
+2.4. Vos opérations : dépôts, retraits, coffres, cotisations de tontine, contributions aux collectes, avec leurs montants, dates, frais et références des opérateurs.
+
+2.5. Votre participation aux groupes : tontines et collectes rejointes, rôle, cotisations payées ou en retard.
+
+2.6. Les données de sécurité : appareils utilisés, historique des connexions (date, appareil, réussite ou échec), votre PIN sous une forme chiffrée que personne ne peut relire.
+
+2.7. Vos échanges avec le support : réclamations et messages.
+
+Nous ne collectons pas votre position géographique, vos contacts ni vos photos, sauf celles que vous choisissez d'envoyer pour votre dossier.
+
+
+3. POURQUOI ?
+
+3.1. Ouvrir et gérer votre compte, exécuter vos opérations et vous délivrer reçus et relevés – nécessaire au contrat que vous avez accepté.
+
+3.2. Vérifier votre identité, comparer votre nom aux listes officielles de sanctions et de personnes politiquement exposées, détecter les opérations inhabituelles et, le cas échéant, faire une déclaration à la cellule de renseignement financier – obligations légales de l'EMF au titre de la réglementation de la CEMAC sur la lutte contre le blanchiment des capitaux et le financement du terrorisme.
+
+3.3. Protéger votre compte contre la fraude – intérêt légitime et obligation de sécurité.
+
+3.4. Répondre à vos réclamations – nécessaire au contrat.
+
+3.5. Vous envoyer des informations sur nos offres – seulement si vous l'avez accepté. Vous pouvez retirer cet accord à tout moment dans l'Application.
+
+Nous ne vendons jamais vos données. Aucune décision vous concernant n'est prise uniquement par un programme : toute alerte de sécurité ou de conformité est examinée par une personne.
+
+
+4. QUI PEUT VOIR VOS DONNÉES ?
+
+4.1. L'EMF partenaire : uniquement le personnel habilité, pour vos seules données (chaque EMF ne voit que ses propres clients).
+
+4.2. NTÊMO : uniquement le personnel habilité (support, administration), pour l'assistance et la supervision de la plateforme.
+
+4.3. Les autres membres de vos tontines et collectes : votre nom et l'état de vos cotisations dans le groupe. Pour une collecte, votre nom et votre montant n'apparaissent que si l'organisateur l'a prévu et si vous n'avez pas choisi de contribuer anonymement.
+
+4.4. Les opérateurs de mobile money (MTN, Airtel) : le numéro et le montant nécessaires à chaque paiement.
+
+4.5. Nos prestataires techniques, tenus à la confidentialité et agissant sur nos instructions : hébergement et infrastructure (Google Cloud et Firebase), envoi des SMS [À COMPLÉTER : nom du prestataire SMS].
+
+4.6. Les autorités (COBAC, cellule de renseignement financier, autorités judiciaires) lorsque la loi l'exige.
+
+4.7. Les auditeurs de l'EMF, en lecture seule, dans le cadre de leurs contrôles.
+
+
+5. OÙ SONT VOS DONNÉES ?
+
+5.1. Vos données, vos documents d'identité et le registre de vos opérations sont hébergés dans les centres de données de Google situés en Afrique du Sud (région de Johannesburg).
+
+5.2. Ce transfert hors de la République du Congo est encadré par les engagements contractuels de notre hébergeur et par les mesures de sécurité décrites ci-dessous. [À COMPLÉTER : formalité accomplie auprès de l'autorité de protection des données, le cas échéant]
+
+5.3. Certains services techniques de notre hébergeur (déclenchement de tâches planifiées) fonctionnent en Europe ; ils ne reçoivent aucune donnée vous concernant.
+
+
+6. COMMENT LES PROTÉGEONS-NOUS ?
+
+- Toutes les communications sont chiffrées.
+- Chaque accès est réservé aux personnes habilitées, selon leur rôle, et chaque action du personnel est inscrite dans un journal d'audit qui ne peut être ni modifié ni effacé.
+- Les mots de passe et le PIN ne sont jamais conservés en clair.
+- Les écritures de votre compte ne peuvent être ni modifiées ni supprimées : une erreur se corrige par une opération inverse.
+- Les sauvegardes sont quotidiennes.
+
+
+7. COMBIEN DE TEMPS ?
+
+7.1. Données d'identité, dossier de vérification et opérations : pendant toute la durée de votre relation avec l'EMF, puis 10 ans après la clôture du compte ou la date de l'opération, comme l'impose la réglementation sur la lutte contre le blanchiment.
+
+7.2. Historique des connexions et journaux de sécurité : [À COMPLÉTER : durée, par exemple 12 mois], puis 10 ans pour le journal d'audit des actions du personnel.
+
+7.3. Réclamations : 5 ans après leur clôture. [À COMPLÉTER : à confirmer par le juriste]
+
+7.4. Dossier d'inscription abandonné (jamais validé) : [À COMPLÉTER : durée, par exemple 6 mois], puis suppression.
+
+
+8. VOS DROITS
+
+8.1. Vous pouvez :
+- accéder à vos données et en obtenir une copie ;
+- faire corriger une donnée inexacte (certaines, comme votre identité vérifiée, ne se corrigent qu'avec un justificatif) ;
+- demander l'effacement de vos données, dans la limite des durées de conservation imposées par la loi ;
+- vous opposer à l'envoi d'informations commerciales ;
+- retirer votre consentement lorsque le traitement repose sur lui.
+
+8.2. Pour exercer ces droits : rubrique « Mes données » de l'Application, ou [À COMPLÉTER : adresse e-mail]. Nous répondons dans un délai d'un mois. Une preuve d'identité peut vous être demandée.
+
+8.3. Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir l'autorité congolaise chargée de la protection des données personnelles. [À COMPLÉTER : nom et coordonnées de l'autorité]
+
+8.4. Certaines informations ne peuvent pas vous être communiquées : la loi interdit notamment de révéler l'existence d'une déclaration de soupçon.
+
+
+9. MINEURS
+
+L'Application est réservée aux personnes de 18 ans et plus. Nous ne collectons pas sciemment de données sur des mineurs.
+
+
+10. MODIFICATIONS
+
+Si cette politique change, la nouvelle version vous est présentée dans l'Application avant son entrée en vigueur. Les versions précédentes restent disponibles sur demande.

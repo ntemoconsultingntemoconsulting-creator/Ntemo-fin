@@ -1,0 +1,150 @@
+CONDITIONS GÉNÉRALES D'UTILISATION DE L'APPLICATION NTÊMO FIN
+
+Version 1.0 – en vigueur le [À COMPLÉTER : date d'effet]
+
+
+ARTICLE 1 – QUI SOMMES-NOUS ?
+
+L'application NTÊMO Fin (ci-après « l'Application ») est éditée par [À COMPLÉTER : raison sociale], [À COMPLÉTER : forme juridique] au capital de [À COMPLÉTER : capital] FCFA, immatriculée au RCCM de [À COMPLÉTER : ville] sous le numéro [À COMPLÉTER : numéro RCCM], dont le siège est situé [À COMPLÉTER : adresse], République du Congo (ci-après « NTÊMO »).
+
+Contact : [À COMPLÉTER : adresse e-mail du support] – [À COMPLÉTER : numéro de téléphone du support].
+
+
+ARTICLE 2 – CE QUE FAIT NTÊMO, ET CE QU'IL NE FAIT PAS
+
+2.1. NTÊMO est un prestataire technique. L'Application vous permet d'utiliser, depuis votre téléphone, les services d'épargne d'un établissement de microfinance agréé (ci-après « l'EMF partenaire »).
+
+2.2. NTÊMO ne détient jamais votre argent. Votre compte d'épargne, vos coffres et l'argent des tontines et des collectes sont ouverts et tenus dans les livres de l'EMF partenaire, qui est seul responsable de leur conservation. NTÊMO n'a aucun droit d'effectuer un paiement ou un virement à partir de votre compte.
+
+2.3. L'EMF partenaire est agréé et contrôlé par la Commission bancaire de l'Afrique centrale (COBAC), conformément à la réglementation de la CEMAC applicable à la microfinance. Son nom, son numéro d'agrément et ses coordonnées sont indiqués dans l'Application, à la rubrique « Mon EMF ».
+
+2.4. En cas de différence entre le solde affiché dans l'Application et les livres de l'EMF partenaire, ce sont les livres de l'EMF partenaire qui font foi. L'écart est alors recherché et corrigé dans le cadre du rapprochement quotidien des comptes.
+
+
+ARTICLE 3 – ACCEPTATION DES CONDITIONS
+
+3.1. Pour utiliser l'Application, vous devez lire et accepter les présentes conditions générales, ainsi que la Politique de confidentialité. Votre acceptation est enregistrée avec sa date et la version du texte.
+
+3.2. Certains services ont leur propre règlement (tontines, collectes). Vous l'acceptez au moment où vous rejoignez la tontine ou la collecte concernée.
+
+3.3. Les conditions propres à votre compte (taux, frais, plafonds) sont fixées par l'EMF partenaire dans sa convention de compte. En cas de contradiction, la convention de compte de l'EMF prévaut pour tout ce qui concerne la tenue du compte.
+
+
+ARTICLE 4 – CONDITIONS POUR OUVRIR UN COMPTE
+
+4.1. Vous devez :
+- être une personne physique âgée d'au moins 18 ans ;
+- disposer d'un numéro de téléphone mobile à votre nom ;
+- fournir des informations exactes et à jour sur votre identité.
+
+4.2. Un seul compte est autorisé par personne. Il est strictement personnel.
+
+
+ARTICLE 5 – INSCRIPTION ET VÉRIFICATION DE L'IDENTITÉ
+
+5.1. Votre numéro de téléphone est votre identifiant. Il est vérifié par un code envoyé par SMS.
+
+5.2. Pour accéder à tous les services, vous devez faire vérifier votre identité (« KYC ») : pièce d'identité en cours de validité, photo de vous (selfie) et, selon le niveau demandé, justificatif de domicile.
+
+5.3. Votre dossier est examiné par l'EMF partenaire, qui peut le valider, demander un complément ou le refuser. Un refus est toujours motivé.
+
+5.4. Chaque niveau de vérification ouvre des plafonds de dépôt, de retrait et de solde différents. Ces plafonds sont fixés par l'EMF partenaire et affichés dans l'Application.
+
+5.5. Conformément à la réglementation de la CEMAC sur la lutte contre le blanchiment des capitaux et le financement du terrorisme, votre identité est comparée aux listes officielles de sanctions et de personnes politiquement exposées, à l'inscription puis régulièrement. L'EMF partenaire peut vous demander des informations supplémentaires, notamment sur l'origine des fonds.
+
+
+ARTICLE 6 – SÉCURITÉ DE VOTRE COMPTE
+
+6.1. L'accès à l'Application est protégé par un code secret (PIN) et, si votre téléphone le permet, par votre empreinte ou votre visage.
+
+6.2. Vous devez garder votre PIN et les codes reçus par SMS strictement confidentiels. Ni NTÊMO, ni l'EMF partenaire, ni un agent ne vous les demanderont jamais, par aucun moyen.
+
+6.3. Les opérations sensibles (changement de numéro, de PIN, nouvel appareil) sont confirmées par un code envoyé par SMS et font l'objet d'une notification.
+
+6.4. En cas de perte ou de vol de votre téléphone, ou si vous pensez que quelqu'un connaît votre PIN, prévenez le support sans attendre. Votre accès sera bloqué. Vous pouvez aussi déconnecter vos appareils à distance depuis l'Application.
+
+6.5. Après plusieurs codes erronés, l'accès est temporairement bloqué.
+
+
+ARTICLE 7 – LES SERVICES
+
+7.1. Dépôts. Vous pouvez alimenter votre compte par mobile money (MTN Mobile Money, Airtel Money) ou en espèces auprès de l'EMF ou de ses agents. Un dépôt n'est crédité qu'après la confirmation de l'opérateur ou de l'EMF : tant que cette confirmation n'est pas reçue, l'opération reste « en attente ».
+
+7.2. Retraits. Vous pouvez retirer votre argent vers votre numéro de mobile money ou auprès de l'EMF, dans la limite de votre solde disponible et de vos plafonds. Au-delà d'un certain montant fixé par l'EMF, un retrait doit être validé par deux personnes de l'EMF avant d'être exécuté.
+
+7.3. Coffres d'épargne. Vous pouvez mettre de l'argent de côté dans des coffres, avec un objectif et une date. Un coffre bloqué ne peut être débloqué avant sa date qu'en respectant le délai et les frais de retrait anticipé indiqués à sa création.
+
+7.4. Tontines. Vous pouvez créer ou rejoindre une tontine. Son fonctionnement est décrit dans le Règlement type des tontines.
+
+7.5. Collectes. Vous pouvez créer une collecte ou y contribuer. Son fonctionnement est décrit dans le Règlement des collectes.
+
+7.6. Chaque opération réussie donne lieu à un reçu, consultable dans l'Application. Un relevé de compte mensuel est disponible.
+
+7.7. Une opération déjà confirmée ne peut pas être annulée. Une erreur ne se corrige que par une opération inverse, tracée.
+
+
+ARTICLE 8 – FRAIS
+
+8.1. L'ouverture d'un compte et la consultation du solde sont gratuites.
+
+8.2. Les frais des opérations (dépôts, retraits, retrait anticipé d'un coffre, commission sur le versement d'un tour de tontine ou sur le retrait d'une collecte) sont fixés par l'EMF partenaire et, le cas échéant, par l'offre à laquelle vous avez souscrit.
+
+8.3. Le montant exact des frais est toujours affiché avant que vous confirmiez une opération. Aucuns frais ne sont prélevés sans avoir été affichés.
+
+8.4. Les frais facturés par votre opérateur de mobile money restent à votre charge, selon ses propres conditions.
+
+
+ARTICLE 9 – VOS ENGAGEMENTS
+
+Vous vous engagez à :
+- utiliser l'Application pour vous-même et à des fins licites ;
+- ne pas utiliser l'Application pour blanchir de l'argent, financer le terrorisme ou contourner des sanctions ;
+- ne pas créer de fausses tontines ou collectes, ni tromper les autres membres ;
+- signaler sans délai tout changement de vos informations (téléphone, adresse, pièce d'identité) ;
+- ne pas tenter de contourner la sécurité de l'Application.
+
+
+ARTICLE 10 – SUSPENSION ET CLÔTURE
+
+10.1. L'EMF partenaire ou NTÊMO peuvent suspendre votre accès, à titre conservatoire, en cas de soupçon de fraude, de non-respect des présentes conditions, de dossier d'identité expiré ou sur demande d'une autorité. Lorsque la loi l'autorise, vous en êtes informé avec le motif.
+
+10.2. Vous pouvez demander la clôture de votre compte à tout moment depuis l'Application ou auprès du support, à condition de ne plus participer à une tontine en cours et de ne plus être responsable d'une collecte ouverte. Le solde vous est restitué par retrait, déduction faite des opérations en cours.
+
+10.3. Après la clôture, vos données sont conservées pendant les durées prévues par la loi (voir la Politique de confidentialité).
+
+
+ARTICLE 11 – RESPONSABILITÉS
+
+11.1. NTÊMO met en œuvre les moyens nécessaires pour que l'Application soit disponible et sûre. L'Application peut être interrompue pour maintenance ou en cas d'incident ; dans la mesure du possible, vous êtes prévenu à l'avance.
+
+11.2. NTÊMO n'est pas responsable de l'indisponibilité des réseaux des opérateurs de téléphonie et de mobile money, ni des conséquences d'une utilisation de votre téléphone, de votre PIN ou de vos codes par un tiers que vous auriez laissé faire.
+
+11.3. L'EMF partenaire est responsable de la tenue de votre compte et de la conservation de vos fonds.
+
+
+ARTICLE 12 – RÉCLAMATIONS
+
+12.1. Pour toute réclamation, utilisez la rubrique « Aide » de l'Application ou contactez le support. Votre réclamation reçoit un numéro de suivi.
+
+12.2. Le support s'engage à vous apporter une première réponse sous 48 heures ouvrées. Lorsque la réclamation concerne la tenue de votre compte, elle est transmise à l'EMF partenaire, qui y répond.
+
+12.3. Si la réponse ne vous satisfait pas, vous pouvez saisir [À COMPLÉTER : médiateur ou service de recours de l'EMF], sans préjudice de vos autres recours.
+
+
+ARTICLE 13 – DONNÉES PERSONNELLES
+
+Vos données sont traitées conformément à la Politique de confidentialité, que vous acceptez en même temps que les présentes conditions.
+
+
+ARTICLE 14 – MODIFICATION DES CONDITIONS
+
+14.1. NTÊMO peut modifier les présentes conditions. La nouvelle version vous est présentée dans l'Application avant son entrée en vigueur, et vous devez l'accepter pour continuer à utiliser les services.
+
+14.2. Si vous refusez la nouvelle version, vous pouvez clôturer votre compte sans frais.
+
+14.3. Les tontines et collectes déjà en cours restent régies par le règlement accepté par leurs membres.
+
+
+ARTICLE 15 – DROIT APPLICABLE
+
+Les présentes conditions sont soumises au droit de la République du Congo et aux règlements de la CEMAC. En cas de litige, et après une tentative de règlement amiable, les tribunaux de [À COMPLÉTER : ville] sont compétents.

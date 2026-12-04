@@ -1,0 +1,91 @@
+RÈGLEMENT DES COLLECTES NTÊMO FIN
+
+Version 1.0 – en vigueur le [À COMPLÉTER : date d'effet]
+
+Ce règlement s'applique à toute collecte (cotisation de groupe, mariage, deuil, église, association, projet, urgence…) créée dans l'application NTÊMO Fin. L'organisateur l'accepte en créant la collecte ; chaque contributeur l'accepte en contribuant.
+
+
+ARTICLE 1 – PRINCIPE
+
+1.1. Une collecte permet de réunir de l'argent pour un objet précis. Les contributions sont déposées sur un compte de groupe ouvert à l'EMF partenaire. Ni NTÊMO, ni l'organisateur ne détiennent cet argent.
+
+1.2. L'argent ne peut sortir du compte de la collecte que par un retrait validé par deux responsables différents (article 5).
+
+
+ARTICLE 2 – CRÉATION
+
+2.1. L'organisateur indique :
+- le titre, l'objet et la catégorie de la collecte ;
+- l'objectif à atteindre, s'il y en a un ;
+- le type de contribution : montant libre, montant suggéré ou montant fixe ;
+- la fréquence : contribution unique, chaque semaine ou chaque mois ;
+- la date de clôture ;
+- ce qui est affiché aux participants : le total collecté, les noms des contributeurs, leurs montants.
+
+2.2. L'organisateur désigne deux responsables différents : un trésorier et un validateur. Ils doivent avoir un compte NTÊMO vérifié.
+
+2.3. L'organisateur garantit que l'objet de la collecte est réel et licite. Une collecte trompeuse peut être suspendue et signalée aux autorités.
+
+
+ARTICLE 3 – CONTRIBUTIONS
+
+3.1. On contribue depuis son compte d'épargne ou par mobile money, à partir du lien ou du QR code de la collecte.
+
+3.2. Pour contribuer, il faut au minimum un compte NTÊMO dont le numéro de téléphone a été vérifié. Les plafonds liés au niveau de vérification de chacun s'appliquent.
+
+3.3. Une contribution n'est comptée qu'après la confirmation de l'opération. Chaque contribution donne lieu à un reçu.
+
+3.4. Le contributeur peut choisir de contribuer anonymement : son nom n'est alors pas montré aux autres participants. Il reste connu de l'EMF, comme l'exige la réglementation.
+
+3.5. Une contribution confirmée n'est pas remboursable, sauf annulation de la collecte (article 7).
+
+
+ARTICLE 4 – TRANSPARENCE
+
+4.1. Les participants voient le total collecté et, selon les choix de l'organisateur, la liste des contributions.
+
+4.2. Le trésorier peut produire un rapport de la collecte (contributions, retraits, commissions) et le partager avec les participants.
+
+4.3. Chaque retrait est visible des participants, avec son montant et son motif.
+
+
+ARTICLE 5 – RETRAITS
+
+5.1. Un retrait est demandé par l'un des deux responsables, avec son montant, son motif et le compte qui reçoit l'argent.
+
+5.2. Il n'est exécuté qu'après l'accord de l'autre responsable. Une même personne ne peut pas à la fois demander et valider un retrait.
+
+5.3. Une demande qui n'est pas validée dans les 48 heures expire ; elle doit être refaite.
+
+5.4. Une commission de [À COMPLÉTER : taux] est prélevée au moment du retrait, au profit de l'EMF et de NTÊMO. Le montant exact est affiché avant la validation.
+
+
+ARTICLE 6 – CLÔTURE
+
+6.1. La collecte se clôture à la date prévue, ou plus tôt à la demande de l'organisateur. Plus aucune contribution n'est alors acceptée.
+
+6.2. Le solde est retiré selon l'article 5. Une fois le solde nul, la collecte est soldée.
+
+
+ARTICLE 7 – ANNULATION
+
+7.1. L'organisateur peut annuler une collecte tant qu'aucun retrait n'a eu lieu. Les contributions sont alors restituées à chaque contributeur, sur le compte ou le numéro de mobile money d'origine. [À COMPLÉTER : sort des frais de restitution – à confirmer avec l'EMF]
+
+7.2. L'EMF ou NTÊMO peuvent suspendre une collecte en cas de soupçon de fraude, de plainte de participants ou sur demande d'une autorité. Aucun retrait n'est possible pendant la suspension.
+
+
+ARTICLE 8 – RESPONSABILITÉS
+
+8.1. L'organisateur et les deux responsables répondent de l'utilisation des fonds conformément à l'objet annoncé.
+
+8.2. NTÊMO fournit l'outil technique et n'est pas partie à l'engagement entre l'organisateur et les contributeurs.
+
+
+ARTICLE 9 – LITIGES
+
+Tout désaccord peut être signalé depuis l'Application (rubrique « Aide »). Le support NTÊMO l'examine et, s'il concerne des sommes, le transmet à l'EMF partenaire. L'historique de la collecte dans l'Application fait foi, sous réserve des livres de l'EMF.
+
+
+ARTICLE 10 – MODIFICATION DU RÈGLEMENT
+
+Une nouvelle version du présent règlement ne s'applique qu'aux collectes créées après son entrée en vigueur.

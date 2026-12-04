@@ -22,6 +22,7 @@ import {
   type DocumentLegal,
   type QuestionFaq,
   type TypeDocument,
+  passagesACompleter,
 } from '../../../services/plateforme';
 import { aujourdhui, MOTIF_DATE, sansId, type AvecId } from '../../../services/referentielEmf';
 import { useCollectionPlateforme, useMessage, type Signaler } from '../plateforme/usePlateforme';
@@ -274,6 +275,7 @@ function PublicationForm({
   const [confirme, setConfirme] = useState(false);
   const [tentative, setTentative] = useState(false);
   const tropCourt = document.contenu.trim().length < 20;
+  const aCompleter = passagesACompleter(document.contenu);
 
   return (
     <CarteEdition
@@ -281,11 +283,16 @@ function PublicationForm({
       onAnnuler={onAnnuler}
       onValider={async () => {
         setTentative(true);
-        if (!MOTIF_DATE.test(dateEffet) || !confirme || tropCourt) return false;
+        if (!MOTIF_DATE.test(dateEffet) || !confirme || tropCourt || aCompleter > 0) return false;
         return onPublier(dateEffet);
       }}
     >
       {tropCourt && <p className="alerte alerte-erreur">Le texte est vide ou trop court : complétez le brouillon avant de le publier.</p>}
+      {aCompleter > 0 && (
+        <p className="alerte alerte-erreur">
+          Le texte contient encore {aCompleter} passage{aCompleter > 1 ? 's' : ''} « [À COMPLÉTER : … ] » : complétez-le{aCompleter > 1 ? 's' : ''} avant de publier.
+        </p>
+      )}
       <p className="alerte alerte-avertissement">
         Après publication, cette version ne pourra plus être modifiée.
         {remplace && ` La version v${remplace.version} actuellement en vigueur sera archivée.`} Les clients devront accepter la

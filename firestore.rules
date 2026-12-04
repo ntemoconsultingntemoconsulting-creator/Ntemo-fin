@@ -882,7 +882,9 @@ service cloud.firestore {
         && d.statut in ['BROUILLON', 'PUBLIE', 'ARCHIVE']
         && (d.date_effet == null || date(d.date_effet))
         && (d.statut != 'PUBLIE' || date(d.date_effet))
-        && (d.statut != 'PUBLIE' || d.contenu.size() >= 20);
+        && (d.statut != 'PUBLIE' || d.contenu.size() >= 20)
+        // Un projet encore à compléter (« [À COMPLÉTER : … ] ») ne se publie pas.
+        && (d.statut != 'PUBLIE' || !d.contenu.matches('(?s).*\\[À COMPLÉTER.*'));
     }
 
     // FAQ [SUP-01] : les questions publiées sont publiques.
