@@ -16,3 +16,6 @@ Thumbs.db
 *-debug.log
 firebase-debug.log
 ui-debug.log
+
+# Cache des déploiements Firebase Hosting
+.firebase/
