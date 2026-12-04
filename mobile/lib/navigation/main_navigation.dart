@@ -1,0 +1,81 @@
+import 'package:flutter/material.dart';
+import '../core/app_theme.dart';
+import '../screens/home/home_screen.dart';
+import '../screens/vaults/vaults_screen.dart';
+import '../screens/tontines/tontine_screen.dart';
+import '../screens/contributions/contributions_screen.dart';
+import '../screens/savings/save_screen.dart';
+import '../screens/withdrawals/withdraw_screen.dart';
+import '../screens/identity/identity_screen.dart';
+import '../screens/security/security_screen.dart';
+import '../screens/agent/agent_screen.dart';
+
+class MainNavigation extends StatefulWidget {
+  const MainNavigation({super.key});
+  @override
+  State<MainNavigation> createState() => _MainNavigationState();
+}
+
+class _MainNavigationState extends State<MainNavigation> {
+  int selectedIndex = 0;
+
+  final pages = const [
+    HomeScreen(),
+    VaultsScreen(),
+    TontineScreen(),
+    ContributionsScreen(),
+  ];
+
+  void _open(Widget page) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+
+  void _showMore() {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Wrap(children: [
+          _menuItem(sheetContext, Icons.savings_outlined, 'Épargner', const SaveScreen()),
+          _menuItem(sheetContext, Icons.payments_outlined, 'Retirer', const WithdrawScreen()),
+          _menuItem(sheetContext, Icons.verified_user_outlined, 'Vérification d’identité', const IdentityScreen()),
+          _menuItem(sheetContext, Icons.security_outlined, 'Sécurité du compte', const SecurityScreen()),
+          _menuItem(sheetContext, Icons.point_of_sale_outlined, 'Espace agent', const AgentScreen()),
+        ]),
+      ),
+    );
+  }
+
+  Widget _menuItem(BuildContext sheetContext, IconData icon, String label, Widget page) =>
+    ListTile(
+      leading: Icon(icon, color: AppColors.navy),
+      title: Text(label),
+      onTap: () {
+        Navigator.pop(sheetContext);
+        _open(page);
+      },
+    );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(child: IndexedStack(index: selectedIndex, children: pages)),
+    bottomNavigationBar: NavigationBar(
+      selectedIndex: selectedIndex,
+      onDestinationSelected: (value) => setState(() => selectedIndex = value),
+      backgroundColor: Colors.white,
+      indicatorColor: const Color(0xFFE5F5EC),
+      destinations: const [
+        NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Accueil'),
+        NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), label: 'Coffres'),
+        NavigationDestination(icon: Icon(Icons.groups_outlined), label: 'Tontines'),
+        NavigationDestination(icon: Icon(Icons.volunteer_activism_outlined), label: 'Cotisations'),
+      ],
+    ),
+    floatingActionButton: FloatingActionButton.small(
+      backgroundColor: AppColors.navy,
+      foregroundColor: Colors.white,
+      onPressed: _showMore,
+      child: const Icon(Icons.more_horiz),
+    ),
+  );
+}
