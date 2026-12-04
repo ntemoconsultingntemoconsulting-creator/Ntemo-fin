@@ -1,0 +1,240 @@
+// Parcours de la VRAIE application Flutter (version web, mode émulateur) jusqu'au portail EMF :
+// connexion par SMS, inscription, dossier d'identité avec 3 photos ; le gestionnaire valide dans le
+// portail web ; l'application, restée ouverte, affiche aussitôt le niveau 2 et le compte d'épargne.
+// Complète parcours-mobile-client.mjs (mêmes appels, faits sans l'interface, plus les cas d'erreur).
+//
+// Prérequis : émulateurs + seeds (comme les autres parcours), site lancé avec npm run dev:emulateurs,
+// et l'application lancée dans mobile/ :
+//   flutter run -d web-server --web-port 5180 --dart-define=EMULATEURS=true
+// BASE_URL : le portail (défaut http://localhost:5173) ; APP_URL : l'application (défaut http://127.0.0.1:5180).
+import fs from 'node:fs';
+import puppeteer from 'puppeteer-core';
+import { exigerEmulateurs } from './garde.mjs';
+
+const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
+const APP = process.env.APP_URL ?? 'http://127.0.0.1:5180';
+await exigerEmulateurs(BASE);
+const P = 'project-11ec6340-9952-4350-aed';
+const OUT = new URL('./captures/', import.meta.url).pathname;
+fs.mkdirSync(OUT, { recursive: true });
+
+const resultats = [];
+const ok = (m) => {
+  resultats.push(`✔ ${m}`);
+  console.log(`✔ ${m}`);
+};
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
+const erreurs = [];
+
+// ---------- Pilotage d'une application Flutter web (arbre d'accessibilité) ----------
+const app = await browser.newPage();
+await app.setViewport({ width: 412, height: 860 });
+// Assertions du moteur Flutter en debug provoquées par les événements clavier simulés : sans objet.
+const bruit = (t) => t.includes('WebGL') || t.includes('keyboard_binding') || t.includes('status of 501');
+app.on('console', (m) => m.type() === 'error' && !bruit(m.text()) && erreurs.push(`app : ${m.text().slice(0, 300)}`));
+app.on('pageerror', (e) => !bruit(String(e)) && erreurs.push(`app : ${String(e).slice(0, 300)}`));
+
+const accessibilite = async () => {
+  await app.evaluate(() => document.querySelector('flt-semantics-placeholder')?.click());
+  await pause(500);
+};
+const visible = (t, timeout = 20000) =>
+  app.waitForFunction(
+    (x) => [...document.querySelectorAll('flt-semantics')].some((e) => (e.textContent || '').includes(x) || (e.getAttribute('aria-label') || '').includes(x)),
+    { timeout },
+    t,
+  );
+const toucher = (h) => h.evaluate((e) => { e.scrollIntoView({ block: 'center' }); e.click(); });
+const bouton = async (libelle, rang = 1) => {
+  let n = 0;
+  for (const h of await app.$$('flt-semantics[role=button], flt-semantics[role=checkbox], flt-semantics[role=menuitem], flt-semantics[flt-tappable]')) {
+    const t = await h.evaluate((e) => (e.textContent || e.getAttribute('aria-label') || '').trim());
+    if ((t === libelle || t.startsWith(libelle)) && ++n === rang) return h;
+  }
+  throw new Error(`bouton introuvable : ${libelle}${rang > 1 ? ` n° ${rang}` : ''}`);
+};
+const clic = async (libelle, rang) => {
+  await toucher(await bouton(libelle, rang));
+  await pause(400);
+};
+// Saisie par insertion de texte : les frappes simulées de « / » ou « - » déclenchent une assertion
+// du moteur web en debug.
+const taper = async (texte) => {
+  for (const c of texte) {
+    await app.keyboard.sendCharacter(c);
+    await pause(10);
+  }
+};
+const saisir = async (libelle, valeur) => {
+  const h = await app.waitForSelector(`input[aria-label^="${libelle}"]`, { timeout: 10000 });
+  await h.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await h.click();
+  await pause(150);
+  await taper(valeur);
+  await pause(200);
+};
+const saisirDate = async (jjmmaaaa) => {
+  await pause(700);
+  const d = await app.waitForSelector('input[aria-label*="date" i]');
+  await d.click();
+  await d.evaluate((e) => e.setSelectionRange(e.value.length, e.value.length));
+  for (let i = 0; i < 12; i++) await app.keyboard.press('Backspace');
+  await taper(jjmmaaaa);
+  await clic('OK');
+};
+const capture = (nom) => app.screenshot({ path: `${OUT}${nom}.png` });
+
+// Photos de test (PNG) dessinées dans un onglet à part.
+const outil = await browser.newPage();
+const photo = async (nom, titre, couleur) => {
+  const b64 = await outil.evaluate((t, c) => {
+    const k = document.createElement('canvas');
+    k.width = 640;
+    k.height = 400;
+    const g = k.getContext('2d');
+    g.fillStyle = c;
+    g.fillRect(0, 0, 640, 400);
+    g.fillStyle = '#fff';
+    g.font = 'bold 34px sans-serif';
+    g.fillText(t, 30, 200);
+    return k.toDataURL('image/png').split(',')[1];
+  }, titre, couleur);
+  const chemin = `${OUT}app-${nom}.png`;
+  fs.writeFileSync(chemin, Buffer.from(b64, 'base64'));
+  return chemin;
+};
+
+const suffixe = String(Date.now()).slice(-7);
+const NOM = `APPWEB${suffixe.slice(-5).replace(/\d/g, (c) => 'ABCDEFGHIJ'[c])}`;
+const photos = [await photo('recto', `CNI ${NOM} recto`, '#1e4fa8'), await photo('verso', 'CNI verso', '#2e9e3a'), await photo('selfie', 'Selfie Awa', '#8a4fd0')];
+await app.bringToFront();
+
+try {
+  // ---------- Application : connexion par SMS ----------
+  await app.goto(APP, { waitUntil: 'networkidle0', timeout: 120000 });
+  await pause(2500);
+  await accessibilite();
+  // Garde : l'application doit être en mode émulateur, sinon rien n'est envoyé.
+  try {
+    await visible('MODE TEST', 10000);
+  } catch {
+    console.error(`✘ ${APP} n’est pas l’application en mode émulateur (--dart-define=EMULATEURS=true) : parcours annulé.`);
+    process.exit(2);
+  }
+  const numero = `06${suffixe}`;
+  await saisir('Votre numéro', numero);
+  await clic('Recevoir le code');
+  await visible('Code envoyé');
+  const codes = await (await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${P}/verificationCodes`)).json();
+  const code = codes.verificationCodes.filter((c) => c.phoneNumber === `+242${numero}`).at(-1)?.code;
+  if (!code) throw new Error('code SMS introuvable dans l’émulateur Auth');
+  await (await app.waitForSelector('input:not([aria-label^="Votre"])')).click();
+  await taper(code);
+  await clic('Valider');
+  await visible('Ouvrir mon compte');
+  ok(`connexion par SMS du +242 ${numero} dans l’application`);
+
+  // ---------- Inscription ----------
+  await pause(1000);
+  await accessibilite();
+  await clic('Choisir');
+  await pause(600);
+  await clic('EMF Démo');
+  await saisir('Nom', NOM.toLowerCase());
+  await saisir('Prénoms', 'awa grâce');
+  await clic('Choisir la date');
+  await saisirDate('08/03/1994');
+  await clic('Femme');
+  await saisir('Quartier', 'Moungali');
+  await clic('J’accepte : Conditions');
+  await clic('J’accepte : Politique');
+  await capture('app-01-inscription');
+  await clic('Ouvrir mon compte');
+  await visible('Bonjour Awa');
+  await visible('Vérifiez votre identité');
+  await pause(800);
+  await capture('app-02-accueil-niveau-1');
+  ok(`inscription (${NOM} Awa Grâce, EMF Démo, CGU et confidentialité acceptées) : l’accueil invite à vérifier son identité`);
+
+  // ---------- Dossier d'identité ----------
+  await accessibilite();
+  await clic('Commencer');
+  await visible('Vérifier mon identité (niveau 2)');
+  await pause(500);
+  await accessibilite();
+  await saisir('Numéro de la pièce', `cg-1994-${suffixe}`);
+  await clic('Choisir', 2); // « Expire le » (le premier « Choisir » : délivrance, facultative)
+  await saisirDate('01/05/2033');
+  for (const [i, fichier] of photos.entries()) {
+    const cible = await bouton('Ajouter');
+    const [selecteur] = await Promise.all([
+      app.waitForFileChooser({ timeout: 15000 }),
+      (async () => {
+        await toucher(cible);
+        await pause(700);
+        if (i < 2) await clic('Choisir dans la galerie'); // le selfie ouvre directement l'appareil photo
+      })(),
+    ]);
+    await selecteur.accept([fichier]);
+    await pause(1500);
+    await accessibilite();
+  }
+  await capture('app-03-dossier-rempli');
+  await clic('Envoyer mon dossier');
+  await visible('Dossier en cours d’examen', 30000);
+  await capture('app-04-dossier-en-examen');
+  ok('dossier envoyé depuis l’application (CNI, recto, verso, selfie) : « Dossier en cours d’examen »');
+
+  // ---------- Portail EMF : le gestionnaire valide ----------
+  const portail = await (await browser.createBrowserContext()).newPage();
+  await portail.setViewport({ width: 1280, height: 900 });
+  portail.on('pageerror', (e) => erreurs.push(`portail : ${String(e)}`));
+  portail.on('console', (m) => m.type() === 'error' && erreurs.push(`portail : ${m.text()}`));
+  const texte = (t) => portail.waitForFunction((x) => document.body.innerText.replace(/[  ]/g, ' ').includes(x), { timeout: 15000 }, t);
+  await portail.goto(`${BASE}/connexion`, { waitUntil: 'domcontentloaded' });
+  await portail.waitForSelector('input[type=email]');
+  await portail.type('input[type=email]', 'gestionnaire@demo.local');
+  await portail.type('input[type=password]', 'demo1234');
+  await portail.click('button[type=submit]');
+  await portail.waitForFunction(() => document.body.innerText.includes('Bonjour'), { timeout: 15000 });
+  await portail.goto(`${BASE}/emf/clients`, { waitUntil: 'domcontentloaded' });
+  const client = `Awa Grâce ${NOM}`;
+  await texte(client);
+  const examiner = await portail.waitForSelector(`::-p-xpath(//tr[.//strong[normalize-space()="${client}"]]//*[self::button or self::a][normalize-space()="Examiner"])`);
+  await examiner.evaluate((b) => b.click());
+  await texte(`Dossier KYC de ${client}`);
+  await portail.waitForFunction(() => [...document.querySelectorAll('.document-kyc img')].filter((i) => i.complete && i.naturalWidth > 0).length === 3, { timeout: 15000 });
+  await portail.$$eval('.liste-verifications input[type=checkbox]', (cs) => cs.forEach((c) => !c.checked && c.click()));
+  const compte = `EMFD-A${suffixe}`;
+  await portail.type('::-p-xpath(//label[contains(normalize-space(),"N° du compte d’épargne")]/following-sibling::input)', compte);
+  await (await portail.waitForSelector('::-p-xpath(//button[normalize-space()="Valider le dossier"])')).evaluate((b) => b.click());
+  await texte(`Dossier validé : ${client} passe au niveau 2 et son compte ${compte} est enregistré.`);
+  ok(`portail EMF : le gestionnaire voit les 3 photos envoyées par l’application et valide (compte ${compte})`);
+
+  // ---------- Retour dans l'application, restée ouverte : décision affichée en direct ----------
+  await app.bringToFront();
+  await accessibilite();
+  await visible('NIVEAU 2', 20000);
+  await visible('Compte d’épargne ouvert', 5000);
+  await capture('app-05-niveau-2');
+  await clic('Retour');
+  await pause(800);
+  await accessibilite();
+  await visible(`Compte d’épargne n° ${compte}`);
+  await capture('app-06-accueil-compte-ouvert');
+  ok(`l’application affiche la décision sans être rechargée : niveau 2, compte ${compte} sur l’accueil`);
+} catch (e) {
+  await capture('app-echec').catch(() => {});
+  console.error(`✘ ${e.message}`);
+  console.error(`  capture : ${OUT}app-echec.png`);
+  await browser.close();
+  process.exit(1);
+}
+
+await browser.close();
+if (erreurs.length) {
+  console.error(`\n${erreurs.length} erreur(s) console :\n${erreurs.join('\n')}`);
+  process.exit(1);
+}
+console.log(`\n${resultats.length} étapes réussies, aucune erreur console.`);

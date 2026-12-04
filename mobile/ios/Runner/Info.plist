@@ -6,8 +6,12 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Pour photographier votre pièce d’identité et prendre un selfie, afin que votre établissement vérifie votre identité.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Pour choisir la photo de votre pièce d’identité ou de votre justificatif de domicile.</string>
 	<key>CFBundleDisplayName</key>
-	<string>Ntemo Mobile</string>
+	<string>NTÊMO Fin</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

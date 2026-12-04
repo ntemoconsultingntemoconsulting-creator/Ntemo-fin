@@ -1310,6 +1310,35 @@ Ouvrir `/admin` en grand écran, en 1280 px et sur téléphone, en clair et en s
 
 ---
 
+## L'application mobile, lot 1 : inscription et identité (05/12/2026)
+
+L'application Flutter (`mobile/`) n'est plus une maquette : un client peut s'inscrire et faire vérifier son identité, et le portail EMF reçoit son dossier.
+
+### Le circuit complet
+1. **Connexion par SMS** (Firebase Auth, numéro congolais saisi librement : « 06 123 45 67 »). Le premier passage crée le compte.
+2. **Inscription** : le client choisit son EMF parmi les EMF actifs, puis donne son identité. Il lit et accepte les **CGU** et la **politique de confidentialité publiées** dans l'administration. Le serveur (`clientInscrire`) contrôle tout (majorité, EMF actif, versions publiées, code de parrainage, numéro déjà utilisé), crée la fiche au **niveau 1** et enregistre les consentements et le journal.
+3. **Vérification d'identité** : photos de la pièce et selfie. Elles partent dans Storage, sous `kyc/{emf}/{client}/{dossier}/`, puis le dossier est envoyé (`clientSoumettreKyc`). Le serveur vérifie que chaque photo a bien été reçue.
+4. **Portail EMF** : le dossier apparaît dans « Dossiers à traiter », avec les photos. Le gestionnaire valide et saisit le numéro du compte d'épargne.
+5. **Retour dans l'application**, sans la recharger : niveau 2, compte d'épargne affiché sur l'accueil. Un refus ou une demande de complément s'affiche avec le motif, et le client peut envoyer un nouveau dossier.
+
+### Les choix de sécurité
+- **Un client n'a aucun droit particulier dans son jeton** (ni rôle, ni EMF). Son EMF est dans sa fiche, ce qui évite qu'il soit pris pour du personnel de l'EMF par les règles.
+- **Le client n'écrit jamais directement** sa fiche ni son dossier : tout passe par le serveur, qui contrôle et journalise. Il peut seulement déposer ses photos dans son propre dossier : images de moins de 5 Mo, qui ne peuvent être ni remplacées ni supprimées.
+- **Les règles vérifiées par l'application** (`mobile/lib/services/regles.dart`) servent seulement à répondre plus vite. Le serveur refait tous les contrôles.
+
+### Ce que le test a révélé
+- **Les écrans ouverts par-dessus l'accueil n'avaient pas accès à la fiche du client.** Le suivi de la session est maintenant placé au-dessus du navigateur. Un test empêche que le problème revienne.
+- **Les libellés des champs n'étaient pas reliés aux champs** : un lecteur d'écran ne savait pas les nommer. C'est corrigé, et le bouton « … » a maintenant un nom.
+- **Dans l'émulateur, le serveur cherchait les photos dans l'ancien bucket** (`.appspot.com`). Le bucket est maintenant indiqué explicitement.
+
+### À faire avant la mise en ligne de l'application
+- **Déployer** les nouvelles fonctions et les règles Firestore (voir plus bas).
+- **SMS réels sur Android** : ajouter les empreintes SHA-1 et SHA-256 de l'application dans la console Firebase, puis télécharger de nouveau `google-services.json`. Activer App Check (Play Integrity). Sans cela, la connexion par SMS échoue sur un vrai téléphone.
+- **Publier les vrais CGU et la vraie politique de confidentialité** (relues par le juriste). Tant qu'aucune version n'est publiée, l'application affiche « Inscriptions bientôt ouvertes ».
+- **Lot suivant** : solde et historique, dépôts et retraits, coffres, tontines et collectes.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -1339,6 +1368,18 @@ Comptes de démonstration (`@demo.local`) :
 - `auditeur`. L'interface des émulateurs (http://127.0.0.1:4000) permet de voir les données.
 
 > En mode émulateur, évitez d'ouvrir plus de 2 ou 3 onglets de l'application en même temps. L'émulateur fonctionne en HTTP/1.1, et Chrome limite à 6 les connexions simultanées vers un même serveur : au-delà, les lectures restent bloquées. Ce problème n'existe pas en production, où Firestore utilise HTTP/2.
+
+### Lancer l'application mobile sur les émulateurs
+
+```bash
+cd mobile
+flutter run --dart-define=EMULATEURS=true                     # simulateur Android (voit l'ordinateur en 10.0.2.2)
+flutter run -d web-server --web-port 5180 --dart-define=EMULATEURS=true   # dans le navigateur
+```
+- **Bandeau « MODE TEST »** : il s'affiche sur l'écran de connexion. Le mode émulateur est refusé hors du mode debug.
+- **Code SMS** : il n'y a pas de vrai SMS. Le code se lit dans l'interface des émulateurs (http://127.0.0.1:4000/auth).
+- **Vrai téléphone** : ajouter `--dart-define=EMULATEUR_HOTE=<adresse IP de l'ordinateur>`. Les émulateurs doivent alors écouter sur le réseau (`"host": "0.0.0.0"` dans `firebase.json`, en local seulement).
+- **Contrôles** : `flutter analyze` et `flutter test`.
 
 ### Rejouer les parcours dans le navigateur
 
@@ -1370,6 +1411,9 @@ node parcours-taches.mjs
 node parcours-regles-tontine.mjs
 node parcours-personnel.mjs
 node parcours-journal.mjs   # altère volontairement le journal : recharger les données ensuite
+# L'application mobile (inscription → dossier → validation dans le portail) :
+node parcours-mobile-client.mjs   # appels de l'application, cas d'erreur compris
+node parcours-app-mobile.mjs      # la vraie application Flutter, lancée en web sur le port 5180
 # Enfin, après avoir rechargé les données (registre et émulateurs) : il attend les premiers numéros d'avoir
 node parcours-reglement-avoirs.mjs
 ```

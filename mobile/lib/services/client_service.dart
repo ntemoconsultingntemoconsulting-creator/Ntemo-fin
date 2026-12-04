@@ -1,0 +1,116 @@
+import 'dart:typed_data';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+
+import '../models/client.dart';
+import 'environnement.dart';
+import 'regles.dart';
+
+/// Erreur à montrer telle quelle au client.
+class ErreurApp implements Exception {
+  final String message;
+  const ErreurApp(this.message);
+  @override
+  String toString() => message;
+}
+
+/// Tous les échanges de l'application avec NTÊMO. Le client n'écrit jamais directement dans
+/// Firestore : il passe par les fonctions du serveur, qui contrôlent et journalisent.
+class ClientService {
+  ClientService._();
+  static final instance = ClientService._();
+
+  FirebaseFirestore get _db => FirebaseFirestore.instance;
+  String get _uid {
+    final u = FirebaseAuth.instance.currentUser;
+    if (u == null) throw const ErreurApp('Session expirée : reconnectez-vous.');
+    return u.uid;
+  }
+
+  Future<Map<String, dynamic>> _appeler(String nom, [Map<String, dynamic>? donnees]) async {
+    try {
+      final r = await fonctions().httpsCallable(nom).call<Map<String, dynamic>>(donnees ?? {});
+      return Map<String, dynamic>.from(r.data);
+    } on FirebaseFunctionsException catch (e) {
+      throw ErreurApp(_messageServeur(e));
+    }
+  }
+
+  String _messageServeur(FirebaseFunctionsException e) {
+    switch (e.code) {
+      case 'unavailable':
+      case 'deadline-exceeded':
+        return 'Connexion impossible. Vérifiez votre accès à Internet puis réessayez.';
+      case 'internal':
+        return 'Une erreur est survenue. Réessayez dans un instant.';
+      default:
+        return e.message?.isNotEmpty == true ? e.message! : 'Une erreur est survenue.';
+    }
+  }
+
+  // ---------- Lecture en direct ----------
+
+  /// Fiche du client connecté ; null tant qu'il n'est pas inscrit.
+  Stream<FicheClient?> fiche(String uid) => _db
+      .doc('utilisateurs/$uid')
+      .snapshots()
+      .map((d) => d.exists ? FicheClient.depuis(d) : null);
+
+  /// Dossiers KYC du client, du plus récent au plus ancien.
+  Stream<List<DossierKyc>> dossiers(String uid) => _db
+      .collection('dossiers_kyc')
+      .where('utilisateur_id', isEqualTo: uid)
+      .snapshots()
+      .map((s) {
+        final l = s.docs.map(DossierKyc.depuis).toList();
+        l.sort((a, b) => (b.soumisLe ?? DateTime(9999)).compareTo(a.soumisLe ?? DateTime(9999)));
+        return l;
+      });
+
+  /// Versions publiées des documents à accepter à l'inscription.
+  Future<Map<String, DocumentLegal>> documentsInscription() async {
+    final s = await _db
+        .collection('documents_legaux')
+        .where('statut', isEqualTo: 'PUBLIE')
+        .where('type', whereIn: ['CGU', 'CONFIDENTIALITE'])
+        .get();
+    return {for (final d in s.docs.map(DocumentLegal.depuis)) d.type: d};
+  }
+
+  // ---------- Actions (Cloud Functions) ----------
+
+  Future<List<EmfPublic>> emfDisponibles() async {
+    final r = await _appeler('clientEmfDisponibles');
+    return (r['emf'] as List).map((x) => EmfPublic.depuis(Map<String, dynamic>.from(x as Map))).toList();
+  }
+
+  Future<void> inscrire(Map<String, dynamic> formulaire) => _appeler('clientInscrire', formulaire);
+
+  /// Identifiant d'un nouveau dossier, choisi avant l'envoi des photos (elles sont rangées sous ce nom).
+  String nouveauDossierId() => _db.collection('dossiers_kyc').doc().id;
+
+  /// Envoie une photo dans le dossier, puis renvoie son emplacement.
+  /// [nom] : nom du fichier d'origine (son extension donne le format) ; [octets] : la photo.
+  Future<String> envoyerPhoto({required String emfId, required String dossierId, required String type, required String nom, required Uint8List octets}) async {
+    final mime = typeImage(nom);
+    if (mime == null) throw const ErreurApp('Format de photo non accepté (JPEG, PNG, WebP ou HEIC).');
+    if (octets.length >= tailleMaxPhoto) throw const ErreurApp('Photo trop lourde (5 Mo maximum). Reprenez-la.');
+    final ext = mime.split('/').last;
+    final chemin = 'kyc/$emfId/$_uid/$dossierId/${type.toLowerCase()}.$ext';
+    try {
+      await FirebaseStorage.instance.ref(chemin).putData(octets, SettableMetadata(contentType: mime));
+    } on FirebaseException catch (e) {
+      throw ErreurApp(e.code == 'unauthorized'
+          ? 'Envoi refusé. Cette photo a peut-être déjà été envoyée : recommencez le dossier.'
+          : 'Envoi de la photo impossible. Vérifiez votre connexion puis réessayez.');
+    }
+    return chemin;
+  }
+
+  Future<void> soumettreKyc(Map<String, dynamic> dossier) => _appeler('clientSoumettreKyc', dossier);
+
+  Future<void> deconnecter() => FirebaseAuth.instance.signOut();
+}

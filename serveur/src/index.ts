@@ -10,6 +10,7 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall, onRequest, type CallableOptions, type CallableRequest } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
@@ -29,6 +30,7 @@ import {
   peutSuperviser,
   type Jeton,
 } from './acces.ts';
+import { ErreurClient, telephoneLisible, validerDossierKyc, validerInscription } from './clients.ts';
 import { executerValidationApprouvee, ouvrirCompteEpargneClient, type DemandeValidationEntree } from './automatisations.ts';
 import { creerPool, creerPoolCloudSql, type Pool } from './base.ts';
 import { analyserLbcEmf, criblerClients } from './lbc.ts';
@@ -126,6 +128,7 @@ function appel<T>(fn: (req: CallableRequest<Record<string, unknown>>) => Promise
       if (e instanceof HttpsError) throw e;
       if (e instanceof AccesRefuse) throw new HttpsError('permission-denied', e.message);
       if (e instanceof ErreurPersonnel) throw new HttpsError('invalid-argument', e.message);
+      if (e instanceof ErreurClient) throw new HttpsError('invalid-argument', e.message);
       // Règle métier refusée (écart non justifié, journée clôturée…) : le message est fait pour l'utilisateur.
       if (e instanceof ErreurRegistre) throw new HttpsError('failed-precondition', e.message);
       console.error(e);
@@ -778,6 +781,192 @@ export const personnelConfirmerAcces = appel(async (req) => {
     return { statut: 'ACTIF' };
   }
   return { statut: snap.data()?.statut ?? null };
+});
+
+// ---------------------------------------------------------------- Clients de l'application mobile [KYC-01..05, KYC-08]
+// Un client se connecte par son numéro de téléphone (Firebase Auth). Il n'a aucun claim : ni rôle, ni
+// emf_id (sinon les règles le prendraient pour du personnel de son EMF). Il n'écrit rien directement
+// dans Firestore : l'inscription et le dépôt du dossier passent par ces fonctions, qui vérifient tout
+// et journalisent. Le portail EMF voit ensuite le client et son dossier, et décide.
+
+interface ClientConnecte {
+  uid: string;
+  /** Numéro vérifié par Firebase Auth, au format E.164 (+242…). */
+  telephone: string;
+}
+
+function lireClient(auth: CallableRequest['auth']): ClientConnecte {
+  const j = lireJeton(auth);
+  if (j.roles.length > 0 || j.emf_id) throw new AccesRefuse('Réservé aux clients de l’application mobile.');
+  const tel = auth?.token.phone_number;
+  if (typeof tel !== 'string' || !/^\+\d{8,15}$/.test(tel)) throw new AccesRefuse('Numéro de téléphone non vérifié.');
+  return { uid: j.uid, telephone: tel };
+}
+
+/** Écrit une entrée du journal d'audit dont l'acteur est un client (dans la transaction fournie). */
+function journalClient(
+  lot: FirebaseFirestore.Transaction,
+  ref: FirebaseFirestore.DocumentReference,
+  c: ClientConnecte,
+  emfId: string,
+  action: string,
+  objetType: string,
+  objetId: string,
+  apres: unknown,
+) {
+  lot.set(ref, {
+    horodatage: FieldValue.serverTimestamp(),
+    acteur_type: 'CLIENT',
+    acteur_id: c.uid,
+    action,
+    objet_type: objetType,
+    objet_id: objetId,
+    valeur_avant: null,
+    valeur_apres: apres,
+    emf_id: emfId,
+  });
+}
+
+/** EMF partenaires ouverts aux inscriptions : informations publiques seulement. */
+export const clientEmfDisponibles = appel(async (req) => {
+  lireClient(req.auth);
+  const snap = await getFirestore().collection('emf').where('statut', '==', 'ACTIF').get();
+  return {
+    emf: snap.docs
+      .map((d) => {
+        const e = d.data();
+        return { id: d.id, sigle: e.sigle ?? d.id, raison_sociale: e.raison_sociale ?? '', ville: e.ville ?? null, numero_agrement_cobac: e.numero_agrement_cobac ?? null };
+      })
+      .sort((a, b) => String(a.sigle).localeCompare(String(b.sigle), 'fr')),
+  };
+});
+
+/**
+ * Inscription d'un client après la vérification de son numéro : fiche, acceptation des CGU et de la
+ * politique de confidentialité (versions publiées), niveau KYC 1 (téléphone vérifié).
+ */
+export const clientInscrire = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const v = validerInscription(req.data ?? {}, aujourdhuiBrazzaville());
+  const db = getFirestore();
+  const telephone = telephoneLisible(c.telephone);
+
+  const emf = await db.doc(`emf/${v.emf_id}`).get();
+  if (!emf.exists || emf.data()?.statut !== 'ACTIF') throw new HttpsError('failed-precondition', 'Cet EMF n’accepte pas d’inscriptions.');
+  for (const [type, id] of Object.entries(v.acceptations)) {
+    const d = await db.doc(`documents_legaux/${id}`).get();
+    if (!d.exists || d.data()?.type !== type || d.data()?.statut !== 'PUBLIE') {
+      throw new HttpsError('failed-precondition', 'Les conditions ont changé : relisez-les et acceptez la version en vigueur.');
+    }
+  }
+  if (v.code_parrainage) {
+    const amb = await db.doc(`ambassadeurs/${v.code_parrainage}`).get();
+    if (!amb.exists || amb.data()?.statut !== 'ACTIF') throw new HttpsError('invalid-argument', 'Code de parrainage inconnu.');
+  }
+  const memeNumero = await db.collection('utilisateurs').where('telephone', '==', telephone).limit(1).get();
+  if (!memeNumero.empty && memeNumero.docs[0].id !== c.uid) throw new HttpsError('already-exists', 'Un compte existe déjà pour ce numéro.');
+
+  const fiche = db.doc(`utilisateurs/${c.uid}`);
+  const journal = db.collection('journal_audit').doc();
+  await db.runTransaction(async (t) => {
+    if ((await t.get(fiche)).exists) throw new HttpsError('already-exists', 'Votre compte est déjà créé.');
+    t.create(fiche, {
+      emf_id: v.emf_id,
+      telephone,
+      email: null,
+      nom: v.nom,
+      prenoms: v.prenoms,
+      date_naissance: v.date_naissance,
+      sexe: v.sexe,
+      adresse: null,
+      ville: v.ville,
+      quartier: v.quartier,
+      profession: v.profession,
+      langue: v.langue,
+      niveau_kyc: 1,
+      statut: 'EN_INSCRIPTION',
+      compte_epargne: null,
+      dernier_dossier_kyc: null,
+      parrainage: v.code_parrainage ? { type: 'AMBASSADEUR', code: v.code_parrainage } : null,
+      created_at: FieldValue.serverTimestamp(),
+      updated_at: FieldValue.serverTimestamp(),
+      updated_by: c.uid,
+      audit_id: journal.id,
+    });
+    for (const [type, id] of Object.entries(v.acceptations)) {
+      t.create(db.collection('consentements').doc(), {
+        utilisateur_id: c.uid,
+        type,
+        document_legal_id: id,
+        accepte: true,
+        date: FieldValue.serverTimestamp(),
+        canal: 'APP',
+      });
+    }
+    journalClient(t, journal, c, v.emf_id, 'CLIENT_INSCRIT', 'CLIENT', c.uid, {
+      emf_id: v.emf_id,
+      nom: v.nom,
+      prenoms: v.prenoms,
+      ville: v.ville,
+      documents_acceptes: v.acceptations,
+      parrainage: v.code_parrainage,
+    });
+  });
+  return { uid: c.uid, statut: 'EN_INSCRIPTION', niveau_kyc: 1 };
+});
+
+/**
+ * Dépôt du dossier de vérification d'identité (niveau 2 ou 3). Les photos sont déjà dans Storage,
+ * sous kyc/{emfId}/{uid}/{dossierId}/. Le dossier arrive dans la file « à traiter » du portail EMF.
+ */
+export const clientSoumettreKyc = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const db = getFirestore();
+  const fiche = await db.doc(`utilisateurs/${c.uid}`).get();
+  if (!fiche.exists) throw new HttpsError('failed-precondition', 'Terminez d’abord votre inscription.');
+  const f = fiche.data()!;
+  if (['BLOQUE', 'SUSPENDU', 'CLOTURE'].includes(f.statut)) throw new HttpsError('failed-precondition', 'Votre compte ne permet pas cette demande. Contactez le support.');
+  const v = validerDossierKyc(req.data ?? {}, { uid: c.uid, emfId: f.emf_id, niveauActuel: Number(f.niveau_kyc ?? 0), jour: aujourdhuiBrazzaville() });
+
+  const enCours = await db.collection('dossiers_kyc').where('utilisateur_id', '==', c.uid).where('statut', '==', 'SOUMIS').limit(1).get();
+  if (!enCours.empty) throw new HttpsError('failed-precondition', 'Un dossier est déjà en cours d’examen par votre EMF.');
+  // Bucket nommé explicitement : l'émulateur des fonctions annonce par défaut l'ancien « .appspot.com ».
+  const bucket = getStorage().bucket(`${process.env.GCLOUD_PROJECT}.firebasestorage.app`);
+  for (const d of v.documents) {
+    const [existe] = await bucket.file(d.chemin).exists();
+    if (!existe) throw new HttpsError('failed-precondition', 'Une photo n’a pas été reçue. Renvoyez-la puis réessayez.');
+  }
+
+  const dossier = db.doc(`dossiers_kyc/${v.dossier_id}`);
+  const journal = db.collection('journal_audit').doc();
+  await db.runTransaction(async (t) => {
+    if ((await t.get(dossier)).exists) throw new HttpsError('already-exists', 'Ce dossier a déjà été envoyé.');
+    t.create(dossier, {
+      utilisateur_id: c.uid,
+      emf_id: f.emf_id,
+      niveau_demande: v.niveau_demande,
+      type_piece: v.type_piece,
+      numero_piece: v.numero_piece,
+      date_delivrance: v.date_delivrance,
+      date_expiration: v.date_expiration,
+      documents: v.documents,
+      statut: 'SOUMIS',
+      motif: null,
+      revu_par: null,
+      revu_le: null,
+      soumis_le: FieldValue.serverTimestamp(),
+      updated_at: FieldValue.serverTimestamp(),
+      updated_by: c.uid,
+      audit_id: journal.id,
+    });
+    journalClient(t, journal, c, f.emf_id, 'CLIENT_KYC_SOUMIS', 'CLIENT_KYC', c.uid, {
+      dossier_id: v.dossier_id,
+      niveau_demande: v.niveau_demande,
+      type_piece: v.type_piece,
+      documents: v.documents.map((d) => d.type),
+    });
+  });
+  return { dossier_id: v.dossier_id, statut: 'SOUMIS' };
 });
 
 // ---------------------------------------------------------------- Automatisations KYC, double validation & LBC

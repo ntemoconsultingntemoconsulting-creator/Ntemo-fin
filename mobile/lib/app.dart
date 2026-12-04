@@ -1,17 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/app_theme.dart';
-import 'navigation/main_navigation.dart';
+import 'screens/auth/porte_entree.dart';
+import 'services/session.dart';
 
 class NtemoApp extends StatelessWidget {
-  const NtemoApp({super.key});
+  final Widget home;
+
+  /// Ce qui entoure le navigateur : la session en direct, ou une session figée dans les tests.
+  final Widget Function(Widget navigateur) portee;
+
+  const NtemoApp({super.key, this.home = const PorteEntree(), this.portee = _sessionEnDirect});
+
+  static Widget _sessionEnDirect(Widget navigateur) => SessionPortee(child: navigateur);
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Ntemo',
+      title: 'NTÊMO Fin',
       theme: AppTheme.light,
-      home: const MainNavigation(),
+      locale: const Locale('fr'),
+      supportedLocales: const [Locale('fr')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: home,
+      builder: (context, navigateur) => portee(navigateur!),
     );
   }
 }

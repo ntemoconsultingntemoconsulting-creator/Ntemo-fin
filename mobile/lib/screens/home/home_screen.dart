@@ -5,6 +5,8 @@ import '../savings/save_screen.dart';
 import '../vaults/vaults_screen.dart';
 import '../tontines/tontine_screen.dart';
 import '../contributions/contributions_screen.dart';
+import '../identity/identity_screen.dart';
+import '../../services/session.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -13,10 +15,13 @@ class HomeScreen extends StatelessWidget {
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 
   @override
-  Widget build(BuildContext context) => AppScrollPage(
+  Widget build(BuildContext context) {
+    final session = SessionClient.of(context);
+    final f = session.fiche;
+    return AppScrollPage(
     title: 'Accueil',
     children: [
-      const Text('Bienvenue', style: TextStyle(
+      Text('Bonjour ${f.prenoms.split(' ').first}', style: const TextStyle(
         fontSize: 22, color: AppColors.navy, fontWeight: FontWeight.w800,
       )),
       const Text('Votre épargne, vos projets, notre priorité.',
@@ -33,9 +38,15 @@ class HomeScreen extends StatelessWidget {
           Expanded(child: _BalancePlaceholder(label: 'Dans les coffres')),
         ]),
         vGap(8),
-        const Text('Fonds détenus par votre établissement financier.',
-          style: TextStyle(color: Colors.white70, fontSize: 10)),
+        Text(f.numeroCompte == null
+            ? 'Fonds détenus par votre établissement financier.'
+            : 'Compte d’épargne n° ${f.numeroCompte}, détenu par votre établissement.',
+          style: const TextStyle(color: Colors.white70, fontSize: 10)),
       ]), color: AppColors.navy),
+      if (f.niveauKyc < 2) ...[
+        vGap(12),
+        _bandeauIdentite(context, session),
+      ],
       sectionTitle('Accès rapides'),
       Row(children: [
         _quick(context, Icons.savings_outlined, 'Épargner', const SaveScreen()),
@@ -57,6 +68,28 @@ class HomeScreen extends StatelessWidget {
       )),
     ],
   );
+  }
+
+  /// Tant que l'identité n'est pas vérifiée, le compte d'épargne n'est pas ouvert : on le dit.
+  Widget _bandeauIdentite(BuildContext context, SessionClient session) {
+    final d = session.dernierDossier;
+    final (titre, texte, action) = session.dossierEnExamen
+        ? ('Dossier en cours d’examen', 'Votre établissement vérifie votre identité.', 'Voir')
+        : d != null && d.statut == 'A_COMPLETER'
+            ? ('Dossier à compléter', d.motif ?? 'Votre établissement demande un complément.', 'Compléter')
+            : d != null && d.statut == 'REFUSE'
+                ? ('Dossier refusé', d.motif ?? 'Envoyez un nouveau dossier.', 'Recommencer')
+                : ('Vérifiez votre identité', 'Pièce d’identité et selfie : votre compte d’épargne sera ouvert par votre établissement.', 'Commencer');
+    return appCard(Row(children: [
+      const Icon(Icons.verified_user_outlined, color: AppColors.blue),
+      const SizedBox(width: 10),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(titre, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+        Text(texte, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+      ])),
+      TextButton(onPressed: () => _open(context, const IdentityScreen()), child: Text(action)),
+    ]), color: const Color(0xFFEAF0F8));
+  }
 
   Widget _quick(BuildContext context, IconData icon, String title, Widget page) =>
     Expanded(child: InkWell(

@@ -9,6 +9,7 @@ import '../screens/withdrawals/withdraw_screen.dart';
 import '../screens/identity/identity_screen.dart';
 import '../screens/security/security_screen.dart';
 import '../screens/agent/agent_screen.dart';
+import '../services/client_service.dart';
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
@@ -41,6 +42,26 @@ class _MainNavigationState extends State<MainNavigation> {
           _menuItem(sheetContext, Icons.verified_user_outlined, 'Vérification d’identité', const IdentityScreen()),
           _menuItem(sheetContext, Icons.security_outlined, 'Sécurité du compte', const SecurityScreen()),
           _menuItem(sheetContext, Icons.point_of_sale_outlined, 'Espace agent', const AgentScreen()),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.logout, color: AppColors.navy),
+            title: const Text('Se déconnecter'),
+            onTap: () async {
+              Navigator.pop(sheetContext);
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: const Text('Se déconnecter ?'),
+                  content: const Text('Il faudra un nouveau code SMS pour revenir.'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+                    FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Se déconnecter')),
+                  ],
+                ),
+              );
+              if (ok == true) await ClientService.instance.deconnecter();
+            },
+          ),
         ]),
       ),
     );
@@ -75,6 +96,7 @@ class _MainNavigationState extends State<MainNavigation> {
       backgroundColor: AppColors.navy,
       foregroundColor: Colors.white,
       onPressed: _showMore,
+      tooltip: 'Plus d’options',
       child: const Icon(Icons.more_horiz),
     ),
   );

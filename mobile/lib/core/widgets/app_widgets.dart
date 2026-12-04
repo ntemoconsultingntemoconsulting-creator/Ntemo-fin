@@ -189,3 +189,71 @@ class EmptyState extends StatelessWidget {
     ]),
   );
 }
+
+/// Champ de saisie relié à un contrôleur, avec validation, pour les vrais formulaires.
+Widget appTextField(
+  String title, {
+  required TextEditingController controller,
+  String hint = '',
+  TextInputType type = TextInputType.text,
+  TextCapitalization capitalization = TextCapitalization.none,
+  String? Function(String?)? validator,
+  int? maxLength,
+  bool enabled = true,
+  Key? key,
+}) =>
+    Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      // Libellé et champ fusionnés : le lecteur d'écran annonce le champ par son nom.
+      child: MergeSemantics(child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          appLabel(title),
+          TextFormField(
+            key: key,
+            controller: controller,
+            keyboardType: type,
+            textCapitalization: capitalization,
+            validator: validator,
+            maxLength: maxLength,
+            enabled: enabled,
+            decoration: appInputDecoration(hint),
+          ),
+        ],
+      )),
+    );
+
+InputDecoration appInputDecoration(String hint) => InputDecoration(
+      hintText: hint,
+      counterText: '',
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.line),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.line),
+      ),
+    );
+
+/// Bandeau d'erreur rouge, lisible, sous un formulaire.
+Widget appErreur(String? message) => message == null
+    ? const SizedBox.shrink()
+    : Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFDECEC),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFF3B9B9)),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.error_outline, color: Color(0xFFB3261E), size: 18),
+          const SizedBox(width: 8),
+          Expanded(child: Text(message, style: const TextStyle(color: Color(0xFF8C1D18), fontSize: 12))),
+        ]),
+      );
