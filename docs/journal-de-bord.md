@@ -14,7 +14,7 @@ Le plan général (12 étapes pour l'interface web) se trouve dans [analyse-mode
 | 2 | EMF partenaires : fiche, paramètres, plafonds KYC, frais, agences, comptes, convention | ✅ Terminée |
 | 3 | Offres et commissions, TVA, documents légaux, FAQ, annonces | ✅ Terminée |
 | 4 | Clients et KYC dans le portail EMF (avec ouverture automatique du compte dans le registre) | ✅ Terminée |
-| 5 | Registre financier (cœur PostgreSQL, Cloud Functions, comptes, supervision, accès auditeur, dépôts au guichet, confirmations signées des opérateurs) | 🟡 Serveur en ligne le 04/12/2026 (offre Blaze, Cloud SQL) ; reste la vérification sur le vrai site et les secrets des opérateurs |
+| 5 | Registre financier (cœur PostgreSQL, Cloud Functions, comptes, supervision, accès auditeur, dépôts au guichet, confirmations signées des opérateurs) | 🟡 En ligne depuis le 04/12/2026 (serveur, registre Cloud SQL, site web) ; restent les secrets des opérateurs |
 | 6 | Tontines et collectes : moteur, supervision EMF, litiges | ✅ Terminée (lecture ; création depuis l'application mobile) |
 | 7 | Validations à deux personnes dans le portail EMF (et exécution automatique au registre) | ✅ Terminée |
 | 8 | Réclamations : support NTÊMO et escalade à l'EMF | ✅ Terminée |
@@ -1284,6 +1284,8 @@ Ouvrir `/admin` en grand écran, en 1280 px et sur téléphone, en clair et en s
   Coût affiché : environ 0,01 $ par heure.
 - **Base** `ntemo`, nom de connexion `project-11ec6340-9952-4350-aed:africa-south1:ntemo-registre`.
 - **Serveur** : 49 Cloud Functions, toutes en africa-south1 sauf le réveil de nuit (voir plus bas).
+- **Registre** : les 5 fichiers SQL ont été appliqués avec `outils/migrer.ts`.
+- **Site web** : en ligne sur https://project-11ec6340-9952-4350-aed.web.app (Firebase Hosting). Le tableau de bord lit le vrai registre, qui est encore vide.
 
 ### Comment le serveur joint le registre
 - **En ligne**, le serveur passe par le **connecteur Cloud SQL** : la connexion est chiffrée, et l'accès est accordé au compte de service du serveur (rôle « Client Cloud SQL »). Aucun réseau n'est ouvert sur l'instance.
@@ -1301,7 +1303,6 @@ Ouvrir `/admin` en grand écran, en 1280 px et sur téléphone, en clair et en s
 - **Au premier déploiement**, les fonctions déclenchées par Firestore ou Pub/Sub échouent, le temps que Google donne ses droits au service Eventarc. Il suffit de les redéployer après quelques minutes.
 
 ### Ce qui reste
-- **Créer les tables** du registre avec `outils/migrer.ts`, si ce n'est pas encore fait, puis vérifier sur le vrai site que « Registre hors ligne » a disparu.
 - **Sceller une fois** les anciennes entrées du journal d'audit, depuis le site.
 - **Configurer les secrets des opérateurs** (`WEBHOOK_SECRET_MTN`, `WEBHOOK_SECRET_AIRTEL`) avec les comptes sandbox. D'ici là, les webhooks répondent « indisponible ».
 - **Avant le 3 mars 2027**, passer à un compte de facturation payant, sinon les services s'arrêtent.
@@ -1426,3 +1427,15 @@ firebase deploy --only storage --project project-11ec6340-9952-4350-aed --accoun
    firebase deploy --only functions --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com
    ```
 3. Pour changer le mot de passe du registre, le modifier d'abord dans Cloud SQL. Ensuite, lancer `firebase functions:secrets:set REGISTRE_MDP` (avec les mêmes `--project` et `--account`), puis redéployer.
+
+### Mettre le site web en ligne (Firebase Hosting)
+
+```bash
+firebase deploy --only hosting --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com
+```
+- **Construction** : le site est d'abord construit (`npm --prefix web run build`), puis publié depuis `web/dist`. Il est servi à l'adresse https://project-11ec6340-9952-4350-aed.web.app.
+- **Liens directs** : toutes les adresses renvoient vers `index.html`, ce qui permet d'ouvrir directement un lien comme `/admin/tableau`.
+- **Cache** : les pages ne sont jamais gardées en cache, pour qu'une nouvelle version s'affiche tout de suite. Les fichiers de `/assets/`, dont le nom change à chaque version, sont gardés en cache un an.
+- **Sécurité** : en-têtes `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, HSTS et `Permissions-Policy`. Une politique de sécurité du contenu (CSP) reste à ajouter.
+- **Retour en arrière** : depuis la console Firebase, rubrique Hosting, puis Historique des versions.
+
