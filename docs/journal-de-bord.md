@@ -14,7 +14,7 @@ Le plan général (12 étapes pour l'interface web) se trouve dans [analyse-mode
 | 2 | EMF partenaires : fiche, paramètres, plafonds KYC, frais, agences, comptes, convention | ✅ Terminée |
 | 3 | Offres et commissions, TVA, documents légaux, FAQ, annonces | ✅ Terminée |
 | 4 | Clients et KYC dans le portail EMF (avec ouverture automatique du compte dans le registre) | ✅ Terminée |
-| 5 | Registre financier (cœur PostgreSQL, Cloud Functions, comptes, supervision, accès auditeur, dépôts au guichet, confirmations signées des opérateurs) | 🟡 Terminée côté web et local (mise en ligne Blaze / Cloud SQL à venir) |
+| 5 | Registre financier (cœur PostgreSQL, Cloud Functions, comptes, supervision, accès auditeur, dépôts au guichet, confirmations signées des opérateurs) | 🟡 Serveur en ligne le 04/12/2026 (offre Blaze, Cloud SQL) ; reste la vérification sur le vrai site et les secrets des opérateurs |
 | 6 | Tontines et collectes : moteur, supervision EMF, litiges | ✅ Terminée (lecture ; création depuis l'application mobile) |
 | 7 | Validations à deux personnes dans le portail EMF (et exécution automatique au registre) | ✅ Terminée |
 | 8 | Réclamations : support NTÊMO et escalade à l'EMF | ✅ Terminée |
@@ -1271,6 +1271,44 @@ Ouvrir `/admin` en grand écran, en 1280 px et sur téléphone, en clair et en s
 
 ---
 
+## La mise en ligne du serveur (04/12/2026)
+
+### Ce qui est en place
+- **Offre Blaze** activée, avec un budget d'alerte de 10 $ par mois. Ce budget envoie un e-mail mais **ne bloque pas les dépenses**. Essai Google Cloud : 300 $ de crédit, valables jusqu'au **3 mars 2027** environ.
+- **Storage** : bucket `project-11ec6340-9952-4350-aed.firebasestorage.app`, en **africa-south1**, avec nos règles publiées. Storage est autorisé à lire Firestore pour les règles des pièces jointes.
+- **Cloud SQL** : instance `ntemo-registre`, avec ces réglages :
+  - **édition et version** : Enterprise, PostgreSQL 18 ;
+  - **machine** : db-f1-micro (1 vCPU partagé), 10 Go de SSD, une seule zone, en **africa-south1** ;
+  - **sauvegardes** : quotidiennes, avec récupération à un instant donné ;
+  - **sécurité** : protection contre la suppression, connexions SSL uniquement, IP publique **sans aucun réseau autorisé**.
+  Coût affiché : environ 0,01 $ par heure.
+- **Base** `ntemo`, nom de connexion `project-11ec6340-9952-4350-aed:africa-south1:ntemo-registre`.
+- **Serveur** : 49 Cloud Functions, toutes en africa-south1 sauf le réveil de nuit (voir plus bas).
+
+### Comment le serveur joint le registre
+- **En ligne**, le serveur passe par le **connecteur Cloud SQL** : la connexion est chiffrée, et l'accès est accordé au compte de service du serveur (rôle « Client Cloud SQL »). Aucun réseau n'est ouvert sur l'instance.
+- **Le nom de l'instance** est dans `serveur/.env.project-11ec6340-9952-4350-aed`, qui ne contient aucun secret.
+- **Le mot de passe** est dans **Secret Manager**, sous le nom `REGISTRE_MDP`. Il n'est écrit nulle part dans le code.
+- **En local**, rien ne change : `REGISTRE_URL` est écrite par `outils/pg-dev.ts` dans `serveur/.env.local`.
+
+### Les pièges rencontrés
+- **L'essai gratuit de Cloud SQL (30 jours)** crée une grosse instance Enterprise Plus, qui devient très chère, ou s'arrête, à la fin de l'essai. Il faut passer par « Instances », puis « Créer une instance », choisir l'édition **Enterprise** et le préréglage **Bac à sable**, puis réduire la machine.
+- **Cloud Scheduler n'existe pas en africa-south1.** L'analyse de nuit est donc coupée en deux :
+  - `lbcReveilNuit`, en **europe-west1**, publie à 2 h (heure de Brazzaville) un signal vide sur le sujet Pub/Sub `lbc-analyse-nuit` ;
+  - `lbcAnalyserNuit`, en **africa-south1**, reçoit ce signal et fait l'analyse.
+  Aucune donnée ne passe par l'Europe, et le réveil n'a pas accès au mot de passe.
+- **Le compte de service du serveur** (`990796794350-compute@developer.gserviceaccount.com`) **n'avait aucun rôle** : l'organisation Google bloque les droits automatiques. Nous lui avons donné **Éditeur** et **Client Cloud SQL**. Le rôle Éditeur est large : il est à réduire plus tard, avec un compte de service dédié.
+- **Au premier déploiement**, les fonctions déclenchées par Firestore ou Pub/Sub échouent, le temps que Google donne ses droits au service Eventarc. Il suffit de les redéployer après quelques minutes.
+
+### Ce qui reste
+- **Créer les tables** du registre avec `outils/migrer.ts`, si ce n'est pas encore fait, puis vérifier sur le vrai site que « Registre hors ligne » a disparu.
+- **Sceller une fois** les anciennes entrées du journal d'audit, depuis le site.
+- **Configurer les secrets des opérateurs** (`WEBHOOK_SECRET_MTN`, `WEBHOOK_SECRET_AIRTEL`) avec les comptes sandbox. D'ici là, les webhooks répondent « indisponible ».
+- **Avant le 3 mars 2027**, passer à un compte de facturation payant, sinon les services s'arrêtent.
+- **Réduire les droits** du compte de service du serveur.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -1366,3 +1404,25 @@ firebase deploy --only firestore:rules,firestore:indexes --project project-11ec6
 # Storage : uniquement après le passage à l'offre Blaze et l'activation de Storage dans la console
 firebase deploy --only storage --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com
 ```
+
+### Mettre le serveur en ligne
+
+1. Si le dossier `serveur/sql/` a reçu un nouveau fichier, l'appliquer au registre en ligne. Il faut deux terminaux.
+
+   **Terminal 1** : ouvrir le tunnel, puis le laisser ouvert.
+   ```bash
+   cloud-sql-proxy --port 5434 --token "$(gcloud auth print-access-token --account testnetdeveloper61@gmail.com)" project-11ec6340-9952-4350-aed:africa-south1:ntemo-registre
+   ```
+
+   **Terminal 2** : appliquer les fichiers.
+   ```bash
+   cd serveur
+   read -rsp "Mot de passe postgres : " PGPASSWORD; echo; export PGPASSWORD
+   REGISTRE_URL="postgresql://postgres@127.0.0.1:5434/ntemo?sslmode=disable" node outils/migrer.ts
+   unset PGPASSWORD
+   ```
+2. Déployer :
+   ```bash
+   firebase deploy --only functions --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com
+   ```
+3. Pour changer le mot de passe du registre, le modifier d'abord dans Cloud SQL. Ensuite, lancer `firebase functions:secrets:set REGISTRE_MDP` (avec les mêmes `--project` et `--account`), puis redéployer.

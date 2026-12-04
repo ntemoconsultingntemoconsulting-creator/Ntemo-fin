@@ -16,6 +16,17 @@ export function creerPool(chaineConnexion: string): Pool {
   return new pg.Pool({ connectionString: chaineConnexion, max: 10, options: '-c search_path=registre' });
 }
 
+/**
+ * Pool vers l'instance Cloud SQL, par le connecteur officiel : TLS et autorisation par le compte de
+ * service du serveur (rôle « Client Cloud SQL »), sans réseau autorisé ouvert sur l'instance.
+ */
+export async function creerPoolCloudSql(instance: string, utilisateur: string, motDePasse: string, base: string): Promise<Pool> {
+  const { Connector, IpAddressTypes } = await import('@google-cloud/cloud-sql-connector');
+  const connecteur = new Connector();
+  const options = await connecteur.getOptions({ instanceConnectionName: instance, ipType: IpAddressTypes.PUBLIC });
+  return new pg.Pool({ ...options, user: utilisateur, password: motDePasse, database: base, max: 10, options: '-c search_path=registre' });
+}
+
 /** Interblocage ou conflit de sérialisation : la transaction peut être rejouée telle quelle. */
 const REJOUABLE = new Set(['40P01', '40001']);
 

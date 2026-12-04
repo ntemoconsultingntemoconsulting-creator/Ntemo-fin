@@ -12,6 +12,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@google-cloud/cloud-sql-connector": "^1.13.1",
+    "@google-cloud/pubsub": "^6.4.1",
     "firebase-admin": "^14.5.1",
     "firebase-functions": "^7.4.0",
     "pg": "^8.23.1"

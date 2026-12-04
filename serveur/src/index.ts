@@ -3,7 +3,7 @@
  * Chaque appel : jeton vérifié par Firebase → périmètre déterminé par le rôle (acces.ts) →
  * lecture limitée à ce périmètre. Le navigateur ne parle jamais à PostgreSQL.
  *
- * Connexion au registre : variable REGISTRE_URL.
+ * Connexion au registre : REGISTRE_URL en local, instance Cloud SQL (REGISTRE_INSTANCE + secret REGISTRE_MDP) en ligne.
  * - Émulateur : serveur/.env.local (écrit par outils/pg-dev.ts).
  * - En ligne : secret Secret Manager (Cloud SQL), à brancher avec le passage au forfait Blaze.
  */
@@ -12,7 +12,9 @@ import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall, onRequest, type CallableOptions, type CallableRequest } from 'firebase-functions/v2/https';
+import { defineSecret } from 'firebase-functions/params';
 import { setGlobalOptions } from 'firebase-functions/v2/options';
+import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import {
   AccesRefuse,
@@ -28,7 +30,7 @@ import {
   type Jeton,
 } from './acces.ts';
 import { executerValidationApprouvee, ouvrirCompteEpargneClient, type DemandeValidationEntree } from './automatisations.ts';
-import { creerPool, type Pool } from './base.ts';
+import { creerPool, creerPoolCloudSql, type Pool } from './base.ts';
 import { analyserLbcEmf, criblerClients } from './lbc.ts';
 import { comptesEmf, detailOperation, indicateursFinanciers, operations, supervision, type FiltresOperations } from './lectures.ts';
 import {
@@ -78,16 +80,32 @@ import { signatureDepuisEntetes, traiterWebhookOperateur } from './webhooks.ts';
 initializeApp();
 
 // Même région que Firestore : les données financières restent en Afrique.
-setGlobalOptions({ region: 'africa-south1', maxInstances: 10 });
 
-let pool: Pool | null = null;
-function registre(): Pool {
+// En ligne : instance Cloud SQL (serveur/.env.<projet>) et mot de passe dans Secret Manager.
+// En local : REGISTRE_URL, écrite par outils/pg-dev.ts dans serveur/.env.local.
+const REGISTRE_MDP = defineSecret('REGISTRE_MDP');
+setGlobalOptions({ region: 'africa-south1', maxInstances: 10, secrets: [REGISTRE_MDP] });
+
+/** Registre joignable dans cet environnement (sinon, les traitements qui en dépendent sont sautés). */
+const registreConfigure = () => Boolean(process.env.REGISTRE_URL || process.env.REGISTRE_INSTANCE);
+
+let pool: Promise<Pool> | null = null;
+function registre(): Promise<Pool> {
   if (!pool) {
-    const url = process.env.REGISTRE_URL;
-    if (!url) throw new HttpsError('unavailable', 'Registre financier non configuré.');
-    pool = creerPool(url);
+    pool = ouvrirRegistre().catch((e) => {
+      pool = null; // nouvel essai au prochain appel
+      throw e;
+    });
   }
   return pool;
+}
+async function ouvrirRegistre(): Promise<Pool> {
+  const url = process.env.REGISTRE_URL;
+  if (url) return creerPool(url);
+  const instance = process.env.REGISTRE_INSTANCE;
+  const motDePasse = REGISTRE_MDP.value();
+  if (!instance || !motDePasse) throw new HttpsError('unavailable', 'Registre financier non configuré.');
+  return creerPoolCloudSql(instance, process.env.REGISTRE_UTILISATEUR ?? 'postgres', motDePasse, process.env.REGISTRE_BASE ?? 'ntemo');
 }
 
 // ---------------------------------------------------------------- Validation des entrées
@@ -122,7 +140,7 @@ function appel<T>(fn: (req: CallableRequest<Record<string, unknown>>) => Promise
 export const registreComptes = appel(async (req) => {
   const p = perimetreRegistre(lireJeton(req.auth), texte(req.data?.emfId, 64));
   if (!p.emfId) throw new HttpsError('invalid-argument', 'Précisez l’EMF.');
-  return comptesEmf(registre(), p.emfId);
+  return comptesEmf(await registre(), p.emfId);
 });
 
 /** Journal des opérations, filtré et paginé [ADM-04, CPT-01]. */
@@ -139,7 +157,7 @@ export const registreOperations = appel(async (req) => {
     limite: typeof d.limite === 'number' ? d.limite : 50,
     apres: texte(d.apres, 36),
   };
-  return operations(registre(), p, f);
+  return operations(await registre(), p, f);
 });
 
 /** Détail d'une opération : mouvements, écritures, confirmations de l'opérateur, opérations liées. */
@@ -147,7 +165,7 @@ export const registreOperation = appel(async (req) => {
   const p = perimetreRegistre(lireJeton(req.auth), null);
   const id = texte(req.data?.id, 36);
   if (!id) throw new HttpsError('invalid-argument', 'Identifiant manquant.');
-  const d = await detailOperation(registre(), p, id);
+  const d = await detailOperation(await registre(), p, id);
   if (!d) throw new HttpsError('not-found', 'Opération introuvable.');
   return d;
 });
@@ -161,7 +179,7 @@ export const registreSupervision = appel(async (req) => {
   const au = jour(req.data?.au);
   if (!du || !au || du > au) throw new HttpsError('invalid-argument', 'Période invalide.');
   if ((Date.parse(au) - Date.parse(du)) / 86_400_000 > 366) throw new HttpsError('invalid-argument', 'Période limitée à un an.');
-  return supervision(registre(), p, du, au);
+  return supervision(await registre(), p, du, au);
 });
 
 /** Indicateurs financiers du pilote sur 1 à 12 mois (6 par défaut), au jour près si `du` et `au` sont donnés : volumes, clients actifs, revenus facturés, encours [ADM-05]. */
@@ -176,7 +194,7 @@ export const registreIndicateurs = appel(async (req) => {
   const du = jour(req.data?.du);
   const au = jour(req.data?.au);
   if (du && au && du > au) throw new HttpsError('invalid-argument', 'Période invalide.');
-  return indicateursFinanciers(registre(), p.emfId, mois, nbMois, du, au);
+  return indicateursFinanciers(await registre(), p.emfId, mois, nbMois, du, au);
 });
 
 // ---------------------------------------------------------------- Rapprochement et trésorerie [EMF-04, EMF-10, RG-04]
@@ -229,14 +247,14 @@ export const rapprochementJournees = appel(async (req) => {
   const du = jour(req.data?.du);
   const au = jour(req.data?.au);
   if (!du || !au || du > au || (Date.parse(au) - Date.parse(du)) / 86_400_000 > 92) throw new HttpsError('invalid-argument', 'Période invalide (3 mois au plus).');
-  return listeJournees(registre(), emfId, du, au);
+  return listeJournees(await registre(), emfId, du, au);
 });
 
 export const rapprochementJournee = appel(async (req) => {
   const emfId = emfLisible(req);
   const j = jour(req.data?.journee);
   if (!j) throw new HttpsError('invalid-argument', 'Journée invalide.');
-  return etatJournee(registre(), emfId, j);
+  return etatJournee(await registre(), emfId, j);
 });
 
 export const rapprochementImporter = appel(async (req) => {
@@ -252,7 +270,7 @@ export const rapprochementImporter = appel(async (req) => {
     montant: Number(l?.montant),
     horodatage: String(l?.horodatage ?? ''),
   }));
-  const r = await importerReleve(registre(), emfId, j, operateur, lignes, await personne(jeton));
+  const r = await importerReleve(await registre(), emfId, j, operateur, lignes, await personne(jeton));
   await journaliser(jeton, emfId, 'RELEVE_IMPORTE', `${emfId}:${j}`, { operateur, ...r });
   return r;
 });
@@ -263,7 +281,7 @@ export const rapprochementJustifier = appel(async (req) => {
   const id = Number(req.data?.ecartId);
   const justification = typeof req.data?.justification === 'string' ? req.data.justification : '';
   if (!Number.isSafeInteger(id) || id <= 0) throw new HttpsError('invalid-argument', 'Écart invalide.');
-  const r = await justifierEcart(registre(), emfId, id, justification, await personne(jeton));
+  const r = await justifierEcart(await registre(), emfId, id, justification, await personne(jeton));
   await journaliser(jeton, emfId, 'ECART_JUSTIFIE', `${emfId}:${r.journee}`, { ecart: id, justification: justification.trim() });
   return r;
 });
@@ -277,12 +295,12 @@ export const rapprochementCloturer = appel(async (req) => {
   const mtn = montant(s.mtn);
   const airtel = montant(s.airtel);
   if (!j || mtn === null || airtel === null) throw new HttpsError('invalid-argument', 'Soldes constatés MTN et Airtel obligatoires.');
-  const r = await cloturerJournee(registre(), emfId, j, { mtn, airtel, banque: montant(s.banque) }, await personne(jeton));
+  const r = await cloturerJournee(await registre(), emfId, j, { mtn, airtel, banque: montant(s.banque) }, await personne(jeton));
   await journaliser(jeton, emfId, 'JOURNEE_CLOTUREE', `${emfId}:${j}`, { soldes: { mtn, airtel, banque: montant(s.banque) }, ...r });
   return r;
 });
 
-export const tresorerieEmf = appel(async (req) => tresorerie(registre(), emfLisible(req)));
+export const tresorerieEmf = appel(async (req) => tresorerie(await registre(), emfLisible(req)));
 
 /** Synthèse des rapprochements de tous les EMF sur une période (NTÊMO et auditeur). */
 export const rapprochementSynthese = appel(async (req) => {
@@ -291,7 +309,7 @@ export const rapprochementSynthese = appel(async (req) => {
   const du = jour(req.data?.du);
   const au = jour(req.data?.au);
   if (!du || !au || du > au) throw new HttpsError('invalid-argument', 'Période invalide.');
-  return syntheseRapprochements(registre(), du, au);
+  return syntheseRapprochements(await registre(), du, au);
 });
 
 const RAPPORTS_AUDITES = ['journal', 'alertes', 'declarations', 'reclamations'] as const;
@@ -384,7 +402,7 @@ export const facturationApercu = appel(async (req) => {
   exigerAdmin(j);
   const periode = periodeValide(req.data?.periode);
   const emfs = (await getFirestore().collection('emf').get()).docs.map((d) => d.data());
-  const releves = await listerReleves(registre(), { emfId: null, periode });
+  const releves = await listerReleves(await registre(), { emfId: null, periode });
   return Promise.all(
     emfs
       .filter((e) => e.statut !== 'EN_ONBOARDING')
@@ -393,7 +411,7 @@ export const facturationApercu = appel(async (req) => {
         return {
           emf: { code: e.code, sigle: e.sigle, raison_sociale: e.raison_sociale },
           convention,
-          apercu: convention ? await apercuReleve(registre(), e.code, periode, convention) : null,
+          apercu: convention ? await apercuReleve(await registre(), e.code, periode, convention) : null,
           releves: releves.filter((r) => r.emf_id === e.code),
         };
       }),
@@ -408,7 +426,7 @@ export const facturationEtablir = appel(async (req) => {
   if (!emfId) throw new HttpsError('invalid-argument', 'Précisez l’EMF.');
   const convention = await conventionDuMois(emfId, periode);
   if (!convention) throw new HttpsError('failed-precondition', 'Aucune convention signée en vigueur pour ce mois : relevé impossible.');
-  const r = await etablirReleve(registre(), emfId, periode, aujourdhuiBrazzaville(), convention, await personne(j));
+  const r = await etablirReleve(await registre(), emfId, periode, aujourdhuiBrazzaville(), convention, await personne(j));
   await journaliser(j, emfId, 'RELEVE_COMMISSIONS_ETABLI', r.id, { periode, montant_ht: r.montant_ht, convention: convention.reference }, 'FACTURATION');
   return r;
 });
@@ -418,7 +436,7 @@ export const facturationEnvoyer = appel(async (req) => {
   exigerAdmin(j);
   const id = texte(req.data?.releveId, 36);
   if (!id) throw new HttpsError('invalid-argument', 'Relevé invalide.');
-  const r = await envoyerReleve(registre(), id);
+  const r = await envoyerReleve(await registre(), id);
   await journaliser(j, r.emf_id, 'RELEVE_COMMISSIONS_ENVOYE', id, { periode: r.periode, montant_ht: r.montant_ht }, 'FACTURATION');
   return { statut: 'ENVOYE' };
 });
@@ -429,7 +447,7 @@ export const facturationAnnulerReleve = appel(async (req) => {
   const id = texte(req.data?.releveId, 36);
   const motif = typeof req.data?.motif === 'string' ? req.data.motif : '';
   if (!id) throw new HttpsError('invalid-argument', 'Relevé invalide.');
-  const r = await annulerReleve(registre(), id, motif);
+  const r = await annulerReleve(await registre(), id, motif);
   await journaliser(j, r.emf_id, 'RELEVE_COMMISSIONS_ANNULE', id, { periode: r.periode, motif: motif.trim() }, 'FACTURATION');
   return { statut: 'ANNULE' };
 });
@@ -461,7 +479,7 @@ export const facturationDecider = appel(async (req) => {
     taux_tva: typeof fiscalite.data()?.taux_tva === 'number' ? (fiscalite.data()!.taux_tva as number) : 0.189,
     aujourdhui: aujourdhuiBrazzaville(),
   };
-  const r = await deciderReleve(registre(), id, emfId, valider ? { valider: true } : { valider: false, motif }, await personne(j), ctx);
+  const r = await deciderReleve(await registre(), id, emfId, valider ? { valider: true } : { valider: false, motif }, await personne(j), ctx);
   await journaliser(j, emfId, valider ? 'RELEVE_COMMISSIONS_VALIDE' : 'RELEVE_COMMISSIONS_CONTESTE', id, valider ? r.facture : { motif: motif.trim() }, 'FACTURATION');
   if (r.facture) await journaliser(j, emfId, 'FACTURE_EMISE', r.facture.id, r.facture, 'FACTURATION');
   return r;
@@ -469,24 +487,24 @@ export const facturationDecider = appel(async (req) => {
 
 export const facturationReleves = appel(async (req) => {
   const p = perimetreFacturation(lireJeton(req.auth), texte(req.data?.emfId, 64));
-  return listerReleves(registre(), { emfId: p.emfId, periode: texte(req.data?.periode, 7), masquerBrouillons: p.masquerBrouillons });
+  return listerReleves(await registre(), { emfId: p.emfId, periode: texte(req.data?.periode, 7), masquerBrouillons: p.masquerBrouillons });
 });
 
 export const facturationReleve = appel(async (req) => {
   const p = perimetreFacturation(lireJeton(req.auth), null);
-  const d = await detailReleve(registre(), texte(req.data?.id, 36) ?? '', p.emfId, p.masquerBrouillons);
+  const d = await detailReleve(await registre(), texte(req.data?.id, 36) ?? '', p.emfId, p.masquerBrouillons);
   if (!d) throw new HttpsError('not-found', 'Relevé introuvable.');
   return d;
 });
 
 export const facturationFactures = appel(async (req) => {
   const p = perimetreFacturation(lireJeton(req.auth), texte(req.data?.emfId, 64));
-  return listerFactures(registre(), p.emfId);
+  return listerFactures(await registre(), p.emfId);
 });
 
 export const facturationFacture = appel(async (req) => {
   const p = perimetreFacturation(lireJeton(req.auth), null);
-  const d = await detailFacture(registre(), texte(req.data?.id, 36) ?? '', p.emfId);
+  const d = await detailFacture(await registre(), texte(req.data?.id, 36) ?? '', p.emfId);
   if (!d) throw new HttpsError('not-found', 'Facture introuvable.');
   return d;
 });
@@ -499,8 +517,8 @@ export const facturationPayer = appel(async (req) => {
   const reference = texte(req.data?.reference, 80);
   if (!id || !payeeLe || !reference) throw new HttpsError('invalid-argument', 'Date et référence du paiement obligatoires.');
   if (payeeLe > aujourdhuiBrazzaville()) throw new HttpsError('invalid-argument', 'La date de paiement ne peut pas être dans le futur.');
-  await marquerPayee(registre(), id, payeeLe, reference, await personne(j));
-  const f = await detailFacture(registre(), id, null);
+  await marquerPayee(await registre(), id, payeeLe, reference, await personne(j));
+  const f = await detailFacture(await registre(), id, null);
   await journaliser(j, f?.facture.emf_id ?? '', 'FACTURE_PAYEE', id, { numero: f?.facture.numero, payee_le: payeeLe, reference }, 'FACTURATION');
   return { statut: 'PAYEE' };
 });
@@ -511,8 +529,8 @@ export const facturationAnnulerFacture = appel(async (req) => {
   const id = texte(req.data?.id, 36);
   const motif = typeof req.data?.motif === 'string' ? req.data.motif : '';
   if (!id) throw new HttpsError('invalid-argument', 'Facture invalide.');
-  const avoir = await annulerFacture(registre(), id, motif, await personne(j), aujourdhuiBrazzaville());
-  const f = await detailFacture(registre(), id, null);
+  const avoir = await annulerFacture(await registre(), id, motif, await personne(j), aujourdhuiBrazzaville());
+  const f = await detailFacture(await registre(), id, null);
   await journaliser(j, f?.facture.emf_id ?? '', 'FACTURE_ANNULEE', id, { numero: f?.facture.numero, motif: motif.trim(), avoir: avoir.numero }, 'FACTURATION');
   return { statut: 'ANNULEE', avoir };
 });
@@ -526,20 +544,20 @@ export const facturationAvoir = appel(async (req) => {
   const m = req.data?.montantHt;
   if (!id) throw new HttpsError('invalid-argument', 'Facture invalide.');
   if (m !== undefined && m !== null && typeof m !== 'number') throw new HttpsError('invalid-argument', 'Montant invalide.');
-  const avoir = await emettreAvoir(registre(), { factureId: id, montantHt: (m as number | null | undefined) ?? null, motif, aujourdhui: aujourdhuiBrazzaville(), par: await personne(j) });
-  const f = await detailFacture(registre(), id, null);
+  const avoir = await emettreAvoir(await registre(), { factureId: id, montantHt: (m as number | null | undefined) ?? null, motif, aujourdhui: aujourdhuiBrazzaville(), par: await personne(j) });
+  const f = await detailFacture(await registre(), id, null);
   await journaliser(j, f?.facture.emf_id ?? '', 'AVOIR_EMIS', avoir.id, { ...avoir, facture: f?.facture.numero, motif: motif.trim() }, 'FACTURATION');
   return avoir;
 });
 
 export const facturationAvoirs = appel(async (req) => {
   const p = perimetreFacturation(lireJeton(req.auth), texte(req.data?.emfId, 64));
-  return listerAvoirs(registre(), p.emfId);
+  return listerAvoirs(await registre(), p.emfId);
 });
 
 export const facturationAvoirDetail = appel(async (req) => {
   const p = perimetreFacturation(lireJeton(req.auth), null);
-  const a = await detailAvoir(registre(), texte(req.data?.id, 36) ?? '', p.emfId);
+  const a = await detailAvoir(await registre(), texte(req.data?.id, 36) ?? '', p.emfId);
   if (!a) throw new HttpsError('not-found', 'Avoir introuvable.');
   return a;
 });
@@ -555,8 +573,8 @@ export const facturationReglerAvoir = appel(async (req) => {
     mode === 'REMBOURSEMENT'
       ? { mode, regleLe: jour(req.data?.regleLe) ?? '', reference: texte(req.data?.reference, 80) ?? '' }
       : { mode, factureId: texte(req.data?.factureId, 36) ?? '' };
-  const r = await reglerAvoir(registre(), id, reglement, await personne(j), aujourdhuiBrazzaville());
-  const a = await detailAvoir(registre(), id, null);
+  const r = await reglerAvoir(await registre(), id, reglement, await personne(j), aujourdhuiBrazzaville());
+  const a = await detailAvoir(await registre(), id, null);
   await journaliser(j, a?.emf_id ?? '', 'AVOIR_REGLE', id, { numero: a?.numero, montant_ttc: a?.montant_ttc, ...reglement, ...r }, 'FACTURATION');
   return r;
 });
@@ -781,11 +799,11 @@ export const onDossierKycValide = onDocumentUpdated('dossiers_kyc/{dossierId}', 
   } catch (e) {
     console.error('Criblage des listes échoué', clientUid, e);
   }
-  if (!process.env.REGISTRE_URL) return;
+  if (!registreConfigure()) return;
   try {
     const clientSnap = await db.doc(`utilisateurs/${clientUid}`).get();
     const numero = typeof clientSnap.data()?.compte_epargne?.numero === 'string' ? clientSnap.data()!.compte_epargne.numero : null;
-    const { compte, deja } = await ouvrirCompteEpargneClient(registre(), {
+    const { compte, deja } = await ouvrirCompteEpargneClient(await registre(), {
       emfId,
       clientUid,
       refCoreBanking: numero,
@@ -814,7 +832,7 @@ export const onValidationApprouvee = onDocumentUpdated('validations/{validationI
   const apres = event.data?.after.data();
   if (!apres || apres.statut !== 'APPROUVEE' || avant?.statut === 'APPROUVEE') return;
   if (apres.execution) return;
-  if (!process.env.REGISTRE_URL) return;
+  if (!registreConfigure()) return;
 
   const validationId = event.params.validationId;
   const emfId = typeof apres.emf_id === 'string' ? apres.emf_id : null;
@@ -824,7 +842,7 @@ export const onValidationApprouvee = onDocumentUpdated('validations/{validationI
   const db = getFirestore();
   const ref = db.doc(`validations/${validationId}`);
   try {
-    const res = await executerValidationApprouvee(registre(), validationId, {
+    const res = await executerValidationApprouvee(await registre(), validationId, {
       emf_id: emfId,
       type,
       montant: Number(apres.montant),
@@ -876,19 +894,32 @@ export const onValidationApprouvee = onDocumentUpdated('validations/{validationI
 export const lbcAnalyserEmf = appel(async (req) => {
   const j = lireJeton(req.auth);
   const emfId = emfPourAnalyseLbc(j, texte(req.data?.emfId, 64));
-  return analyserLbcEmf(registre(), getFirestore(), emfId);
+  return analyserLbcEmf(await registre(), getFirestore(), emfId);
 });
 
-/** Analyse anti-blanchiment nocturne de tous les EMF actifs (02h00 heure de Brazzaville). */
-export const lbcAnalyserNuit = onSchedule({ schedule: 'every day 02:00', timeZone: 'Africa/Brazzaville' }, async () => {
+/**
+ * Réveil de l'analyse nocturne (02h00 heure de Brazzaville). Cloud Scheduler n'existe pas en
+ * africa-south1 : ce réveil tourne en Europe et ne publie qu'un signal vide, sans aucune donnée.
+ */
+const SUJET_LBC_NUIT = 'lbc-analyse-nuit';
+export const lbcReveilNuit = onSchedule(
+  { region: 'europe-west1', schedule: 'every day 02:00', timeZone: 'Africa/Brazzaville', secrets: [] },
+  async () => {
+    const { PubSub } = await import('@google-cloud/pubsub');
+    await new PubSub().topic(SUJET_LBC_NUIT).publishMessage({ json: { declenche_le: new Date().toISOString() } });
+  },
+);
+
+/** Analyse anti-blanchiment nocturne de tous les EMF actifs, en africa-south1 avec le registre. */
+export const lbcAnalyserNuit = onMessagePublished(SUJET_LBC_NUIT, async () => {
   const db = getFirestore();
   await executerParEmf(
     db,
     'ANALYSE_LBC_NUIT',
     async () => (await db.collection('emf').where('statut', '==', 'ACTIF').get()).docs.map((d) => d.id),
     async (emfId) => {
-      if (process.env.REGISTRE_URL) {
-        await analyserLbcEmf(registre(), db, emfId);
+      if (registreConfigure()) {
+        await analyserLbcEmf(await registre(), db, emfId);
         return 'COMPLET';
       }
       // Sans registre, au moins le contrôle des listes (les listes changent indépendamment des opérations).
@@ -914,7 +945,7 @@ async function plafondsDuNiveau(emfId: string, niveau: number): Promise<Plafonds
 
 /** Client titulaire d'un compte d'épargne de l'EMF (niveau de vérification et nom pour le journal). */
 async function clientDuCompte(emfId: string, compteId: string) {
-  const compte = await lireCompte(registre(), compteId);
+  const compte = await lireCompte(await registre(), compteId);
   if (compte.emf_id !== emfId || compte.type !== 'EPARGNE_CLIENT') throw new HttpsError('invalid-argument', 'Ce compte n’est pas un compte d’épargne de votre EMF.');
   const fiche = (await getFirestore().doc(`utilisateurs/${compte.titulaire_id}`).get()).data();
   if (!fiche) throw new HttpsError('failed-precondition', 'Client introuvable.');
@@ -951,7 +982,7 @@ export const guichetDeposer = appel(async (req) => {
   const f = calculerFrais(await grilleFrais(emfId), 'DEPOT_ESPECES', null, montant);
   if (!f) throw new HttpsError('failed-precondition', 'La grille de frais de l’EMF ne couvre pas ce montant pour un dépôt en espèces.');
 
-  const { operation, deja } = await deposerEspecesGuichet(registre(), {
+  const { operation, deja } = await deposerEspecesGuichet(await registre(), {
     reference: `guichet-${reference}`,
     emfId,
     compteClientId: compteId,
@@ -980,7 +1011,7 @@ function webhook(operateur: 'MTN' | 'AIRTEL') {
       return;
     }
     try {
-      const r = await traiterWebhookOperateur(registre(), {
+      const r = await traiterWebhookOperateur(await registre(), {
         operateur,
         corpsBrut: req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {})),
         corps: req.body,
