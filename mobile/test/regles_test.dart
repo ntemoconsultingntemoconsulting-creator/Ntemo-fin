@@ -42,4 +42,14 @@ void main() {
     expect(typeImage('/tmp/a.svg'), isNull);
     expect(typeImage('/tmp/a.gif'), isNull);
   });
+
+  test('montants en FCFA', () {
+    expect(fcfa(12500), '12\u202f500\u00a0FCFA');
+    expect(fcfa(500), '500\u00a0FCFA');
+    expect(fcfa(1000000), '1\u202f000\u202f000\u00a0FCFA');
+    expect(fcfa(-5100), '-5\u202f100\u00a0FCFA');
+    expect(montantSaisi('12 500'), 12500);
+    expect(montantSaisi('abc'), isNull);
+    expect(montantSaisi(''), isNull);
+  });
 }

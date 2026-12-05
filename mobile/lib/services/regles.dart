@@ -74,3 +74,27 @@ String? typeImage(String chemin) {
 
 /// Taille maximale d'une photo (règles Storage : moins de 5 Mo).
 const tailleMaxPhoto = 5 * 1024 * 1024;
+
+/// « 12500 » → « 12 500 FCFA » (espaces insécables, comme dans le portail).
+String fcfa(int montant) {
+  final signe = montant < 0 ? '-' : '';
+  final chiffres = montant.abs().toString();
+  final groupes = <String>[];
+  for (var i = chiffres.length; i > 0; i -= 3) {
+    groupes.insert(0, chiffres.substring(i - 3 < 0 ? 0 : i - 3, i));
+  }
+  return '$signe${groupes.join(' ')} FCFA';
+}
+
+/// Date et heure courtes : « 05/12 · 14:32 ».
+String dateHeureCourte(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} · ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+const libellesOperateur = {'MTN': 'MTN Mobile Money', 'AIRTEL': 'Airtel Money'};
+
+/// Montant saisi (« 12 500 », « 12500 ») → entier, ou null.
+int? montantSaisi(String texte) {
+  final c = texte.replaceAll(RegExp(r'[\s  .]'), '');
+  if (!RegExp(r'^\d{1,9}$').hasMatch(c)) return null;
+  return int.parse(c);
+}

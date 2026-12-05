@@ -28,17 +28,23 @@ class AppScrollPage extends StatelessWidget {
   final String title;
   final List<Widget> children;
   final Widget? bottom;
-  const AppScrollPage({super.key, required this.title, required this.children, this.bottom});
+  /// Tirer vers le bas pour actualiser (facultatif).
+  final Future<void> Function()? onRefresh;
+  const AppScrollPage({super.key, required this.title, required this.children, this.bottom, this.onRefresh});
 
   @override
-  Widget build(BuildContext context) => AppPage(
-    title: title,
-    bottom: bottom,
-    child: ListView(
+  Widget build(BuildContext context) {
+    final liste = ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: children,
-    ),
-  );
+    );
+    return AppPage(
+      title: title,
+      bottom: bottom,
+      child: onRefresh == null ? liste : RefreshIndicator(onRefresh: onRefresh!, child: liste),
+    );
+  }
 }
 
 Widget vGap([double height = 12]) => SizedBox(height: height);

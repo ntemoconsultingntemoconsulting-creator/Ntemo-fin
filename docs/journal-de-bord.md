@@ -1339,6 +1339,29 @@ L'application Flutter (`mobile/`) n'est plus une maquette : un client peut s'ins
 
 ---
 
+## L'application mobile, lot 2 : solde, historique, dépôts et retraits (05/12/2026)
+
+L'accueil affiche maintenant le **vrai solde**, lu dans le registre : total, disponible, et argent placé dans les coffres. Il montre aussi les trois dernières opérations. Le client peut déposer et retirer par mobile money, et consulter tout son historique.
+
+### Le circuit
+1. **Saisie** : le client entre un montant ou choisit un montant proposé. Le numéro utilisé est **toujours son numéro vérifié** (règle LBC) ; l'opérateur s'en déduit (06 : MTN, 05 et 04 : Airtel).
+2. **Récapitulatif** : les frais sont calculés par le serveur (`clientApercuArgent`), à partir de la grille de frais de l'EMF.
+3. **Validation sur le téléphone** : l'opérateur demande au client son code secret. L'écran se met à jour tout seul : le solde est relu toutes les 4 secondes tant qu'une opération est en cours.
+4. **Résultat** : « Dépôt reçu » ou « Retrait payé ». Si l'opérateur refuse, l'argent réservé pour un retrait est restitué, et l'historique le signale.
+
+### Les contrôles du serveur
+- `clientDeposer` et `clientRetirer` contrôlent dans le registre : compte ouvert (niveau 2), compte non gelé, plafonds du niveau KYC (montant par opération, solde maximum, cumuls du jour et du mois, nombre d'opérations par jour).
+- **Idempotence** : chaque demande porte une référence tirée par l'application. Un double appui ou un réseau qui renvoie la demande ne crée pas une deuxième opération.
+- **Au-delà du seuil de double validation** de l'EMF, un retrait n'est pas exécuté : il crée une demande dans « Validations » du portail EMF. L'application affiche « En attente de validation par votre EMF ».
+
+### Limites actuelles
+- **Les API MTN MoMo et Airtel Money ne sont pas branchées.** En ligne, le mobile money reste **fermé** et l'application affiche « Bientôt disponible ». Pour le brancher, il faut ouvrir les comptes sandbox des deux opérateurs.
+- **Sur les émulateurs**, un simulateur d'opérateur (`simulateurOperateur`) remplace le téléphone : l'écran d'attente montre deux boutons, Refuser et Valider. Cette fonction refuse tout appel en ligne.
+- **L'EMF doit créer ses grilles de frais** `DEPOT_MM` et `RETRAIT_MM` dans le portail. Sans grille, l'opération est refusée.
+- **Un retrait accepté en double validation** est exécuté sans frais. Les fonds ne sont pas réservés pendant l'attente : si le solde a baissé entre-temps, l'exécution échoue.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -1414,6 +1437,7 @@ node parcours-journal.mjs   # altère volontairement le journal : recharger les 
 # L'application mobile (inscription → dossier → validation dans le portail) :
 node parcours-mobile-client.mjs   # appels de l'application, cas d'erreur compris
 node parcours-app-mobile.mjs      # la vraie application Flutter, lancée en web sur le port 5180
+node parcours-argent-mobile.mjs   # dépôts, retraits, plafonds, double validation, cloisonnement
 # Enfin, après avoir rechargé les données (registre et émulateurs) : il attend les premiers numéros d'avoir
 node parcours-reglement-avoirs.mjs
 ```

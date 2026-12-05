@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -5,6 +6,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
+import '../models/argent.dart';
 import '../models/client.dart';
 import 'environnement.dart';
 import 'regles.dart';
@@ -111,6 +113,33 @@ class ClientService {
   }
 
   Future<void> soumettreKyc(Map<String, dynamic> dossier) => _appeler('clientSoumettreKyc', dossier);
+
+  // ---------- Argent : solde, historique, dépôts et retraits ----------
+
+  Future<CompteClient> compte() async => CompteClient.depuis(await _appeler('clientCompte'));
+
+  Future<ApercuArgent> apercu({required bool depot, required int montant}) async =>
+      ApercuArgent.depuis(await _appeler('clientApercuArgent', {'sens': depot ? 'DEPOT' : 'RETRAIT', 'montant': montant}));
+
+  /// Référence d'une demande : tirée une fois par demande, renvoyée telle quelle si on réessaie,
+  /// pour que le serveur ne crée jamais deux opérations (double appui, coupure réseau).
+  String nouvelleReference() {
+    const lettres = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    final r = Random.secure();
+    return List.generate(20, (_) => lettres[r.nextInt(lettres.length)]).join();
+  }
+
+  /// Dépôt : renvoie l'identifiant de l'opération, en attente de validation sur le téléphone.
+  Future<Map<String, dynamic>> deposer({required String reference, required int montant}) =>
+      _appeler('clientDeposer', {'reference': reference, 'montant': montant});
+
+  /// Retrait : renvoie l'opération en attente, ou statut EN_VALIDATION au-delà du seuil de l'EMF.
+  Future<Map<String, dynamic>> retirer({required String reference, required int montant}) =>
+      _appeler('clientRetirer', {'reference': reference, 'montant': montant});
+
+  /// ÉMULATEURS SEULEMENT : joue l'opérateur (validation ou refus sur le téléphone).
+  Future<void> simulerOperateur(String operationId, {required bool succes}) =>
+      _appeler('simulateurOperateur', {'operation_id': operationId, 'succes': succes});
 
   Future<void> deconnecter() => FirebaseAuth.instance.signOut();
 }

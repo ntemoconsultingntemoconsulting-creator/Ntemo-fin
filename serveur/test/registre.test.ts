@@ -11,6 +11,7 @@ import {
   demanderDepotMobileMoney,
   demanderRetraitMobileMoney,
   ErreurRegistre,
+  historiqueClient,
   lireCompte,
   ouvrirCompte,
   releve,
@@ -201,6 +202,60 @@ describe('Retrait mobile money', () => {
     assert.equal(acceptes, 3);
     assert.ok(resultats.filter((r) => r.status === 'rejected').every((r) => (r.reason as ErreurRegistre).code === 'SOLDE_INSUFFISANT'));
     assert.equal(await solde(client.id), 10_000);
+  });
+});
+
+describe('Demandes du client depuis l’application (plafonds et historique)', () => {
+  const PLAFONDS = { niveau: 2, solde_max: 1_000_000, depot_max_operation: 200_000, retrait_max_operation: 50_000, cumul_max_jour: 300_000, cumul_max_mois: 2_000_000, nb_operations_max_jour: 4 };
+
+  test('plafonds contrôlés : retrait par opération, nombre d’opérations du jour ; un rejeu passe sans nouveau contrôle', async () => {
+    const client = await nouveauClient();
+    const depot = { reference: ref('app-dep'), emfId: 'emf-a', operateur: 'MTN' as const, numero: '+242060000020', compteClientId: client.id, montant: 100_000, frais: 0, initiateur: CLIENT, plafonds: PLAFONDS };
+    const d = await demanderDepotMobileMoney(pool, depot);
+    await traiterConfirmation(pool, { operateur: 'MTN', refExterne: ref('mtn'), operationId: d.operation.id, statut: 'SUCCES', montant: 100_000, signatureValide: true, payload: {} });
+    await assert.rejects(
+      demanderDepotMobileMoney(pool, { ...depot, reference: ref('app-dep'), montant: 250_000 }),
+      (e: ErreurRegistre) => e.code === 'PLAFOND_DEPASSE' && /maximum par opération/.test(e.message),
+    );
+    const retrait = { reference: ref('app-ret'), emfId: 'emf-a', operateur: 'MTN' as const, numero: '+242060000020', compteClientId: client.id, montant: 60_000, frais: 600, initiateur: CLIENT, plafonds: PLAFONDS };
+    await assert.rejects(demanderRetraitMobileMoney(pool, retrait), (e: ErreurRegistre) => e.code === 'PLAFOND_DEPASSE' && /retrait dépasse/.test(e.message));
+    const r1 = await demanderRetraitMobileMoney(pool, { ...retrait, montant: 10_000, frais: 100 });
+    // Rejeu de la même demande : même opération, aucun contrôle ni débit supplémentaire.
+    const r1bis = await demanderRetraitMobileMoney(pool, { ...retrait, reference: retrait.reference, montant: 10_000, frais: 100 });
+    assert.equal(r1bis.operation.id, r1.operation.id);
+    assert.equal(r1bis.deja, true);
+    await demanderRetraitMobileMoney(pool, { ...retrait, reference: ref('app-ret'), montant: 5_000, frais: 100 });
+    // 1 dépôt + 2 retraits (leurs réservations comptent comme les retraits) : la 4e opération passe, pas la 5e.
+    await demanderDepotMobileMoney(pool, { ...depot, reference: ref('app-dep'), montant: 1_000 });
+    await assert.rejects(
+      demanderDepotMobileMoney(pool, { ...depot, reference: ref('app-dep'), montant: 1_000 }),
+      (e: ErreurRegistre) => e.code === 'PLAFOND_DEPASSE' && /opérations par jour/.test(e.message),
+    );
+    assert.equal(await solde(client.id), 100_000 - 10_100 - 5_100);
+  });
+
+  test('historique : un retrait n’apparaît qu’une fois, avec son statut ; un retrait refusé reste visible', async () => {
+    const client = await nouveauClient();
+    await crediter(client, 50_000);
+    const ok = await demanderRetraitMobileMoney(pool, { reference: ref('ret'), emfId: 'emf-a', operateur: 'MTN', numero: '+242060000030', compteClientId: client.id, montant: 10_000, frais: 100, initiateur: CLIENT });
+    await traiterConfirmation(pool, { operateur: 'MTN', refExterne: ref('mtn'), operationId: ok.operation.id, statut: 'SUCCES', montant: 10_000, signatureValide: true, payload: {} });
+    const ko = await demanderRetraitMobileMoney(pool, { reference: ref('ret'), emfId: 'emf-a', operateur: 'MTN', numero: '+242060000030', compteClientId: client.id, montant: 5_000, frais: 100, initiateur: CLIENT });
+    await traiterConfirmation(pool, { operateur: 'MTN', refExterne: ref('mtn'), operationId: ko.operation.id, statut: 'ECHEC', montant: 5_000, signatureValide: true, payload: {}, motif: 'Numéro inactif' });
+    const enAttente = await demanderDepotMobileMoney(pool, { reference: ref('dep'), emfId: 'emf-a', operateur: 'MTN', numero: '+242060000030', compteClientId: client.id, montant: 2_000, frais: 0, initiateur: CLIENT });
+
+    const h = await historiqueClient(pool, client.id);
+    assert.deepEqual(
+      h.map((l) => [l.type, l.statut, l.montant, l.effet]),
+      [
+        ['DEPOT_MM', 'EN_ATTENTE_OPERATEUR', 2_000, 2_000],
+        ['RETRAIT_MM', 'ECHOUEE', 5_000, -5_100],
+        ['RETRAIT_MM', 'REUSSIE', 10_000, -10_100],
+        ['DEPOT_MM', 'REUSSIE', 50_000, 50_000],
+      ],
+    );
+    assert.equal(h[0].id, enAttente.operation.id);
+    assert.equal(h[1].motif_echec, 'Numéro inactif');
+    assert.equal(await solde(client.id), 50_000 - 10_100, 'le retrait refusé a été restitué');
   });
 });
 

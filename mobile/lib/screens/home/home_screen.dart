@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../savings/save_screen.dart';
+import '../withdrawals/withdraw_screen.dart';
+import '../argent/historique_screen.dart';
+import '../argent/ligne_operation.dart';
+import '../../models/argent.dart';
+import '../../services/argent_client.dart';
+import '../../services/regles.dart';
 import '../vaults/vaults_screen.dart';
 import '../tontines/tontine_screen.dart';
-import '../contributions/contributions_screen.dart';
 import '../identity/identity_screen.dart';
 import '../../services/session.dart';
 
@@ -18,8 +23,13 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final session = SessionClient.of(context);
     final f = session.fiche;
+    final argent = ArgentPortee.of(context);
+    final c = argent.compte;
+    final ouvert = c?.ouvert == true;
+    String montant(int Function(CompteClient) lire) => ouvert ? fcfa(lire(c!)) : '— FCFA';
     return AppScrollPage(
     title: 'Accueil',
+    onRefresh: argent.rafraichir,
     children: [
       Text('Bonjour ${f.prenoms.split(' ').first}', style: const TextStyle(
         fontSize: 22, color: AppColors.navy, fontWeight: FontWeight.w800,
@@ -29,13 +39,13 @@ class HomeScreen extends StatelessWidget {
       vGap(16),
       appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Solde total épargné', style: TextStyle(color: Colors.white70, fontSize: 12)),
-        const Text('— FCFA', style: TextStyle(
+        Text(montant((x) => x.total), style: const TextStyle(
           color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800,
         )),
         vGap(12),
-        const Row(children: [
-          Expanded(child: _BalancePlaceholder(label: 'Disponible')),
-          Expanded(child: _BalancePlaceholder(label: 'Dans les coffres')),
+        Row(children: [
+          Expanded(child: _BalancePlaceholder(label: 'Disponible', valeur: montant((x) => x.solde))),
+          Expanded(child: _BalancePlaceholder(label: 'Dans les coffres', valeur: montant((x) => x.coffres))),
         ]),
         vGap(8),
         Text(f.numeroCompte == null
@@ -49,11 +59,31 @@ class HomeScreen extends StatelessWidget {
       ],
       sectionTitle('Accès rapides'),
       Row(children: [
-        _quick(context, Icons.savings_outlined, 'Épargner', const SaveScreen()),
+        _quick(context, Icons.south_west, 'Déposer', const SaveScreen()),
+        _quick(context, Icons.north_east, 'Retirer', const WithdrawScreen()),
         _quick(context, Icons.lock_outline, 'Coffre', const VaultsScreen()),
         _quick(context, Icons.groups_outlined, 'Tontine', const TontineScreen()),
-        _quick(context, Icons.volunteer_activism_outlined, 'Cotiser', const ContributionsScreen()),
       ]),
+      if (ouvert) ...[
+        sectionTitle('Dernières opérations'),
+        appCard(c!.operations.isEmpty
+            ? const EmptyState(
+                icon: Icons.receipt_long_outlined,
+                title: 'Aucune opération',
+                message: 'Faites votre premier dépôt avec « Déposer ».',
+              )
+            : Column(children: [
+                for (final (i, op) in c.operations.take(3).indexed) ...[
+                  if (i > 0) const Divider(height: 1, color: AppColors.line),
+                  LigneOperation(op: op),
+                ],
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(onPressed: () => _open(context, const HistoriqueScreen()), child: const Text('Tout l’historique')),
+                ),
+              ])),
+      ],
+      if (argent.erreur != null) ...[vGap(8), appErreur(argent.erreur)],
       sectionTitle('Mes coffres', action: 'Voir tout'),
       appCard(const EmptyState(
         icon: Icons.lock_outline,
@@ -105,13 +135,14 @@ class HomeScreen extends StatelessWidget {
 
 class _BalancePlaceholder extends StatelessWidget {
   final String label;
-  const _BalancePlaceholder({required this.label});
+  final String valeur;
+  const _BalancePlaceholder({required this.label, required this.valeur});
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-      const Text('— FCFA', style: TextStyle(
+      Text(valeur, style: const TextStyle(
         color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700,
       )),
     ],

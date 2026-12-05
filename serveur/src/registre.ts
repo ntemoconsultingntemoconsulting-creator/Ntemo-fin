@@ -282,11 +282,22 @@ async function compteDuClient(c: Client, emfId: string, compteId: string, types:
  */
 export async function demanderDepotMobileMoney(
   pool: Pool,
-  p: { reference: string; emfId: string; operateur: Operateur; numero: string; compteClientId: string; montant: number; frais: number; initiateur: Initiateur },
+  p: {
+    reference: string; emfId: string; operateur: Operateur; numero: string; compteClientId: string; montant: number; frais: number; initiateur: Initiateur;
+    /** Plafonds du niveau KYC : contrôlés quand ils sont fournis (demande du client depuis l'application). */
+    plafonds?: PlafondsDepot | null;
+  },
 ): Promise<{ operation: Operation; deja: boolean }> {
   if (!(p.frais >= 0 && p.frais < p.montant)) throw new ErreurRegistre('MONTANT_INVALIDE', 'Les frais doivent être inférieurs au montant.');
   return enTransaction(pool, async (c) => {
     await compteDuClient(c, p.emfId, p.compteClientId);
+    if (p.plafonds !== undefined) {
+      const verrouille = await verrouillerPourDemande(c, p.compteClientId, p.reference);
+      if (verrouille) {
+        if (!p.plafonds) throw new ErreurRegistre('PLAFOND_DEPASSE', 'Aucun plafond défini pour votre niveau : opération impossible.');
+        await controlerPlafondsDepot(c, verrouille, p.montant - p.frais, p.montant, p.plafonds);
+      }
+    }
     const marchand = await compteTechnique(c, p.emfId, p.operateur === 'MTN' ? 'MARCHAND_MTN' : 'MARCHAND_AIRTEL');
     const produits = await compteTechnique(c, p.emfId, 'PRODUITS_EMF');
     const mouvements: Mouvement[] = [
@@ -314,11 +325,22 @@ export async function demanderDepotMobileMoney(
  */
 export async function demanderRetraitMobileMoney(
   pool: Pool,
-  p: { reference: string; emfId: string; operateur: Operateur; numero: string; compteClientId: string; montant: number; frais: number; initiateur: Initiateur },
+  p: {
+    reference: string; emfId: string; operateur: Operateur; numero: string; compteClientId: string; montant: number; frais: number; initiateur: Initiateur;
+    /** Plafonds du niveau KYC : contrôlés quand ils sont fournis (demande du client depuis l'application). */
+    plafonds?: PlafondsDepot | null;
+  },
 ): Promise<{ operation: Operation; deja: boolean }> {
   if (!Number.isSafeInteger(p.frais) || p.frais < 0) throw new ErreurRegistre('MONTANT_INVALIDE', 'Frais invalides.');
   return enTransaction(pool, async (c) => {
     await compteDuClient(c, p.emfId, p.compteClientId);
+    if (p.plafonds !== undefined) {
+      const verrouille = await verrouillerPourDemande(c, p.compteClientId, p.reference);
+      if (verrouille) {
+        if (!p.plafonds) throw new ErreurRegistre('PLAFOND_DEPASSE', 'Aucun plafond défini pour votre niveau : opération impossible.');
+        await controlerPlafondsRetrait(c, verrouille, p.montant, p.plafonds);
+      }
+    }
     const attente = await compteTechnique(c, p.emfId, 'ATTENTE_RETRAIT');
     const marchand = await compteTechnique(c, p.emfId, p.operateur === 'MTN' ? 'MARCHAND_MTN' : 'MARCHAND_AIRTEL');
     const produits = await compteTechnique(c, p.emfId, 'PRODUITS_EMF');
@@ -350,6 +372,17 @@ export async function demanderRetraitMobileMoney(
     if (!retrait.deja) retrait.operation = await mettreEnAttente(c, retrait.operation.id);
     return retrait;
   });
+}
+
+/**
+ * Verrouille le compte du client pour contrôler ses plafonds, sauf si la demande est un rejeu
+ * (même référence) : le rejeu renvoie l'opération existante sans nouveau contrôle. Refuse un compte gelé.
+ */
+async function verrouillerPourDemande(c: Client, compteId: string, reference: string): Promise<Compte | null> {
+  const verrouille = (await c.query<Compte>('SELECT * FROM comptes WHERE id = $1 FOR UPDATE', [compteId])).rows[0];
+  if (verrouille.statut !== 'OUVERT') throw new ErreurRegistre('COMPTE_INVALIDE', 'Ce compte est gelé ou clôturé.');
+  const rejeu = await c.query('SELECT 1 FROM operations WHERE reference_unique = $1', [reference]);
+  return rejeu.rowCount ? null : verrouille;
 }
 
 async function libererReservation(c: Client, retrait: Operation): Promise<void> {
@@ -487,6 +520,8 @@ export interface PlafondsDepot {
   niveau: number;
   solde_max: number;
   depot_max_operation: number;
+  /** Absent des anciens appels (dépôt au guichet) ; obligatoire pour contrôler un retrait. */
+  retrait_max_operation?: number;
   cumul_max_jour: number;
   cumul_max_mois: number;
   nb_operations_max_jour: number;
@@ -499,12 +534,8 @@ const fcfa = (n: number) => `${n.toLocaleString('fr-FR').replace(/\u202f|\u00a0/
  * verrouillé le compte : deux dépôts simultanés ne peuvent pas dépasser ensemble le plafond.
  * Cumuls comptés sur les opérations du compte non échouées, en heure de Brazzaville.
  */
-export async function controlerPlafondsDepot(c: Client, compte: Compte, credit: number, montant: number, pl: PlafondsDepot): Promise<void> {
-  const refus = (m: string) => {
-    throw new ErreurRegistre('PLAFOND_DEPASSE', `${m} (plafonds du niveau ${pl.niveau}).`);
-  };
-  if (montant > pl.depot_max_operation) refus(`Le dépôt dépasse le maximum par opération de ${fcfa(pl.depot_max_operation)}`);
-  if (Number(compte.solde) + credit > pl.solde_max) refus(`Le solde du client dépasserait ${fcfa(pl.solde_max)}`);
+/** Nombre d'opérations du jour et cumuls du jour et du mois d'un compte (opérations non échouées, heure de Brazzaville). */
+async function cumulsDuCompte(c: Client, compteId: string): Promise<{ nbJour: number; cumulJour: number; cumulMois: number }> {
   const r = await c.query<{ nb_jour: string; cumul_jour: string; cumul_mois: string }>(
     `WITH bornes AS (
        SELECT date_trunc('day', now() AT TIME ZONE 'Africa/Brazzaville') AT TIME ZONE 'Africa/Brazzaville' AS jour,
@@ -513,18 +544,47 @@ export async function controlerPlafondsDepot(c: Client, compte: Compte, credit: 
        SELECT DISTINCT o.id, o.montant, o.initiee_le
          FROM operations o JOIN mouvements_prevus m ON m.operation_id = o.id
         WHERE m.compte_id = $1 AND o.statut NOT IN ('ECHOUEE', 'ANNULEE')
+          AND o.type NOT IN ('LIBERATION_RESERVATION')
           AND o.initiee_le >= (SELECT mois FROM bornes)
      )
      SELECT count(*) FILTER (WHERE initiee_le >= (SELECT jour FROM bornes)) AS nb_jour,
             coalesce(sum(montant) FILTER (WHERE initiee_le >= (SELECT jour FROM bornes)), 0) AS cumul_jour,
             coalesce(sum(montant), 0) AS cumul_mois
        FROM ops`,
-    [compte.id],
+    [compteId],
   );
-  const { nb_jour, cumul_jour, cumul_mois } = r.rows[0];
-  if (Number(nb_jour) + 1 > pl.nb_operations_max_jour) refus(`Le client a atteint ${pl.nb_operations_max_jour} opérations aujourd’hui`);
-  if (Number(cumul_jour) + montant > pl.cumul_max_jour) refus(`Le cumul du jour dépasserait ${fcfa(pl.cumul_max_jour)}`);
-  if (Number(cumul_mois) + montant > pl.cumul_max_mois) refus(`Le cumul du mois dépasserait ${fcfa(pl.cumul_max_mois)}`);
+  const x = r.rows[0];
+  return { nbJour: Number(x.nb_jour), cumulJour: Number(x.cumul_jour), cumulMois: Number(x.cumul_mois) };
+}
+
+/**
+ * Vérifie un dépôt contre les plafonds du client. À appeler dans la transaction, après avoir
+ * verrouillé le compte : deux dépôts simultanés ne peuvent pas dépasser ensemble le plafond.
+ */
+export async function controlerPlafondsDepot(c: Client, compte: Compte, credit: number, montant: number, pl: PlafondsDepot): Promise<void> {
+  const refus = (m: string) => {
+    throw new ErreurRegistre('PLAFOND_DEPASSE', `${m} (plafonds du niveau ${pl.niveau}).`);
+  };
+  if (montant > pl.depot_max_operation) refus(`Le dépôt dépasse le maximum par opération de ${fcfa(pl.depot_max_operation)}`);
+  if (Number(compte.solde) + credit > pl.solde_max) refus(`Le solde du client dépasserait ${fcfa(pl.solde_max)}`);
+  await controlerCumuls(c, compte.id, montant, pl, refus);
+}
+
+/** Vérifie un retrait contre les plafonds du client (même verrou que pour un dépôt). */
+export async function controlerPlafondsRetrait(c: Client, compte: Compte, montant: number, pl: PlafondsDepot): Promise<void> {
+  const refus = (m: string) => {
+    throw new ErreurRegistre('PLAFOND_DEPASSE', `${m} (plafonds du niveau ${pl.niveau}).`);
+  };
+  if (typeof pl.retrait_max_operation !== 'number') refus('Aucun maximum de retrait défini');
+  if (montant > pl.retrait_max_operation!) refus(`Le retrait dépasse le maximum par opération de ${fcfa(pl.retrait_max_operation!)}`);
+  await controlerCumuls(c, compte.id, montant, pl, refus);
+}
+
+async function controlerCumuls(c: Client, compteId: string, montant: number, pl: PlafondsDepot, refus: (m: string) => never): Promise<void> {
+  const { nbJour, cumulJour, cumulMois } = await cumulsDuCompte(c, compteId);
+  if (nbJour + 1 > pl.nb_operations_max_jour) refus(`${pl.nb_operations_max_jour} opérations par jour au maximum`);
+  if (cumulJour + montant > pl.cumul_max_jour) refus(`Le cumul du jour dépasserait ${fcfa(pl.cumul_max_jour)}`);
+  if (cumulMois + montant > pl.cumul_max_mois) refus(`Le cumul du mois dépasserait ${fcfa(pl.cumul_max_mois)}`);
 }
 
 /**
@@ -708,6 +768,48 @@ export async function releve(pool: Pool, compteId: string, limite = 50): Promise
     [compteId, limite],
   );
   return r.rows;
+}
+
+export interface LigneHistorique {
+  id: string;
+  type: string;
+  statut: StatutOperation;
+  /** Montant demandé (dépôt, retrait…). */
+  montant: number;
+  frais: number;
+  /** Effet sur le compte du client : positif = crédit, négatif = débit. */
+  effet: number;
+  operateur: Operateur | null;
+  motif_echec: string | null;
+  initiee_le: Date;
+}
+
+/**
+ * Historique d'un compte vu par le client [CPT-01], opérations en attente comprises. Un retrait
+ * mobile money apparaît une seule fois (sa réservation porte le montant débité, le retrait porte le
+ * statut) ; la libération d'une réservation échouée n'est pas montrée : le retrait affiche « échoué ».
+ */
+export async function historiqueClient(pool: Pool, compteId: string, limite = 30): Promise<LigneHistorique[]> {
+  const r = await pool.query<LigneHistorique & { effet: string; montant: string; frais: string }>(
+    `SELECT coalesce(enfant.id, o.id) AS id,
+            coalesce(enfant.type, o.type) AS type,
+            coalesce(enfant.statut, o.statut) AS statut,
+            coalesce(enfant.montant, o.montant) AS montant,
+            coalesce(enfant.frais, o.frais) AS frais,
+            coalesce(enfant.operateur, o.operateur) AS operateur,
+            coalesce(enfant.motif_echec, o.motif_echec) AS motif_echec,
+            o.initiee_le,
+            sum(CASE WHEN m.sens = 'CREDIT' THEN m.montant ELSE -m.montant END) AS effet
+       FROM operations o
+       JOIN mouvements_prevus m ON m.operation_id = o.id AND m.compte_id = $1
+       LEFT JOIN operations enfant ON o.type = 'RESERVATION_RETRAIT' AND enfant.operation_parente_id = o.id AND enfant.type = 'RETRAIT_MM'
+      WHERE o.type <> 'LIBERATION_RESERVATION'
+      GROUP BY o.id, enfant.id
+      ORDER BY o.initiee_le DESC, o.id
+      LIMIT $2`,
+    [compteId, limite],
+  );
+  return r.rows.map((x) => ({ ...x, montant: Number(x.montant), frais: Number(x.frais), effet: Number(x.effet) }));
 }
 
 /**

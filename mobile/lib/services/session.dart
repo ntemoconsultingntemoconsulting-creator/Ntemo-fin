@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/widgets.dart';
 
 import '../models/client.dart';
+import 'argent_client.dart';
 import 'client_service.dart';
 
 /// Fiche et dossiers du client connecté, lus par les écrans sans nouvel appel au serveur.
@@ -63,6 +64,8 @@ class _SessionPorteeState extends State<SessionPortee> {
   FicheClient? _ficheClient;
   List<DossierKyc> _listeDossiers = const [];
   Object? _erreur;
+  // Solde et historique : un suivi par client connecté.
+  ArgentClient _argent = ArgentClient(source: () async => throw StateError('non connecté'));
 
   @override
   void initState() {
@@ -73,6 +76,8 @@ class _SessionPorteeState extends State<SessionPortee> {
   void _changementUtilisateur(User? u) {
     _fiche?.cancel();
     _dossiers?.cancel();
+    _argent.dispose();
+    _argent = u == null ? ArgentClient(source: () async => throw StateError('non connecté')) : ArgentClient();
     setState(() {
       _utilisateur = u;
       _ficheClient = null;
@@ -83,10 +88,17 @@ class _SessionPorteeState extends State<SessionPortee> {
     if (u == null) return;
     final service = ClientService.instance;
     _fiche = service.fiche(u.uid).listen(
-      (f) => setState(() {
-        _ficheClient = f;
-        _etat = f == null ? EtatSession.sansFiche : EtatSession.pret;
-      }),
+      (f) {
+        final avant = _ficheClient;
+        setState(() {
+          _ficheClient = f;
+          _etat = f == null ? EtatSession.sansFiche : EtatSession.pret;
+        });
+        // Premier chargement, ou compte ouvert par l'EMF (niveau 2, numéro de compte) : relire le solde.
+        if (f != null && (avant == null || avant.niveauKyc != f.niveauKyc || avant.numeroCompte != f.numeroCompte)) {
+          _argent.rafraichir();
+        }
+      },
       onError: (Object e) => setState(() {
         _erreur = e;
         _etat = EtatSession.erreur;
@@ -104,6 +116,7 @@ class _SessionPorteeState extends State<SessionPortee> {
     _auth?.cancel();
     _fiche?.cancel();
     _dossiers?.cancel();
+    _argent.dispose();
     super.dispose();
   }
 
@@ -114,6 +127,6 @@ class _SessionPorteeState extends State<SessionPortee> {
         fiche: _ficheClient,
         dossiers: _listeDossiers,
         erreur: _erreur,
-        child: widget.child,
+        child: ArgentPortee(argent: _argent, child: widget.child),
       );
 }

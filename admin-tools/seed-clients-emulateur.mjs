@@ -55,6 +55,13 @@ for (const [code, sigle, nom] of [
   })) {
     await db.doc(`emf/${code}/grilles_frais/${id}`).set({ type_operation: 'DEPOT_ESPECES', operateur: 'TOUS', payeur: 'CLIENT', actif: true, ...ligne, ...meta });
   }
+  // Mobile money depuis l'application : dépôt gratuit, retrait à 1 % (100 à 2 500 FCFA).
+  for (const [id, ligne] of Object.entries({
+    'mm-depot': { type_operation: 'DEPOT_MM', mode: 'FIXE', valeur: 0, minimum: null, maximum: null, tranche_min: 1, tranche_max: null },
+    'mm-retrait': { type_operation: 'RETRAIT_MM', mode: 'POURCENTAGE', valeur: 1, minimum: 100, maximum: 2500, tranche_min: 1, tranche_max: null },
+  })) {
+    await db.doc(`emf/${code}/grilles_frais/${id}`).set({ operateur: 'TOUS', payeur: 'CLIENT', actif: true, ...ligne, ...meta });
+  }
 }
 
 // ---------- Documents légaux publiés (démonstration) : nécessaires à l'inscription depuis l'application ----------

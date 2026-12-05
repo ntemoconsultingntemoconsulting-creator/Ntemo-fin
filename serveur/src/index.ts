@@ -9,7 +9,8 @@
  */
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { randomUUID } from 'node:crypto';
 import { getStorage } from 'firebase-admin/storage';
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall, onRequest, type CallableOptions, type CallableRequest } from 'firebase-functions/v2/https';
@@ -76,7 +77,26 @@ import {
   verifierDesactivationPersonnel,
 } from './personnel.ts';
 import { calculerFrais, type LigneFrais } from './frais.ts';
-import { deposerEspecesGuichet, ErreurRegistre, lireCompte, type PlafondsDepot } from './registre.ts';
+import {
+  demanderDepotMobileMoney,
+  demanderRetraitMobileMoney,
+  deposerEspecesGuichet,
+  ErreurRegistre,
+  historiqueClient,
+  lireCompte,
+  traiterConfirmation,
+  type Compte,
+  type PlafondsDepot,
+} from './registre.ts';
+import {
+  exigeDoubleValidation,
+  libelleOperation,
+  modeMobileMoney,
+  operateurDuNumero,
+  statutClient,
+  validerDemandeArgent,
+  type Sens as SensArgent,
+} from './argentClient.ts';
 import { signatureDepuisEntetes, traiterWebhookOperateur } from './webhooks.ts';
 
 initializeApp();
@@ -972,6 +992,257 @@ export const clientSoumettreKyc = appel(async (req) => {
 // ---------------------------------------------------------------- Automatisations KYC, double validation & LBC
 
 /** Ouvre automatiquement le compte d'épargne client dans PostgreSQL dès qu'un dossier KYC est validé. */
+// ---------------------------------------------------------------- Argent du client (application mobile)
+// Solde, historique, dépôts et retraits mobile money [CPT-01..03]. Le client ne dépose et ne retire
+// que depuis et vers SON numéro vérifié ; frais, plafonds et seuil de double validation sont ceux
+// fixés par son EMF dans le portail.
+
+interface ClientActif {
+  c: ClientConnecte;
+  emfId: string;
+  fiche: FirebaseFirestore.DocumentData;
+  compte: Compte | null;
+}
+
+/** Client inscrit, au compte non bloqué, avec son compte d'épargne s'il est ouvert. */
+async function lireClientActif(req: CallableRequest<Record<string, unknown>>): Promise<ClientActif> {
+  const c = lireClient(req.auth);
+  const snap = await getFirestore().doc(`utilisateurs/${c.uid}`).get();
+  if (!snap.exists) throw new HttpsError('failed-precondition', 'Terminez d’abord votre inscription.');
+  const fiche = snap.data()!;
+  const emfId = String(fiche.emf_id ?? '');
+  if (!registreConfigure()) return { c, emfId, fiche, compte: null };
+  const r = await (await registre()).query<Compte>(
+    `SELECT * FROM comptes WHERE emf_id = $1 AND titulaire_id = $2 AND type = 'EPARGNE_CLIENT'`,
+    [emfId, c.uid],
+  );
+  return { c, emfId, fiche, compte: r.rows[0] ?? null };
+}
+
+/** Refuse une opération si le compte n'est pas utilisable ; renvoie le compte. */
+function exigerCompteUtilisable(a: ClientActif): Compte {
+  if (['BLOQUE', 'SUSPENDU', 'CLOTURE'].includes(a.fiche.statut)) throw new HttpsError('failed-precondition', 'Votre compte ne permet pas cette opération. Contactez le support.');
+  if (!a.compte || Number(a.fiche.niveau_kyc ?? 0) < 2) {
+    throw new HttpsError('failed-precondition', 'Votre compte d’épargne sera ouvert dès que votre établissement aura vérifié votre identité.');
+  }
+  if (a.compte.statut !== 'OUVERT') throw new HttpsError('failed-precondition', 'Votre compte d’épargne est gelé. Contactez votre établissement.');
+  return a.compte;
+}
+
+function exigerMobileMoney(): void {
+  if (modeMobileMoney(process.env) === 'FERME') {
+    throw new HttpsError('unavailable', 'Les dépôts et retraits mobile money ouvrent bientôt. Vous pouvez déposer en espèces à votre agence.');
+  }
+}
+
+/** Frais et conditions d'un dépôt ou d'un retrait, avant que le client confirme. */
+async function conditionsArgent(a: ClientActif, sens: SensArgent, montant: number) {
+  const operateur = operateurDuNumero(a.c.telephone);
+  if (!operateur) throw new HttpsError('failed-precondition', 'Votre numéro n’est pas un numéro MTN ou Airtel du Congo : le mobile money n’est pas possible.');
+  const type = sens === 'DEPOT' ? 'DEPOT_MM' : 'RETRAIT_MM';
+  const f = calculerFrais(await grilleFrais(a.emfId), type, operateur, montant);
+  if (!f) throw new HttpsError('failed-precondition', 'Votre établissement n’a pas encore fixé ses frais pour ce montant. Essayez un autre montant ou contactez-le.');
+  if (sens === 'DEPOT' && f.fraisClient >= montant) throw new HttpsError('failed-precondition', 'Montant trop faible : les frais dépassent le dépôt.');
+  const emf = (await getFirestore().doc(`emf/${a.emfId}`).get()).data();
+  const doubleValidation = sens === 'RETRAIT' && exigeDoubleValidation(montant, emf?.parametres?.seuil_retrait_double_validation);
+  return {
+    operateur,
+    numero: telephoneLisible(a.c.telephone),
+    frais: f.fraisClient,
+    // Dépôt : ce qui arrive sur l'épargne. Retrait : ce qui quitte l'épargne (le client reçoit `montant`).
+    credit: sens === 'DEPOT' ? montant - f.fraisClient : null,
+    debit: sens === 'RETRAIT' ? montant + f.fraisClient : null,
+    double_validation: doubleValidation,
+    seuil: doubleValidation ? Number(emf?.parametres?.seuil_retrait_double_validation) : null,
+  };
+}
+
+async function journalArgent(a: ClientActif, action: string, objetId: string, apres: unknown) {
+  await getFirestore().collection('journal_audit').add({
+    horodatage: FieldValue.serverTimestamp(),
+    acteur_type: 'CLIENT',
+    acteur_id: a.c.uid,
+    action,
+    objet_type: 'OPERATION',
+    objet_id: objetId,
+    valeur_avant: null,
+    valeur_apres: apres,
+    emf_id: a.emfId,
+  });
+}
+
+/** Solde, coffres, historique et retraits en attente de validation du client connecté. */
+export const clientCompte = appel(async (req) => {
+  const a = await lireClientActif(req);
+  const base = {
+    ouvert: false,
+    numero: (a.fiche.compte_epargne?.numero as string | undefined) ?? null,
+    solde: 0,
+    coffres: 0,
+    operations: [] as unknown[],
+    retraits_en_validation: [] as unknown[],
+    operateur: operateurDuNumero(a.c.telephone),
+    mobile_money: modeMobileMoney(process.env),
+  };
+  if (!a.compte) return base;
+  const pool = await registre();
+  const coffres = await pool.query<{ total: string }>(
+    `SELECT coalesce(sum(solde), 0) AS total FROM comptes WHERE compte_parent_id = $1 AND type = 'COFFRE' AND statut <> 'CLOTURE'`,
+    [a.compte.id],
+  );
+  const lignes = await historiqueClient(pool, a.compte.id, 30);
+  const validations = await getFirestore()
+    .collection('validations')
+    .where('emf_id', '==', a.emfId)
+    .where('objet.client_uid', '==', a.c.uid)
+    .where('statut', '==', 'EN_ATTENTE')
+    .get();
+  return {
+    ...base,
+    ouvert: true,
+    solde: Number(a.compte.solde),
+    coffres: Number(coffres.rows[0].total),
+    operations: lignes.map((l) => ({
+      id: l.id,
+      libelle: libelleOperation(l.type, l.effet),
+      type: l.type,
+      statut: statutClient(l.statut),
+      montant: l.montant,
+      frais: l.frais,
+      effet: l.effet,
+      operateur: l.operateur,
+      motif: l.motif_echec,
+      date: l.initiee_le.toISOString(),
+    })),
+    retraits_en_validation: validations.docs
+      .filter((d) => d.data().type === 'RETRAIT_SEUIL')
+      .map((d) => ({ id: d.id, montant: d.data().montant, demande_le: (d.data().created_at as Timestamp).toDate().toISOString() })),
+  };
+});
+
+/** Aperçu d'un dépôt ou d'un retrait : frais, montant crédité ou débité, double validation. */
+export const clientApercuArgent = appel(async (req) => {
+  const d = req.data ?? {};
+  const sens: SensArgent = d.sens === 'RETRAIT' ? 'RETRAIT' : 'DEPOT';
+  const { montant } = validerDemandeArgent({ reference: 'apercu-0', montant: d.montant });
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  return { mobile_money: modeMobileMoney(process.env), ...(await conditionsArgent(a, sens, montant)) };
+});
+
+/**
+ * Dépôt mobile money : l'opération est créée EN ATTENTE ; l'opérateur demande au client de valider
+ * sur son téléphone (code secret), puis confirme. Le compte n'est crédité qu'à cette confirmation.
+ */
+export const clientDeposer = appel(async (req) => {
+  const v = validerDemandeArgent(req.data ?? {});
+  const a = await lireClientActif(req);
+  const compte = exigerCompteUtilisable(a);
+  exigerMobileMoney();
+  const cond = await conditionsArgent(a, 'DEPOT', v.montant);
+  const { operation, deja } = await demanderDepotMobileMoney(await registre(), {
+    reference: `app-${a.c.uid}-${v.reference}`,
+    emfId: a.emfId,
+    operateur: cond.operateur,
+    numero: a.c.telephone,
+    compteClientId: compte.id,
+    montant: v.montant,
+    frais: cond.frais,
+    initiateur: { type: 'UTILISATEUR', id: a.c.uid },
+    plafonds: await plafondsDuNiveau(a.emfId, Number(a.fiche.niveau_kyc ?? 0)),
+  });
+  if (!deja) await journalArgent(a, 'CLIENT_DEPOT_DEMANDE', operation.id, { montant: v.montant, frais: cond.frais, operateur: cond.operateur });
+  return { operation_id: operation.id, statut: statutClient(operation.statut), frais: cond.frais, credit: cond.credit, operateur: cond.operateur };
+});
+
+/**
+ * Retrait mobile money vers le numéro du client. Au-delà du seuil de l'EMF, une demande de double
+ * validation est créée dans le portail au lieu d'un retrait immédiat. Sinon, le montant et les frais
+ * sont réservés tout de suite (refus si le solde ne suffit pas), puis versés par l'opérateur.
+ */
+export const clientRetirer = appel(async (req) => {
+  const v = validerDemandeArgent(req.data ?? {});
+  const a = await lireClientActif(req);
+  const compte = exigerCompteUtilisable(a);
+  exigerMobileMoney();
+  const cond = await conditionsArgent(a, 'RETRAIT', v.montant);
+  const plafonds = await plafondsDuNiveau(a.emfId, Number(a.fiche.niveau_kyc ?? 0));
+
+  if (cond.double_validation) {
+    if (!plafonds || typeof plafonds.retrait_max_operation !== 'number' || v.montant > plafonds.retrait_max_operation) {
+      throw new HttpsError('failed-precondition', `Ce retrait dépasse le maximum autorisé pour votre niveau${plafonds?.retrait_max_operation ? ` (${plafonds.retrait_max_operation.toLocaleString('fr-FR')} FCFA)` : ''}.`);
+    }
+    if (Number(compte.solde) < cond.debit!) throw new HttpsError('failed-precondition', 'Solde insuffisant pour ce retrait.');
+    const ref = getFirestore().doc(`validations/ret-${a.c.uid.slice(0, 20)}-${v.reference}`);
+    const nom = `${a.fiche.prenoms ?? ''} ${a.fiche.nom ?? ''}`.trim();
+    try {
+      await ref.create({
+        emf_id: a.emfId,
+        type: 'RETRAIT_SEUIL',
+        statut: 'EN_ATTENTE',
+        montant: v.montant,
+        objet: { client_nom: nom, client_uid: a.c.uid, operateur: cond.operateur, numero_mobile_money: cond.numero },
+        demandeur: { type: 'CLIENT', uid: a.c.uid, nom },
+        signatures_requises: 2,
+        approbateurs: [],
+        signatures: {},
+        created_at: FieldValue.serverTimestamp(),
+        expire_le: Timestamp.fromMillis(Date.now() + 48 * 3_600_000),
+      });
+      await journalArgent(a, 'CLIENT_RETRAIT_A_VALIDER', ref.id, { montant: v.montant, seuil: cond.seuil });
+    } catch (e) {
+      // Même demande rejouée (double appui) : la demande existe déjà, rien de plus.
+      if ((e as { code?: number }).code !== 6) throw e;
+    }
+    return { validation_id: ref.id, statut: 'EN_VALIDATION', frais: 0, seuil: cond.seuil };
+  }
+
+  const { operation, deja } = await demanderRetraitMobileMoney(await registre(), {
+    reference: `app-${a.c.uid}-${v.reference}`,
+    emfId: a.emfId,
+    operateur: cond.operateur,
+    numero: a.c.telephone,
+    compteClientId: compte.id,
+    montant: v.montant,
+    frais: cond.frais,
+    initiateur: { type: 'UTILISATEUR', id: a.c.uid },
+    plafonds,
+  });
+  if (!deja) await journalArgent(a, 'CLIENT_RETRAIT_DEMANDE', operation.id, { montant: v.montant, frais: cond.frais, operateur: cond.operateur });
+  return { operation_id: operation.id, statut: statutClient(operation.statut), frais: cond.frais, debit: cond.debit, operateur: cond.operateur };
+});
+
+/**
+ * ÉMULATEUR SEULEMENT : joue l'opérateur. Le client « valide sur son téléphone » (ou refuse) depuis
+ * l'application de test ; la confirmation suit exactement le chemin d'un webhook signé.
+ */
+export const simulateurOperateur = appel(async (req) => {
+  if (modeMobileMoney(process.env) !== 'SIMULATEUR') throw new HttpsError('permission-denied', 'Simulateur réservé aux émulateurs.');
+  const c = lireClient(req.auth);
+  const id = texte(req.data?.operation_id, 40);
+  if (!id) throw new HttpsError('invalid-argument', 'Opération manquante.');
+  const pool = await registre();
+  const r = await pool.query<{ id: string; operateur: 'MTN' | 'AIRTEL'; montant: string; initiateur_id: string; statut: string }>(
+    `SELECT o.id, o.operateur, o.montant, coalesce(p.initiateur_id, o.initiateur_id) AS initiateur_id, o.statut
+       FROM operations o LEFT JOIN operations p ON p.id = o.operation_parente_id
+      WHERE o.id::text = $1 AND o.type IN ('DEPOT_MM', 'RETRAIT_MM')`,
+    [id],
+  );
+  const op = r.rows[0];
+  if (!op || op.initiateur_id !== c.uid) throw new HttpsError('not-found', 'Opération introuvable.');
+  const resultat = await traiterConfirmation(pool, {
+    operateur: op.operateur,
+    refExterne: `SIM-${randomUUID()}`,
+    operationId: op.id,
+    statut: req.data?.succes === false ? 'ECHEC' : 'SUCCES',
+    montant: Number(op.montant),
+    signatureValide: true,
+    payload: { simulateur: true },
+    motif: req.data?.succes === false ? 'Refusé sur le téléphone du client (simulation)' : undefined,
+  });
+  return { resultat };
+});
+
 export const onDossierKycValide = onDocumentUpdated('dossiers_kyc/{dossierId}', async (event) => {
   const avant = event.data?.before.data();
   const apres = event.data?.after.data();

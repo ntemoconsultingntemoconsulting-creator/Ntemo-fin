@@ -9,6 +9,7 @@ import '../screens/withdrawals/withdraw_screen.dart';
 import '../screens/identity/identity_screen.dart';
 import '../screens/security/security_screen.dart';
 import '../screens/agent/agent_screen.dart';
+import '../screens/argent/historique_screen.dart';
 import '../services/client_service.dart';
 
 class MainNavigation extends StatefulWidget {
@@ -37,8 +38,9 @@ class _MainNavigationState extends State<MainNavigation> {
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
         child: Wrap(children: [
-          _menuItem(sheetContext, Icons.savings_outlined, 'Épargner', const SaveScreen()),
-          _menuItem(sheetContext, Icons.payments_outlined, 'Retirer', const WithdrawScreen()),
+          _menuItem(sheetContext, Icons.south_west, 'Déposer', const SaveScreen()),
+          _menuItem(sheetContext, Icons.north_east, 'Retirer', const WithdrawScreen()),
+          _menuItem(sheetContext, Icons.receipt_long_outlined, 'Historique', const HistoriqueScreen()),
           _menuItem(sheetContext, Icons.verified_user_outlined, 'Vérification d’identité', const IdentityScreen()),
           _menuItem(sheetContext, Icons.security_outlined, 'Sécurité du compte', const SecurityScreen()),
           _menuItem(sheetContext, Icons.point_of_sale_outlined, 'Espace agent', const AgentScreen()),
