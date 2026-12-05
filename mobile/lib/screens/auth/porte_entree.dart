@@ -4,7 +4,7 @@ import '../../core/app_theme.dart';
 import '../../navigation/main_navigation.dart';
 import '../../services/client_service.dart';
 import '../../services/session.dart';
-import 'connexion_screen.dart';
+import 'presentation_screen.dart';
 import 'inscription_screen.dart';
 
 /// Aiguillage selon l'état du client (suivi par SessionPortee) : pas connecté → connexion par SMS ;
@@ -23,7 +23,7 @@ class PorteEntree extends StatelessWidget {
     }
     return switch (s.etat) {
       EtatSession.chargement => const _Chargement(),
-      EtatSession.deconnecte => const ConnexionScreen(),
+      EtatSession.deconnecte => const AccueilVisiteur(),
       EtatSession.sansFiche => InscriptionScreen(telephone: s.utilisateur?.phoneNumber ?? ''),
       EtatSession.erreur => _Erreur(message: 'Lecture de votre compte impossible.', detail: '${s.erreur}'),
       EtatSession.pret => const MainNavigation(),

@@ -115,6 +115,12 @@ try {
   await app.goto(APP, { waitUntil: 'networkidle0', timeout: 120000 });
   await pause(2500);
   await accessibilite();
+  // Écran de présentation : un nouveau client choisit « Créer mon compte ».
+  await visible('Ouvrir votre compte en 3 étapes');
+  await clic('Créer mon compte');
+  await pause(500);
+  await accessibilite();
+  await visible('Étape 1 sur 3');
   // Garde : l'application doit être en mode émulateur, sinon rien n'est envoyé.
   try {
     await visible('MODE TEST', 10000);

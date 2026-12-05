@@ -4,6 +4,7 @@ import 'package:ntemo_mobile/app.dart';
 import 'package:ntemo_mobile/models/argent.dart';
 import 'package:ntemo_mobile/models/client.dart';
 import 'package:ntemo_mobile/navigation/main_navigation.dart';
+import 'package:ntemo_mobile/screens/auth/presentation_screen.dart';
 import 'package:ntemo_mobile/screens/identity/identity_screen.dart';
 import 'package:ntemo_mobile/screens/argent/historique_screen.dart';
 import 'package:ntemo_mobile/screens/argent/operation_argent_screen.dart';
@@ -39,6 +40,21 @@ final _compte = CompteClient(
 );
 
 void main() {
+  testWidgets('visiteur : présentation, puis écran du numéro et retour', (tester) async {
+    await tester.pumpWidget(_app(const AccueilVisiteur()));
+    expect(find.text('Ouvrir votre compte en 3 étapes'), findsOneWidget);
+    await tester.tap(find.text('Créer mon compte'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Étape 1 sur 3'), findsOneWidget);
+    expect(find.text('Recevoir le code'), findsOneWidget);
+    await tester.tap(find.byTooltip('Retour'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('J’ai déjà un compte'));
+    await tester.pumpAndSettle();
+    expect(find.text('Se connecter'), findsOneWidget);
+    expect(find.textContaining('Étape 1 sur 3'), findsNothing);
+  });
+
   testWidgets('accueil : prénom et invitation à vérifier son identité', (tester) async {
     await tester.pumpWidget(_app(const MainNavigation()));
     expect(find.text('Bonjour Nadia'), findsOneWidget);

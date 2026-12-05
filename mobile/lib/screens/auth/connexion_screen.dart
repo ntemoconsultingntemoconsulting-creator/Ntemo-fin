@@ -11,7 +11,11 @@ import '../../services/regles.dart';
 /// Connexion par numéro de téléphone et code reçu par SMS. C'est aussi l'inscription :
 /// le premier passage crée le compte, la porte d'entrée enchaîne sur le formulaire.
 class ConnexionScreen extends StatefulWidget {
-  const ConnexionScreen({super.key});
+  /// Venu de « Créer mon compte » : le texte annonce les étapes de l'ouverture du compte.
+  final bool nouveauClient;
+  /// Retour à la présentation ; absent, l'écran n'a pas de bouton retour.
+  final VoidCallback? onRetour;
+  const ConnexionScreen({super.key, this.nouveauClient = false, this.onRetour});
   @override
   State<ConnexionScreen> createState() => _ConnexionScreenState();
 }
@@ -114,15 +118,29 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         body: SafeArea(
-          child: ListView(padding: const EdgeInsets.fromLTRB(20, 32, 20, 24), children: [
+          child: ListView(padding: EdgeInsets.fromLTRB(20, widget.onRetour == null ? 32 : 8, 20, 24), children: [
+            if (widget.onRetour != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton(
+                  tooltip: 'Retour',
+                  onPressed: _occupe ? null : widget.onRetour,
+                  icon: const Icon(Icons.arrow_back, color: AppColors.navy),
+                ),
+              ),
             const CircleAvatar(
               radius: 30,
               backgroundColor: Color(0xFFE5F5EC),
               child: Icon(Icons.savings_outlined, color: AppColors.green, size: 30),
             ),
             vGap(16),
-            const Text('NTÊMO Fin', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.navy)),
-            const Text('Votre épargne, vos projets, notre priorité.', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+            Text(widget.nouveauClient ? 'Créer mon compte' : 'Se connecter',
+                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.navy)),
+            Text(
+                widget.nouveauClient
+                    ? 'Étape 1 sur 3 : votre numéro. Ensuite viendront votre identité, puis la validation par votre établissement.'
+                    : 'Entrez le numéro avec lequel vous avez ouvert votre compte.',
+                style: const TextStyle(color: AppColors.muted, fontSize: 13)),
             if (modeEmulateurs) ...[
               vGap(10),
               appPill('MODE TEST · émulateurs ${hoteEmulateurs()}', color: const Color(0xFFB26A00)),
