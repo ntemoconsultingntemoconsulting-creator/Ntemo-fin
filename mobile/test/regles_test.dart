@@ -52,4 +52,9 @@ void main() {
     expect(montantSaisi('abc'), isNull);
     expect(montantSaisi(''), isNull);
   });
+
+  test('pourcentage affiché à la française', () {
+    expect(pourcentage(2.5), '2,5\u00a0%');
+    expect(pourcentage(3), '3\u00a0%');
+  });
 }

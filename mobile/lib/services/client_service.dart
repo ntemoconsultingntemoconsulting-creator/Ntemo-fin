@@ -141,5 +141,35 @@ class ClientService {
   Future<void> simulerOperateur(String operationId, {required bool succes}) =>
       _appeler('simulateurOperateur', {'operation_id': operationId, 'succes': succes});
 
+  // ---------- Coffres ----------
+
+  Future<CoffreClient> creerCoffre({
+    required String reference,
+    required String nom,
+    required String categorie,
+    int? objectif,
+    DateTime? dateCible,
+    required bool bloque,
+  }) async =>
+      CoffreClient.depuis(await _appeler('clientCreerCoffre', {
+        'reference': reference,
+        'nom': nom,
+        'categorie': categorie,
+        'objectif': objectif,
+        'date_cible': dateCible == null ? null : jourIso(dateCible),
+        'bloque': bloque,
+      }));
+
+  Future<void> alimenterCoffre({required String reference, required String coffreId, required int montant}) =>
+      _appeler('clientAlimenterCoffre', {'reference': reference, 'coffre_id': coffreId, 'montant': montant});
+
+  /// Retrait vers l'épargne : `statut` REUSSIE (immédiat) ou EN_DELAI (déblocage anticipé en attente).
+  Future<Map<String, dynamic>> retirerCoffre({required String reference, required String coffreId, required int montant}) =>
+      _appeler('clientRetirerCoffre', {'reference': reference, 'coffre_id': coffreId, 'montant': montant});
+
+  Future<void> annulerDeblocage(String coffreId) => _appeler('clientAnnulerDeblocage', {'coffre_id': coffreId});
+
+  Future<void> cloturerCoffre(String coffreId) => _appeler('clientCloturerCoffre', {'coffre_id': coffreId});
+
   Future<void> deconnecter() => FirebaseAuth.instance.signOut();
 }

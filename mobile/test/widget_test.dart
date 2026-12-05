@@ -6,9 +6,14 @@ import 'package:ntemo_mobile/models/client.dart';
 import 'package:ntemo_mobile/navigation/main_navigation.dart';
 import 'package:ntemo_mobile/screens/auth/presentation_screen.dart';
 import 'package:ntemo_mobile/screens/identity/identity_screen.dart';
+import 'package:ntemo_mobile/screens/vaults/coffre_screen.dart';
+import 'package:ntemo_mobile/screens/vaults/montant_coffre_screen.dart';
+import 'package:ntemo_mobile/screens/vaults/nouveau_coffre_screen.dart';
+import 'package:ntemo_mobile/screens/vaults/vaults_screen.dart';
 import 'package:ntemo_mobile/screens/argent/historique_screen.dart';
 import 'package:ntemo_mobile/screens/argent/operation_argent_screen.dart';
 import 'package:ntemo_mobile/services/argent_client.dart';
+import 'package:ntemo_mobile/services/regles.dart';
 import 'package:ntemo_mobile/services/session.dart';
 
 const _fiche = FicheClient(
@@ -38,6 +43,17 @@ final _compte = CompteClient(
     OperationClient(id: 'o1', libelle: 'Dépôt mobile money', type: 'DEPOT_MM', statut: 'REUSSIE', montant: 12500, frais: 0, effet: 12500, operateur: 'MTN', date: DateTime(2026, 12, 4, 9, 5)),
   ],
 );
+
+final _maison = CoffreClient(id: 'k1', nom: 'Maison', categorie: 'MAISON', objectif: 10000, dateCible: DateTime(2027, 6, 30), bloque: true, libre: false, solde: 2500);
+final _voyage = CoffreClient(id: 'k2', nom: 'Voyage', categorie: 'VOYAGE', solde: 500);
+CompteClient _avecCoffres(List<CoffreClient> coffres, {int? limite = 3}) => CompteClient(
+      ouvert: true,
+      numero: 'EMFD-001',
+      solde: 12500,
+      coffres: coffres.fold(0, (s, k) => s + k.solde),
+      listeCoffres: coffres,
+      conditionsCoffres: ConditionsCoffres(delaiJours: 7, fraisPct: 2.5, limite: limite),
+    );
 
 void main() {
   testWidgets('visiteur : présentation, puis écran du numéro et retour', (tester) async {
@@ -137,6 +153,85 @@ void main() {
     await tester.tap(find.text('Continuer'));
     await tester.pump();
     expect(find.textContaining('Solde insuffisant'), findsOneWidget);
+  });
+
+  testWidgets('coffres : liste, total, progression et limite de l’offre', (tester) async {
+    await tester.pumpWidget(_app(const VaultsScreen(), fiche: _ouvert, compte: _avecCoffres([_maison, _voyage])));
+    expect(find.text('Maison'), findsOneWidget);
+    expect(find.textContaining('Bloqué jusqu’au 30/06/2027'), findsOneWidget);
+    expect(find.textContaining('2 coffres sur 3'), findsOneWidget);
+    expect(find.text('Nouveau coffre'), findsOneWidget);
+
+    await tester.pumpWidget(_app(const VaultsScreen(), fiche: _ouvert, compte: _avecCoffres([_maison, _voyage], limite: 2)));
+    await tester.pumpAndSettle();
+    expect(find.text('Nouveau coffre'), findsNothing);
+    expect(find.textContaining('Clôturez un coffre vide'), findsOneWidget);
+  });
+
+  testWidgets('coffres : la carte est un bouton annoncé au lecteur d’écran, qui ouvre le coffre', (tester) async {
+    final semantique = tester.ensureSemantics();
+    await tester.pumpWidget(_app(const VaultsScreen(), fiche: _ouvert, compte: _avecCoffres([_maison])));
+    final carte = find.bySemanticsLabel(RegExp(r'^Coffre Maison, .*objectif .*atteint à 25 %, Bloqué jusqu’au 30/06/2027'));
+    expect(carte, findsOneWidget);
+    expect(tester.getSemantics(carte).flagsCollection.isButton, isTrue);
+    tester.semantics.tap(find.semantics.byLabel(RegExp(r'^Coffre Maison')));
+    await tester.pumpAndSettle();
+    expect(find.text('Détails'), findsOneWidget);
+    semantique.dispose();
+  });
+
+  testWidgets('coffre bloqué : un retrait est un déblocage anticipé, frais et délai annoncés', (tester) async {
+    await tester.pumpWidget(_app(const MontantCoffreScreen(coffreId: 'k1', ajout: false), fiche: _ouvert, compte: _avecCoffres([_maison])));
+    expect(find.textContaining('bloqué jusqu’au 30/06/2027'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('champ-montant-coffre')), '3000');
+    await tester.tap(find.text('Continuer'));
+    await tester.pump();
+    expect(find.textContaining('Le coffre contient'), findsOneWidget, reason: 'pas plus que le coffre');
+    await tester.enterText(find.byKey(const Key('champ-montant-coffre')), '2000');
+    await tester.tap(find.text('Continuer'));
+    await tester.pump();
+    expect(find.text('Demander le déblocage'), findsOneWidget);
+    expect(find.text(fcfa(50)), findsOneWidget, reason: '2,5 % de 2 000');
+    expect(find.text(fcfa(1950)), findsOneWidget);
+  });
+
+  testWidgets('coffre libre : retrait immédiat, gratuit ; ajout limité à l’épargne disponible', (tester) async {
+    await tester.pumpWidget(_app(const MontantCoffreScreen(coffreId: 'k2', ajout: false), fiche: _ouvert, compte: _avecCoffres([_voyage])));
+    await tester.tap(find.text('Tout'));
+    await tester.tap(find.text('Continuer'));
+    await tester.pump();
+    expect(find.text('Confirmer'), findsOneWidget);
+    expect(find.text('Tout de suite'), findsOneWidget);
+
+    await tester.pumpWidget(_app(const MontantCoffreScreen(key: ValueKey('ajout'), coffreId: 'k2', ajout: true), fiche: _ouvert, compte: _avecCoffres([_voyage])));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('champ-montant-coffre')), '20000');
+    await tester.tap(find.text('Continuer'));
+    await tester.pump();
+    expect(find.textContaining('Votre épargne disponible est de'), findsOneWidget);
+  });
+
+  testWidgets('coffre : déblocage en cours affiché, retrait impossible en attendant', (tester) async {
+    final enCours = CoffreClient(
+      id: 'k1', nom: 'Maison', categorie: 'MAISON', dateCible: DateTime(2027, 6, 30), bloque: true, libre: false, solde: 2500,
+      demande: DemandeDeblocage(montant: 2000, frais: 50, net: 1950, disponibleLe: DateTime(2027, 1, 17, 10)),
+    );
+    await tester.pumpWidget(_app(const CoffreScreen(coffreId: 'k1'), fiche: _ouvert, compte: _avecCoffres([enCours])));
+    expect(find.text('Déblocage anticipé en cours'), findsOneWidget);
+    expect(find.textContaining('17/01/2027'), findsWidgets);
+    expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Retirer')).onPressed, isNull);
+    expect(find.text('Annuler le déblocage'), findsOneWidget);
+  });
+
+  testWidgets('nouveau coffre : un coffre bloqué exige une date', (tester) async {
+    await tester.pumpWidget(_app(const NouveauCoffreScreen(), fiche: _ouvert, compte: _avecCoffres([])));
+    await tester.enterText(find.byKey(const Key('champ-nom-coffre')), 'Terrain');
+    await tester.tap(find.text('Bloquer jusqu’à la date'));
+    await tester.pump();
+    expect(find.textContaining('différé de 7 jours et coûte 2,5'), findsOneWidget);
+    await tester.tap(find.text('Créer le coffre'));
+    await tester.pump();
+    expect(find.textContaining('Choisissez la date'), findsOneWidget);
   });
 
   test('suivi automatique tant qu’une opération est en cours, arrêt ensuite', () async {

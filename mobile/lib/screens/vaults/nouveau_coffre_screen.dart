@@ -1,0 +1,179 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/app_theme.dart';
+import '../../core/widgets/app_widgets.dart';
+import '../../models/argent.dart';
+import '../../services/argent_client.dart';
+import '../../services/client_service.dart';
+import '../../services/regles.dart';
+import 'coffre_carte.dart';
+import 'coffre_screen.dart';
+
+/// Création d'un coffre : nom, catégorie, objectif facultatif, date de déblocage et blocage.
+class NouveauCoffreScreen extends StatefulWidget {
+  const NouveauCoffreScreen({super.key});
+  @override
+  State<NouveauCoffreScreen> createState() => _NouveauCoffreScreenState();
+}
+
+class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
+  final _form = GlobalKey<FormState>();
+  final _nom = TextEditingController();
+  final _objectif = TextEditingController();
+  var _categorie = 'MAISON';
+  DateTime? _date;
+  bool _bloque = false;
+  bool _occupe = false;
+  String? _erreur;
+  // Gardée si l'envoi échoue puis est réessayé : pas de coffre en double.
+  final _reference = ClientService.instance.nouvelleReference();
+
+  @override
+  void dispose() {
+    _nom.dispose();
+    _objectif.dispose();
+    super.dispose();
+  }
+
+  Future<void> _choisirDate() async {
+    final demain = DateTime.now().add(const Duration(days: 1));
+    final d = await showDatePicker(
+      context: context,
+      locale: const Locale('fr'),
+      initialDate: _date ?? DateTime(demain.year + 1, demain.month, demain.day),
+      firstDate: demain,
+      lastDate: DateTime(demain.year + 10, demain.month, demain.day - 1),
+      helpText: 'Date de déblocage',
+    );
+    if (d != null) setState(() => _date = d);
+  }
+
+  Future<void> _creer() async {
+    setState(() => _erreur = null);
+    if (!_form.currentState!.validate()) return;
+    if (_bloque && _date == null) {
+      setState(() => _erreur = 'Choisissez la date jusqu’à laquelle le coffre reste bloqué.');
+      return;
+    }
+    final objectif = _objectif.text.trim().isEmpty ? null : montantSaisi(_objectif.text);
+    setState(() => _occupe = true);
+    final argent = ArgentPortee.of(context);
+    final nav = Navigator.of(context);
+    try {
+      final k = await ClientService.instance.creerCoffre(
+        reference: _reference,
+        nom: _nom.text.trim(),
+        categorie: _categorie,
+        objectif: objectif,
+        dateCible: _date,
+        bloque: _bloque,
+      );
+      await argent.rafraichir();
+      nav.pushReplacement(MaterialPageRoute(builder: (_) => CoffreScreen(coffreId: k.id, nouveau: true)));
+    } on ErreurApp catch (e) {
+      if (mounted) setState(() => _erreur = e.message);
+    } finally {
+      if (mounted) setState(() => _occupe = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cond = ArgentPortee.of(context).compte?.conditionsCoffres ?? const ConditionsCoffres();
+    return AppScrollPage(
+      title: 'Nouveau coffre',
+      bottom: appButton(_occupe ? 'Création…' : 'Créer le coffre', onPressed: _occupe ? null : _creer),
+      children: [
+        Form(
+          key: _form,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            appTextField(
+              'Nom du coffre',
+              key: const Key('champ-nom-coffre'),
+              controller: _nom,
+              hint: 'Ex. : Terrain à Kintélé',
+              capitalization: TextCapitalization.sentences,
+              maxLength: 40,
+              validator: (v) => (v ?? '').trim().length < 2 ? 'Donnez un nom au coffre (2 caractères au moins).' : null,
+            ),
+            appLabel('Catégorie'),
+            Wrap(spacing: 8, runSpacing: 4, children: [
+              for (final e in categoriesCoffre.entries)
+                ChoiceChip(
+                  avatar: Icon(iconeCoffre(e.key), size: 16),
+                  label: Text(e.value),
+                  selected: _categorie == e.key,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => _categorie = e.key),
+                ),
+            ]),
+            vGap(14),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: MergeSemantics(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  appLabel('Objectif (facultatif)'),
+                  TextFormField(
+                    key: const Key('champ-objectif'),
+                    controller: _objectif,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
+                    decoration: appInputDecoration('Montant à atteindre').copyWith(suffixText: 'FCFA'),
+                    validator: (v) {
+                      if ((v ?? '').trim().isEmpty) return null;
+                      final m = montantSaisi(v!);
+                      return m == null || m < 1000 || m > 1000000000 ? 'Entre 1 000 et 1 000 000 000 FCFA.' : null;
+                    },
+                  ),
+                ]),
+              ),
+            ),
+            appLabel(_bloque ? 'Date de déblocage' : 'Date visée (facultative)'),
+            appCard(
+              Row(children: [
+                const Icon(Icons.event_outlined, color: AppColors.muted, size: 20),
+                const SizedBox(width: 10),
+                Expanded(child: Text(_date == null ? 'Aucune date' : jourLisible(_date!), style: const TextStyle(fontSize: 14))),
+                if (_date != null && !_bloque)
+                  IconButton(tooltip: 'Retirer la date', onPressed: () => setState(() => _date = null), icon: const Icon(Icons.close, size: 18)),
+                TextButton(onPressed: _choisirDate, child: Text(_date == null ? 'Choisir' : 'Changer')),
+              ]),
+              padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+            ),
+            vGap(12),
+            appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              MergeSemantics(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _bloque = !_bloque),
+                  child: Row(children: [
+                    const Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Bloquer jusqu’à la date', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                        Text('Pour ne pas être tenté d’y toucher.', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+                      ]),
+                    ),
+                    Switch(value: _bloque, onChanged: (v) => setState(() => _bloque = v)),
+                  ]),
+                ),
+              ),
+              vGap(6),
+              Text(
+                _bloque
+                    ? 'Avant la date, un retrait reste possible mais il est différé de ${cond.delaiJours} jour${cond.delaiJours > 1 ? 's' : ''}'
+                        '${cond.fraisPct > 0 ? ' et coûte ${pourcentage(cond.fraisPct)} du montant retiré' : ''}. '
+                        'Le blocage et la date ne pourront plus être changés.'
+                    : 'Sans blocage, vous pouvez retirer l’argent du coffre à tout moment, sans frais.',
+                style: const TextStyle(fontSize: 11, color: AppColors.muted),
+              ),
+            ])),
+            vGap(12),
+            appErreur(_erreur),
+          ]),
+        ),
+      ],
+    );
+  }
+}
+

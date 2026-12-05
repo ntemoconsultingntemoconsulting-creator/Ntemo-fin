@@ -98,3 +98,6 @@ int? montantSaisi(String texte) {
   if (!RegExp(r'^\d{1,9}$').hasMatch(c)) return null;
   return int.parse(c);
 }
+
+/// Pourcentage affiché : « 2,5 % », « 3 % ».
+String pourcentage(double p) => '${p == p.roundToDouble() ? p.toInt() : p.toString().replaceAll('.', ',')} %';

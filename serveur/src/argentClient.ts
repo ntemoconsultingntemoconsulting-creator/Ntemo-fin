@@ -57,7 +57,8 @@ export function modeMobileMoney(env: Record<string, string | undefined>): 'SIMUL
 }
 
 /** Libellé d'une opération pour le client. */
-export function libelleOperation(type: string, effet: number): string {
+export function libelleOperation(type: string, effet: number, coffre: string | null = null): string {
+  const nom = coffre ? ` « ${coffre} »` : '';
   switch (type) {
     case 'DEPOT_MM':
       return 'Dépôt mobile money';
@@ -67,11 +68,11 @@ export function libelleOperation(type: string, effet: number): string {
     case 'RESERVATION_RETRAIT':
       return 'Retrait mobile money';
     case 'ALIMENTATION_COFFRE':
-      return effet < 0 ? 'Vers un coffre' : 'Depuis un coffre';
+      return coffre ? `Vers le coffre${nom}` : 'Vers un coffre';
     case 'DEBLOCAGE_COFFRE':
-      return 'Déblocage d’un coffre';
+      return coffre ? `Retrait du coffre${nom}` : 'Retrait d’un coffre';
     case 'RETRAIT_ANTICIPE_COFFRE':
-      return 'Retrait anticipé d’un coffre';
+      return coffre ? `Déblocage anticipé du coffre${nom}` : 'Déblocage anticipé d’un coffre';
     case 'COTISATION_TONTINE':
       return 'Cotisation de tontine';
     case 'VERSEMENT_TOUR':

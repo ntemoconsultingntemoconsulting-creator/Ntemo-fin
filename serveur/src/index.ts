@@ -98,6 +98,26 @@ import {
   type Sens as SensArgent,
 } from './argentClient.ts';
 import { signatureDepuisEntetes, traiterWebhookOperateur } from './webhooks.ts';
+import {
+  alimenterCoffreClient,
+  annulerDeblocage,
+  cloturerCoffre,
+  coffresDuClient,
+  creerCoffre,
+  executerDeblocagesEchus,
+  retirerDuCoffre,
+  type CoffreAvecDemande,
+} from './coffres.ts';
+import {
+  coffreLibre,
+  dateBrazzaville,
+  ErreurCoffre,
+  exigerMontant,
+  exigerReference,
+  limiteCoffres,
+  parametresDeblocage,
+  validerNouveauCoffre,
+} from './coffreClient.ts';
 
 initializeApp();
 
@@ -149,6 +169,7 @@ function appel<T>(fn: (req: CallableRequest<Record<string, unknown>>) => Promise
       if (e instanceof AccesRefuse) throw new HttpsError('permission-denied', e.message);
       if (e instanceof ErreurPersonnel) throw new HttpsError('invalid-argument', e.message);
       if (e instanceof ErreurClient) throw new HttpsError('invalid-argument', e.message);
+      if (e instanceof ErreurCoffre) throw new HttpsError('invalid-argument', e.message);
       // Règle métier refusée (écart non justifié, journée clôturée…) : le message est fait pour l'utilisateur.
       if (e instanceof ErreurRegistre) throw new HttpsError('failed-precondition', e.message);
       console.error(e);
@@ -1057,13 +1078,13 @@ async function conditionsArgent(a: ClientActif, sens: SensArgent, montant: numbe
   };
 }
 
-async function journalArgent(a: ClientActif, action: string, objetId: string, apres: unknown) {
+async function journalArgent(a: ClientActif, action: string, objetId: string, apres: unknown, objetType = 'OPERATION') {
   await getFirestore().collection('journal_audit').add({
     horodatage: FieldValue.serverTimestamp(),
     acteur_type: 'CLIENT',
     acteur_id: a.c.uid,
     action,
-    objet_type: 'OPERATION',
+    objet_type: objetType,
     objet_id: objetId,
     valeur_avant: null,
     valeur_apres: apres,
@@ -1084,8 +1105,13 @@ export const clientCompte = appel(async (req) => {
     operateur: operateurDuNumero(a.c.telephone),
     mobile_money: modeMobileMoney(process.env),
   };
-  if (!a.compte) return base;
+  if (!a.compte) return { ...base, liste_coffres: [], conditions_coffres: null };
   const pool = await registre();
+  const maintenant = new Date();
+  // Déblocages anticipés dont le délai est écoulé : exécutés avant de lire les soldes.
+  await executerDeblocagesEchus(pool, { maintenant, emfId: a.emfId, uid: a.c.uid });
+  const [listeCoffres, conditionsCoffres] = await Promise.all([coffresDuClient(pool, a.emfId, a.c.uid), conditionsCoffresClient(a.emfId)]);
+  const compteAJour = await lireCompte(pool, a.compte.id);
   const coffres = await pool.query<{ total: string }>(
     `SELECT coalesce(sum(solde), 0) AS total FROM comptes WHERE compte_parent_id = $1 AND type = 'COFFRE' AND statut <> 'CLOTURE'`,
     [a.compte.id],
@@ -1100,11 +1126,14 @@ export const clientCompte = appel(async (req) => {
   return {
     ...base,
     ouvert: true,
-    solde: Number(a.compte.solde),
+    solde: Number(compteAJour.solde),
     coffres: Number(coffres.rows[0].total),
+    liste_coffres: listeCoffres.map((k) => coffrePourClient(k, dateBrazzaville(maintenant))),
+    conditions_coffres: conditionsCoffres,
     operations: lignes.map((l) => ({
       id: l.id,
-      libelle: libelleOperation(l.type, l.effet),
+      libelle: libelleOperation(l.type, l.effet, l.coffre_nom),
+      coffre: l.coffre_nom,
       type: l.type,
       statut: statutClient(l.statut),
       montant: l.montant,
@@ -1241,6 +1270,132 @@ export const simulateurOperateur = appel(async (req) => {
     motif: req.data?.succes === false ? 'Refusé sur le téléphone du client (simulation)' : undefined,
   });
   return { resultat };
+});
+
+// ---------------------------------------------------------------- Coffres du client
+// Coffres d'épargne par objectif [COF-01..04] : l'argent passe de l'épargne au coffre et inversement,
+// sans frais ; seul le déblocage anticipé d'un coffre bloqué suit le délai et les frais de l'EMF [RG-08].
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function exigerCoffreId(v: unknown): string {
+  if (typeof v !== 'string' || !UUID.test(v)) throw new HttpsError('invalid-argument', 'Coffre manquant.');
+  return v;
+}
+
+/** Nombre de coffres permis (offre Gratuit, la seule ouverte aux clients pour l'instant), délai et frais de l'EMF. */
+async function conditionsCoffresClient(emfId: string) {
+  const db = getFirestore();
+  const [offre, emf] = await Promise.all([db.collection('offres').where('code', '==', 'GRATUIT').limit(1).get(), db.doc(`emf/${emfId}`).get()]);
+  return { ...parametresDeblocage(emf.data()?.parametres), limite: limiteCoffres(offre.docs[0]?.data().droits) };
+}
+
+function coffrePourClient(k: CoffreAvecDemande, aujourdhui: string) {
+  return {
+    id: k.id,
+    nom: k.nom,
+    categorie: k.categorie,
+    objectif: k.montant_objectif,
+    date_cible: k.date_cible,
+    bloque: k.est_bloque,
+    libre: coffreLibre(k, aujourdhui),
+    solde: k.solde,
+    cree_le: k.cree_le.toISOString(),
+    demande: k.demande
+      ? { montant: k.demande.montant, frais: k.demande.frais, net: k.demande.montant - k.demande.frais, disponible_le: k.demande.disponible_le.toISOString() }
+      : null,
+  };
+}
+
+export const clientCreerCoffre = appel(async (req) => {
+  const maintenant = new Date();
+  const v = validerNouveauCoffre(req.data ?? {}, dateBrazzaville(maintenant));
+  const a = await lireClientActif(req);
+  const compte = exigerCompteUtilisable(a);
+  const { limite } = await conditionsCoffresClient(a.emfId);
+  const { coffre, deja } = await creerCoffre(await registre(), {
+    ...v,
+    reference: `cof-${a.c.uid}-${v.reference}`,
+    emfId: a.emfId,
+    uid: a.c.uid,
+    compteEpargneId: compte.id,
+    limite,
+  });
+  if (!deja) {
+    await journalArgent(a, 'CLIENT_COFFRE_CREE', coffre.id, { nom: v.nom, categorie: v.categorie, objectif: v.objectif, date_cible: v.date_cible, bloque: v.bloque }, 'COFFRE');
+  }
+  return coffrePourClient({ ...coffre, demande: null }, dateBrazzaville(maintenant));
+});
+
+export const clientAlimenterCoffre = appel(async (req) => {
+  const reference = exigerReference(req.data?.reference);
+  const montant = exigerMontant(req.data?.montant);
+  const coffreId = exigerCoffreId(req.data?.coffre_id);
+  const a = await lireClientActif(req);
+  const compte = exigerCompteUtilisable(a);
+  const { operation, deja } = await alimenterCoffreClient(await registre(), {
+    reference: `cofa-${a.c.uid}-${reference}`,
+    emfId: a.emfId,
+    uid: a.c.uid,
+    compteEpargneId: compte.id,
+    coffreId,
+    montant,
+  });
+  if (!deja) await journalArgent(a, 'CLIENT_COFFRE_ALIMENTE', operation.id, { coffre_id: coffreId, montant });
+  return { operation_id: operation.id, statut: statutClient(operation.statut) };
+});
+
+export const clientRetirerCoffre = appel(async (req) => {
+  const reference = exigerReference(req.data?.reference);
+  const montant = exigerMontant(req.data?.montant);
+  const coffreId = exigerCoffreId(req.data?.coffre_id);
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  const maintenant = new Date();
+  const conditions = await conditionsCoffresClient(a.emfId);
+  const r = await retirerDuCoffre(await registre(), {
+    reference: `cofr-${a.c.uid}-${reference}`,
+    emfId: a.emfId,
+    uid: a.c.uid,
+    coffreId,
+    montant,
+    maintenant,
+    aujourdhui: dateBrazzaville(maintenant),
+    conditions,
+  });
+  if (r.mode === 'IMMEDIAT') {
+    if (!r.deja) await journalArgent(a, 'CLIENT_COFFRE_RETRAIT', r.operation.id, { coffre_id: coffreId, montant });
+    return { mode: r.mode, statut: 'REUSSIE', montant, frais: 0, net: montant, disponible_le: null };
+  }
+  if (!r.deja) {
+    await journalArgent(a, 'CLIENT_COFFRE_DEBLOCAGE_ANTICIPE', r.demande.id, { coffre_id: coffreId, montant, frais: r.demande.frais, delai_jours: r.demande.delai_jours }, 'DEMANDE_DEBLOCAGE');
+  }
+  return {
+    mode: r.mode,
+    statut: r.demande.statut === 'EXECUTEE' ? 'REUSSIE' : 'EN_DELAI',
+    montant,
+    frais: r.demande.frais,
+    net: montant - r.demande.frais,
+    disponible_le: r.demande.disponible_le.toISOString(),
+  };
+});
+
+export const clientAnnulerDeblocage = appel(async (req) => {
+  const coffreId = exigerCoffreId(req.data?.coffre_id);
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  const d = await annulerDeblocage(await registre(), { emfId: a.emfId, uid: a.c.uid, coffreId });
+  await journalArgent(a, 'CLIENT_COFFRE_DEBLOCAGE_ANNULE', d.id, { coffre_id: coffreId, montant: d.montant }, 'DEMANDE_DEBLOCAGE');
+  return { statut: d.statut };
+});
+
+export const clientCloturerCoffre = appel(async (req) => {
+  const coffreId = exigerCoffreId(req.data?.coffre_id);
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  await cloturerCoffre(await registre(), { emfId: a.emfId, uid: a.c.uid, coffreId });
+  await journalArgent(a, 'CLIENT_COFFRE_CLOTURE', coffreId, null, 'COFFRE');
+  return { statut: 'CLOTURE' };
 });
 
 export const onDossierKycValide = onDocumentUpdated('dossiers_kyc/{dossierId}', async (event) => {
@@ -1387,6 +1542,16 @@ export const lbcAnalyserNuit = onMessagePublished(SUJET_LBC_NUIT, async () => {
       return 'PARTIEL';
     },
   );
+});
+
+/**
+ * Déblocages anticipés de coffres arrivés à échéance [RG-08], exécutés chaque nuit au même signal
+ * que l'analyse LBC (en plus de l'exécution à la prochaine ouverture de l'application par le client).
+ */
+export const coffresDeblocagesNuit = onMessagePublished(SUJET_LBC_NUIT, async () => {
+  if (!registreConfigure()) return;
+  const n = await executerDeblocagesEchus(await registre(), { maintenant: new Date() });
+  if (n) console.log(`Déblocages de coffres exécutés : ${n}`);
 });
 
 // ---------------------------------------------------------------- Guichet de l'EMF [EMF-02, CPT-04, KYC-07]

@@ -8,6 +8,8 @@ import '../argent/ligne_operation.dart';
 import '../../models/argent.dart';
 import '../../services/argent_client.dart';
 import '../../services/regles.dart';
+import '../vaults/coffre_carte.dart';
+import '../vaults/coffre_screen.dart';
 import '../vaults/vaults_screen.dart';
 import '../tontines/tontine_screen.dart';
 import '../identity/identity_screen.dart';
@@ -84,12 +86,17 @@ class HomeScreen extends StatelessWidget {
               ])),
       ],
       if (argent.erreur != null) ...[vGap(8), appErreur(argent.erreur)],
-      sectionTitle('Mes coffres', action: 'Voir tout'),
-      appCard(const EmptyState(
-        icon: Icons.lock_outline,
-        title: 'Aucun coffre à afficher',
-        message: 'Les coffres associés au compte apparaîtront ici.',
-      )),
+      sectionTitle('Mes coffres', action: 'Voir tout', onAction: () => _open(context, const VaultsScreen())),
+      if (c != null && c.listeCoffres.isNotEmpty)
+        for (final k in c.listeCoffres.take(2)) CoffreCarte(coffre: k, onTap: () => _open(context, CoffreScreen(coffreId: k.id)))
+      else
+        appCard(EmptyState(
+          icon: Icons.lock_outline,
+          title: 'Aucun coffre pour l’instant',
+          message: c?.ouvert == true
+              ? 'Mettez de côté pour un projet : maison, études, voyage… Ouvrez « Mes coffres » pour en créer un.'
+              : 'Vous pourrez créer des coffres dès que votre compte d’épargne sera ouvert.',
+        )),
       sectionTitle('Prochaine cotisation'),
       appCard(const EmptyState(
         icon: Icons.event_available_outlined,

@@ -10,6 +10,9 @@ class CompteClient {
   final String? operateur;
   /// SIMULATEUR (émulateurs) ou FERME (en ligne, tant que les API des opérateurs ne sont pas branchées).
   final String mobileMoney;
+  final List<CoffreClient> listeCoffres;
+  /// Délai et frais de déblocage anticipé de l'EMF, nombre de coffres permis ; null si le compte n'est pas ouvert.
+  final ConditionsCoffres? conditionsCoffres;
 
   const CompteClient({
     required this.ouvert,
@@ -20,6 +23,8 @@ class CompteClient {
     this.retraitsEnValidation = const [],
     this.operateur,
     this.mobileMoney = 'FERME',
+    this.listeCoffres = const [],
+    this.conditionsCoffres,
   });
 
   factory CompteClient.depuis(Map<String, dynamic> x) => CompteClient(
@@ -33,11 +38,28 @@ class CompteClient {
         ],
         operateur: x['operateur'] as String?,
         mobileMoney: x['mobile_money'] as String? ?? 'FERME',
+        listeCoffres: [for (final k in (x['liste_coffres'] as List? ?? const [])) CoffreClient.depuis(Map<String, dynamic>.from(k as Map))],
+        conditionsCoffres: x['conditions_coffres'] == null
+            ? null
+            : ConditionsCoffres.depuis(Map<String, dynamic>.from(x['conditions_coffres'] as Map)),
       );
 
   int get total => solde + coffres;
   bool get aDesOperationsEnCours => operations.any((o) => o.enCours) || retraitsEnValidation.isNotEmpty;
   bool get mobileMoneyOuvert => mobileMoney != 'FERME' && operateur != null;
+  CoffreClient? coffre(String id) {
+    for (final k in listeCoffres) {
+      if (k.id == id) return k;
+    }
+    return null;
+  }
+
+  /// Le client peut-il créer un coffre de plus avec son offre ?
+  bool get peutCreerCoffre {
+    final limite = conditionsCoffres?.limite;
+    return ouvert && (limite == null || listeCoffres.length < limite);
+  }
+
   OperationClient? operation(String id) {
     for (final o in operations) {
       if (o.id == id) return o;
@@ -123,4 +145,92 @@ class ApercuArgent {
         doubleValidation: x['double_validation'] == true,
         seuil: (x['seuil'] as num?)?.toInt(),
       );
+}
+
+/// Catégories de coffre : code serveur, libellé et icône.
+const categoriesCoffre = <String, String>{
+  'MAISON': 'Maison',
+  'ETUDES': 'Études',
+  'VEHICULE': 'Véhicule',
+  'VOYAGE': 'Voyage',
+  'URGENCE': 'Urgence',
+  'COMMERCE': 'Commerce',
+  'FETE': 'Fête, mariage',
+  'AUTRE': 'Autre projet',
+};
+
+/// Coffre d'épargne du client [COF-01..04].
+class CoffreClient {
+  final String id;
+  final String nom;
+  final String categorie;
+  final int? objectif;
+  /// Date de déblocage (AAAA-MM-JJ), facultative pour un coffre libre.
+  final DateTime? dateCible;
+  final bool bloque;
+  /// Retrait possible sans frais : coffre non bloqué, ou date de déblocage arrivée.
+  final bool libre;
+  final int solde;
+  final DemandeDeblocage? demande;
+
+  const CoffreClient({
+    required this.id,
+    required this.nom,
+    required this.categorie,
+    this.objectif,
+    this.dateCible,
+    this.bloque = false,
+    this.libre = true,
+    this.solde = 0,
+    this.demande,
+  });
+
+  factory CoffreClient.depuis(Map<String, dynamic> x) => CoffreClient(
+        id: x['id'] as String,
+        nom: x['nom'] as String? ?? '',
+        categorie: x['categorie'] as String? ?? 'AUTRE',
+        objectif: (x['objectif'] as num?)?.toInt(),
+        dateCible: DateTime.tryParse(x['date_cible'] as String? ?? ''),
+        bloque: x['bloque'] == true,
+        libre: x['libre'] != false,
+        solde: (x['solde'] as num?)?.toInt() ?? 0,
+        demande: x['demande'] == null ? null : DemandeDeblocage.depuis(Map<String, dynamic>.from(x['demande'] as Map)),
+      );
+
+  /// Progression vers l'objectif, entre 0 et 1 ; null sans objectif.
+  double? get progression => objectif == null || objectif == 0 ? null : (solde / objectif!).clamp(0, 1).toDouble();
+  bool get objectifAtteint => objectif != null && solde >= objectif!;
+  /// Bloqué et avant sa date : un retrait est un déblocage anticipé, avec délai et frais.
+  bool get retraitAnticipe => !libre;
+}
+
+/// Déblocage anticipé en attente du délai fixé par l'EMF [RG-08].
+class DemandeDeblocage {
+  final int montant;
+  final int frais;
+  final int net;
+  final DateTime disponibleLe;
+  const DemandeDeblocage({required this.montant, required this.frais, required this.net, required this.disponibleLe});
+  factory DemandeDeblocage.depuis(Map<String, dynamic> x) => DemandeDeblocage(
+        montant: (x['montant'] as num?)?.toInt() ?? 0,
+        frais: (x['frais'] as num?)?.toInt() ?? 0,
+        net: (x['net'] as num?)?.toInt() ?? 0,
+        disponibleLe: DateTime.tryParse(x['disponible_le'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+      );
+}
+
+class ConditionsCoffres {
+  final int delaiJours;
+  final double fraisPct;
+  /// Nombre maximum de coffres ; null = illimité.
+  final int? limite;
+  const ConditionsCoffres({this.delaiJours = 7, this.fraisPct = 0, this.limite = 3});
+  factory ConditionsCoffres.depuis(Map<String, dynamic> x) => ConditionsCoffres(
+        delaiJours: (x['delai_jours'] as num?)?.toInt() ?? 7,
+        fraisPct: (x['frais_pct'] as num?)?.toDouble() ?? 0,
+        limite: (x['limite'] as num?)?.toInt(),
+      );
+
+  /// Mêmes frais que le serveur : arrondis au franc le plus proche.
+  int fraisAnticipe(int montant) => (montant * fraisPct / 100).round();
 }

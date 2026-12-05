@@ -49,13 +49,15 @@ class AppScrollPage extends StatelessWidget {
 
 Widget vGap([double height = 12]) => SizedBox(height: height);
 
-Widget sectionTitle(String title, {String? action}) => Padding(
-  padding: const EdgeInsets.only(bottom: 10, top: 8),
+Widget sectionTitle(String title, {String? action, VoidCallback? onAction}) => Padding(
+  padding: EdgeInsets.only(bottom: onAction == null ? 10 : 2, top: 8),
   child: Row(children: [
     Expanded(child: Text(title, style: const TextStyle(
       fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.navy,
     ))),
-    if (action != null) Text(action, style: const TextStyle(
+    if (action != null && onAction != null)
+      TextButton(onPressed: onAction, child: Text(action, style: const TextStyle(fontWeight: FontWeight.w600)))
+    else if (action != null) Text(action, style: const TextStyle(
       color: AppColors.green, fontWeight: FontWeight.w600,
     )),
   ]),

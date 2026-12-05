@@ -1362,6 +1362,34 @@ L'accueil affiche maintenant le **vrai solde**, lu dans le registre : total, dis
 
 ---
 
+## L'application mobile, lot 3 : les coffres (06/12/2026)
+
+Le client peut créer des coffres d'épargne par objectif (maison, études, voyage…), y mettre de l'argent depuis son épargne et en retirer. L'accueil montre ses deux premiers coffres ; l'onglet « Coffres » les montre tous.
+
+### Les règles
+- **Un coffre est un sous-compte du compte d'épargne**, dans le registre. Mettre de l'argent dans un coffre ou en retirer est un virement interne, immédiat et gratuit : l'argent reste détenu par l'EMF.
+- **Nombre de coffres** : celui de l'offre Gratuit (3 par défaut, réglable dans « Offres et commissions »). Les clients n'ont pas encore d'abonnement : tous sont à l'offre Gratuit.
+- **Coffre libre** : retrait possible à tout moment, sans frais.
+- **Coffre bloqué** jusqu'à une date : le blocage et la date ne changent plus (la base le refuse). Un retrait avant la date est un **déblocage anticipé** [RG-08] : le délai et les frais sont ceux fixés par l'EMF dans sa fiche (« Déblocage anticipé d'un coffre »), annoncés au client avant qu'il confirme. Pendant le délai, l'argent reste dans le coffre, aucun autre retrait n'est possible, et le client peut annuler gratuitement. Les frais vont à l'EMF.
+- **Exécution des déblocages** : à la prochaine ouverture de l'application par le client, et chaque nuit (même signal que l'analyse LBC).
+- **Clôture** : seulement d'un coffre vide.
+- **Historique** : « Vers le coffre « Terrain » », « Déblocage anticipé du coffre « Terrain » »…
+
+### Ce que le test a révélé
+- **La carte d'un coffre était annoncée comme une barre de progression** par le lecteur d'écran, et ne pouvait pas être ouverte. Elle est maintenant annoncée comme un bouton (nom, montant, objectif, état), et un test le vérifie.
+
+### Mise en ligne : l'ordre compte
+1. **D'abord la base** : appliquer `sql/006_coffres.sql` au registre en ligne avec `outils/migrer.ts` (voir « Registre » plus bas). Sans cela, l'écran de l'argent du client tombe en erreur.
+2. **Ensuite les fonctions** : `clientCompte`, `clientCreerCoffre`, `clientAlimenterCoffre`, `clientRetirerCoffre`, `clientAnnulerDeblocage`, `clientCloturerCoffre`, `coffresDeblocagesNuit`.
+
+Sur le poste de développement, la base locale existante se met à jour de la même façon : `REGISTRE_URL="postgresql://postgres@localhost:5433/ntemo" node outils/migrer.ts`.
+
+### Plus tard
+- Versements programmés vers un coffre (chaque semaine, chaque mois).
+- Coffres partagés entre plusieurs personnes [COF-05] et rémunération des coffres bloqués [COF-06].
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -1438,6 +1466,7 @@ node parcours-journal.mjs   # altère volontairement le journal : recharger les 
 node parcours-mobile-client.mjs   # appels de l'application, cas d'erreur compris
 node parcours-app-mobile.mjs      # la vraie application Flutter, lancée en web sur le port 5180
 node parcours-argent-mobile.mjs   # dépôts, retraits, plafonds, double validation, cloisonnement
+node parcours-coffres-mobile.mjs  # coffres : création, limite, blocage, déblocage anticipé, clôture
 # Enfin, après avoir rechargé les données (registre et émulateurs) : il attend les premiers numéros d'avoir
 node parcours-reglement-avoirs.mjs
 ```

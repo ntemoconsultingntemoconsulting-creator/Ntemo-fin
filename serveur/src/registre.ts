@@ -86,7 +86,7 @@ export class ErreurRegistre extends Error {
 }
 
 /** Traduit un refus de PostgreSQL en erreur métier lisible. */
-function traduire(e: unknown): never {
+export function traduire(e: unknown): never {
   const err = e as { code?: string; constraint?: string; message?: string };
   if (err.code === '23514' && err.constraint === 'solde_non_negatif') {
     throw new ErreurRegistre('SOLDE_INSUFFISANT', 'Solde insuffisant pour cette opération.');
@@ -267,7 +267,7 @@ export async function echouer(c: Client, id: string, motif: string, statut: 'ECH
 
 // ---------------------------------------------------------------- Opérations métier
 
-async function compteDuClient(c: Client, emfId: string, compteId: string, types: TypeCompte[] = ['EPARGNE_CLIENT']): Promise<Compte> {
+export async function compteDuClient(c: Client, emfId: string, compteId: string, types: TypeCompte[] = ['EPARGNE_CLIENT']): Promise<Compte> {
   const cpt = await lireCompte(c, compteId);
   if (cpt.emf_id !== emfId || !types.includes(cpt.type)) {
     throw new ErreurRegistre('COMPTE_INVALIDE', `Le compte ${compteId} n'est pas un compte ${types.join('/')} de l'EMF ${emfId}.`);
@@ -782,6 +782,8 @@ export interface LigneHistorique {
   operateur: Operateur | null;
   motif_echec: string | null;
   initiee_le: Date;
+  /** Nom du coffre concerné (versement vers un coffre, retrait d'un coffre). */
+  coffre_nom: string | null;
 }
 
 /**
@@ -799,12 +801,14 @@ export async function historiqueClient(pool: Pool, compteId: string, limite = 30
             coalesce(enfant.operateur, o.operateur) AS operateur,
             coalesce(enfant.motif_echec, o.motif_echec) AS motif_echec,
             o.initiee_le,
+            k.nom AS coffre_nom,
             sum(CASE WHEN m.sens = 'CREDIT' THEN m.montant ELSE -m.montant END) AS effet
        FROM operations o
        JOIN mouvements_prevus m ON m.operation_id = o.id AND m.compte_id = $1
        LEFT JOIN operations enfant ON o.type = 'RESERVATION_RETRAIT' AND enfant.operation_parente_id = o.id AND enfant.type = 'RETRAIT_MM'
+       LEFT JOIN coffres k ON o.contexte_type = 'COFFRE' AND k.id::text = o.contexte_id
       WHERE o.type <> 'LIBERATION_RESERVATION'
-      GROUP BY o.id, enfant.id
+      GROUP BY o.id, enfant.id, k.nom
       ORDER BY o.initiee_le DESC, o.id
       LIMIT $2`,
     [compteId, limite],
