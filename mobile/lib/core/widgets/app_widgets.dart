@@ -249,7 +249,6 @@ Widget appErreur(String? message) => message == null
         decoration: BoxDecoration(
           color: const Color(0xFFFDECEC),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFF3B9B9)),
         ),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Icon(Icons.error_outline, color: Color(0xFFB3261E), size: 18),

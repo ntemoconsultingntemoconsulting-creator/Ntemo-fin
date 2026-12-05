@@ -202,7 +202,7 @@ input[type='radio'] {
   cursor: not-allowed;
 }
 .btn-primaire {
-  background: linear-gradient(135deg, #23832f 0%, #1c7429 100%);
+  background: #23832f;
   color: #fff;
   box-shadow: 0 2px 8px rgb(46 158 58 / 25%);
 }
@@ -238,9 +238,6 @@ input[type='radio'] {
 }
 .carte > p:last-child {
   margin-bottom: 0;
-}
-.carte-info {
-  border-left: 4px solid var(--bleu);
 }
 .alerte {
   margin: 0;
@@ -437,7 +434,7 @@ input[type='radio'] {
   padding: 0.92rem 1.35rem;
   border-radius: var(--rayon-sm);
   font-size: 0.98rem;
-  background: linear-gradient(135deg, #1456cc 0%, #0b3d9c 100%);
+  background: #0b3d9c;
   color: #ffffff;
   box-shadow: 0 6px 16px rgb(11 61 156 / 26%);
 }
@@ -1448,9 +1445,6 @@ input[type='radio'] {
   background: var(--surface);
   box-shadow: var(--ombre);
 }
-.carte-edition {
-  border-left: 4px solid var(--vert);
-}
 .carte-edition fieldset {
   border: none;
   margin: 0;
@@ -1526,7 +1520,7 @@ input[type='radio'] {
   min-width: 0;
 }
 .carte-resume {
-  border: 1px solid var(--vert);
+  border: 1px solid var(--bordure);
   background: var(--vert-clair);
   border-radius: var(--rayon);
   padding: 1rem;
@@ -1581,7 +1575,6 @@ input[type='radio'] {
   background: var(--surface);
   color: var(--texte);
   border-bottom: 1px solid var(--bordure);
-  border-top: 4px solid var(--bordure);
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -1614,20 +1607,11 @@ input[type='radio'] {
   font-size: 0.78rem;
   color: var(--texte-doux);
 }
-.offre-gratuit header {
-  border-top-color: var(--vert);
-}
 .offre-gratuit .prix {
   color: var(--vert-texte);
 }
-.offre-standard header {
-  border-top-color: var(--bleu);
-}
 .offre-standard .prix {
   color: var(--bleu);
-}
-.offre-communautes header {
-  border-top-color: #0f766e;
 }
 .offre-communautes .prix {
   color: #0f766e;
@@ -1635,7 +1619,7 @@ input[type='radio'] {
 .offre-premium header {
   border-top: none;
   border-bottom-color: transparent;
-  background: linear-gradient(135deg, #07245e 0%, #0b3d9c 60%, #1e8735 100%);
+  background: #0b3d9c;
   color: #fff;
 }
 .offre-premium .offre-cible {
@@ -1855,9 +1839,6 @@ pre.texte-document,
   color: var(--erreur);
   font-weight: 600;
 }
-.carte-decision {
-  border-left: 4px solid var(--bleu);
-}
 .carte-decision fieldset {
   border: none;
   margin: 0;
@@ -1906,40 +1887,16 @@ pre.texte-document,
   gap: 1rem;
   margin-bottom: 1rem;
 }
-/* Chaque carte prend la couleur de sa place dans la grille : vert, marine, orange, ciel, violet, sarcelle. */
 .indicateur {
-  --ton: #2e7d32;
-  --ton-fonce: #1b5e20;
+  --ton: var(--bleu);
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
   min-width: 0;
   padding: 1.25rem;
-  border: 1.5px solid color-mix(in srgb, var(--ton) 28%, var(--bordure));
-}
-.indicateur:nth-child(6n + 2) {
-  --ton: #2a4585;
-  --ton-fonce: #16264f;
-}
-.indicateur:nth-child(6n + 3) {
-  --ton: #e08a1c;
-  --ton-fonce: #b45f06;
-}
-.indicateur:nth-child(6n + 4) {
-  --ton: #1e9bd7;
-  --ton-fonce: #0f6ba3;
-}
-.indicateur:nth-child(6n + 5) {
-  --ton: #7c5cd6;
-  --ton-fonce: #5536a8;
-}
-.indicateur:nth-child(6n + 6) {
-  --ton: #14948a;
-  --ton-fonce: #0c665f;
 }
 .indicateur.indicateur-alerte {
-  --ton: #dc3b2e;
-  --ton-fonce: #a51d13;
+  --ton: var(--erreur);
 }
 .indicateur-icone {
   width: 52px;
@@ -1949,9 +1906,8 @@ pre.texte-document,
   display: grid;
   place-items: center;
   flex: none;
-  color: #fff;
-  background: linear-gradient(145deg, var(--ton), var(--ton-fonce));
-  box-shadow: 0 6px 14px color-mix(in srgb, var(--ton) 32%, transparent);
+  color: var(--ton);
+  background: color-mix(in srgb, var(--ton) 10%, var(--surface));
 }
 .indicateur-titre {
   font-size: 0.8rem;
@@ -2011,15 +1967,6 @@ pre.texte-document,
 .message p {
   margin: 0.3rem 0 0;
   white-space: pre-wrap;
-}
-.message.auteur-client {
-  border-left: 4px solid var(--vert);
-}
-.message.auteur-support {
-  border-left: 4px solid var(--bleu);
-}
-.message.auteur-emf {
-  border-left: 4px solid #c55a11;
 }
 .message.equipe {
   background: var(--avert-fond);
@@ -2103,9 +2050,6 @@ pre.texte-document,
   flex-wrap: wrap;
   gap: 0.5rem;
 }
-.carte-avertissement-bord {
-  border-left: 4px solid #c55a11;
-}
 .carte-avertissement-bord h3,
 .carte-info h3 {
   margin: 0 0 0.4rem;
@@ -2121,7 +2065,7 @@ pre.texte-document,
   gap: 0.5rem;
   align-items: center;
   padding: 0.6rem 0.8rem;
-  border: 1px solid var(--vert);
+  border: 1px solid var(--bordure);
   background: var(--vert-clair);
   border-radius: 8px;
 }
@@ -2239,9 +2183,9 @@ td.cel-beneficiaire {
   font-size: 0.75rem;
   margin-right: 0.3rem;
 }
-.ligne-risque > td:first-child,
-.ligne-risque > th:first-child {
-  box-shadow: inset 4px 0 0 var(--erreur);
+.ligne-risque > td,
+.ligne-risque > th {
+  background: var(--erreur-fond);
 }
 .legende-cycle {
   margin: 0;
@@ -2260,7 +2204,7 @@ td.cel-beneficiaire {
 }
 .barre-progression > div {
   height: 100%;
-  background: linear-gradient(90deg, var(--bleu), var(--vert));
+  background: var(--bleu);
 }
 .barre-progression > span {
   position: absolute;
@@ -2277,9 +2221,6 @@ td.cel-beneficiaire {
   display: flex;
   flex-direction: column;
   gap: 0.8rem;
-}
-.carte-validation.en-attente {
-  border-left: 4px solid #c55a11;
 }
 .montant-validation {
   margin: 0.1rem 0 0;
@@ -2321,7 +2262,6 @@ td.cel-beneficiaire {
 .alerte-confidentiel {
   background: #2b1d3a;
   color: #f2e9ff;
-  border-left: 4px solid #a46bd8;
 }
 .grille-regles {
   display: grid;
@@ -2591,9 +2531,6 @@ td.cel-beneficiaire {
   margin: 0 0 0.75rem;
   font-size: 1.05rem;
 }
-.carte-attention {
-  border-color: color-mix(in srgb, #e08a1c 45%, var(--bordure));
-}
 .carte-attention ul {
   margin: 0;
   padding-left: 1.2rem;
@@ -2612,9 +2549,6 @@ td.cel-beneficiaire {
 .texte-alerte {
   color: var(--erreur);
   font-weight: 600;
-}
-.carte-calme {
-  border-left: 4px solid var(--vert);
 }
 .carte-calme p {
   margin: 0;
@@ -2801,12 +2735,8 @@ td.cel-beneficiaire {
 }
 .ecart {
   border: 1px solid var(--bordure);
-  border-left: 4px solid var(--erreur);
   border-radius: 8px;
   padding: 0.75rem 1rem;
-}
-.ecart-justifie {
-  border-left-color: var(--vert);
 }
 .ecart p {
   margin: 0.4rem 0 0;
