@@ -82,31 +82,7 @@ export const PARAMETRES_PAR_DEFAUT: ParametresEmf = {
 
 // ---------- Validation (mêmes contrôles que firestore.rules, avec des messages clairs) ----------
 
-export const MOTIF_CODE_EMF = /^[a-z0-9][a-z0-9-]{1,30}$/;
-
-/** Propose un code à partir du sigle : « MUCODEC Bacongo » → « mucodec-bacongo ». */
-export function proposerCode(sigle: string): string {
-  return sigle
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 31);
-}
-
-export function validerFiche(f: FicheEmf): Partial<Record<keyof FicheEmf, string>> {
-  const e: Partial<Record<keyof FicheEmf, string>> = {};
-  if (!MOTIF_CODE_EMF.test(f.code)) {
-    e.code = '2 à 31 caractères : lettres minuscules, chiffres et tirets (ex. mucodec-bacongo).';
-  }
-  if (f.raison_sociale.trim().length < 2) e.raison_sociale = 'Obligatoire.';
-  if (!f.sigle.trim()) e.sigle = 'Obligatoire.';
-  if (!f.numero_agrement_cobac.trim()) e.numero_agrement_cobac = 'Obligatoire : un EMF partenaire doit être agréé par la COBAC.';
-  if (!f.ville.trim()) e.ville = 'Obligatoire.';
-  if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) e.email = 'Adresse e-mail invalide.';
-  return e;
-}
+export { LONGUEURS_MAX_FICHE, MOTIF_CODE_EMF, proposerCode, validerFiche } from './emfFiche';
 
 export function validerParametres(p: ParametresEmf): Partial<Record<keyof ParametresEmf, string>> {
   const e: Partial<Record<keyof ParametresEmf, string>> = {};
