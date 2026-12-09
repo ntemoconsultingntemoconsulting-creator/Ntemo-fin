@@ -105,8 +105,8 @@ void main() {
     });
 
     test('compte bloqué : code SMS d’abord, puis identité', () async {
-      expect((await _verrou(const EtatSecurite(pinDefini: true, bloque: true))).etat, EtatVerrou.reconnexionSms);
-      expect((await _verrou(const EtatSecurite(pinDefini: true, bloque: true, smsRecent: true))).etat, EtatVerrou.reinitialiser);
+      expect((await _verrou(const EtatSecurite(pinDefini: true, bloque: true))).etat, EtatVerrou.reconnexion);
+      expect((await _verrou(const EtatSecurite(pinDefini: true, bloque: true, connexionRecente: true))).etat, EtatVerrou.reinitialiser);
     });
 
     test('PIN oublié : le drapeau survit à la reconnexion par SMS', () async {
@@ -115,7 +115,7 @@ void main() {
       await v.pinOublie();
       expect(_serveur(v).deconnecte, isTrue);
       // Après le nouveau code SMS :
-      final apres = await _verrou(const EtatSecurite(pinDefini: true, pinLongueur: 4, smsRecent: true), locale: locale);
+      final apres = await _verrou(const EtatSecurite(pinDefini: true, pinLongueur: 4, connexionRecente: true), locale: locale);
       expect(apres.etat, EtatVerrou.reinitialiser);
       await apres.reinitialiser(nouveau: '4826', naissance: DateTime(1990, 5, 12));
       expect(apres.ouvert, isTrue);
@@ -151,7 +151,7 @@ void main() {
       expect(v.etat, EtatVerrou.saisirPin);
     }
     expect(await v.saisirPin('0000'), contains('bloqué'));
-    expect(v.etat, EtatVerrou.reconnexionSms);
+    expect(v.etat, EtatVerrou.reconnexion);
     expect(v.securite!.bloque, isTrue);
   });
 
@@ -212,7 +212,7 @@ void main() {
   });
 
   testWidgets('réinitialisation : identité (avec la pièce au niveau 2) puis nouveau code', (tester) async {
-    final v = await _verrou(const EtatSecurite(pinDefini: true, bloque: true, smsRecent: true));
+    final v = await _verrou(const EtatSecurite(pinDefini: true, bloque: true, connexionRecente: true));
     await tester.pumpWidget(_ecran(v));
     await tester.pumpAndSettle();
     expect(find.text('Confirmez votre identité'), findsOneWidget);

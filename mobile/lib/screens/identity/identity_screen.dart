@@ -54,7 +54,7 @@ class IdentityScreen extends StatelessWidget {
         ]),
         vGap(8),
         for (final (n, t, d) in [
-          (1, 'Numéro vérifié', 'Inscription faite, compte pas encore ouvert'),
+          (1, 'Inscrit', 'Compte créé ; votre établissement n’a pas encore vérifié votre identité'),
           (2, 'Pièce et selfie', 'Compte d’épargne ouvert à votre EMF'),
           (3, 'Vérification renforcée', 'Justificatif de domicile, plafonds plus élevés'),
         ])

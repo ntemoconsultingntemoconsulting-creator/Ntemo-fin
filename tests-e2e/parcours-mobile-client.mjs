@@ -1,12 +1,14 @@
 // Parcours « application mobile → administration » (lot mobile 1) : un client s'inscrit et dépose son
-// dossier d'identité en faisant EXACTEMENT les appels de l'application Flutter (Firebase Auth par SMS,
-// fonctions clientEmfDisponibles / clientInscrire / clientSoumettreKyc, photos dans Storage). Le
+// dossier d'identité en faisant EXACTEMENT les appels de l'application Flutter (création du compte par
+// numéro et mot de passe, fonctions clientEmfDisponibles / clientCreerCompte / clientSoumettreKyc,
+// photos dans Storage). Le
 // gestionnaire de l'EMF le voit ensuite dans le vrai portail web et valide le dossier ; le client
 // lit alors la décision, comme l'application qui écoute sa fiche en direct.
 // Prérequis : émulateurs démarrés, seed-emulateur.mjs puis seed-clients-emulateur.mjs exécutés, site
 // lancé avec npm run dev:emulateurs. BASE_URL pour changer l'adresse.
 import puppeteer from 'puppeteer-core';
 import { exigerEmulateurs } from './garde.mjs';
+import { appelerPublic, creerCompte, MOT_DE_PASSE, TURNSTILE } from './outils-client.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
 await exigerEmulateurs(BASE);
@@ -26,19 +28,6 @@ const verifier = (condition, message) => {
 const json = async (r) => ({ statut: r.status, corps: await r.json().catch(() => ({})) });
 
 // ---------- Ce que fait l'application ----------
-async function connexionTelephone(numero) {
-  const envoi = await json(await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:sendVerificationCode?key=emulateur`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phoneNumber: numero }),
-  }));
-  verifier(envoi.corps.sessionInfo, `envoi du SMS : ${JSON.stringify(envoi.corps)}`);
-  const codes = await json(await fetch(`${AUTH}/emulator/v1/projects/${P}/verificationCodes`));
-  const code = codes.corps.verificationCodes.findLast((c) => c.sessionInfo === envoi.corps.sessionInfo)?.code;
-  const r = await json(await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPhoneNumber?key=emulateur`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionInfo: envoi.corps.sessionInfo, code }),
-  }));
-  verifier(r.corps.idToken, `code SMS : ${JSON.stringify(r.corps)}`);
-  return { uid: r.corps.localId, jeton: r.corps.idToken };
-}
 async function connexionPersonnel(email) {
   const r = await json(await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulateur`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'demo1234', returnSecureToken: true }),
@@ -91,32 +80,48 @@ const suffixe = String(Date.now()).slice(-7);
 // Nom propre à chaque essai : un essai interrompu laisse son client dans « Dossiers à traiter ».
 const NOM = `MOBILE${suffixe.replace(/\d/g, (c) => 'ABCDEFGHIJ'[c])}`;
 const numero = `+24206${suffixe}`;
-const client = await connexionTelephone(numero);
-ok(`connexion par SMS du ${numero} (code lu dans l’émulateur Auth)`);
 
-const emf = await appeler(client, 'clientEmfDisponibles');
+const emf = await appelerPublic('clientEmfDisponibles');
 verifier(emf.resultat?.emf?.some((e) => e.id === 'emf-demo'), `EMF disponibles : ${JSON.stringify(emf)}`);
 verifier(!JSON.stringify(emf.resultat).includes('parametres'), 'les paramètres internes des EMF ne doivent pas sortir');
-ok(`liste des EMF ouverts aux inscriptions : ${emf.resultat.emf.map((e) => e.sigle).join(', ')} (informations publiques seulement)`);
+ok(`avant toute connexion, liste des EMF ouverts aux inscriptions : ${emf.resultat.emf.map((e) => e.sigle).join(', ')} (informations publiques seulement)`);
 
 const formulaire = {
   emf_id: 'emf-demo', nom: NOM.toLowerCase(), prenoms: 'nadia', date_naissance: '1994-03-08', sexe: 'F', ville: 'Brazzaville', quartier: 'Bacongo',
   profession: 'Commerçante', code_parrainage: 'grac10', acceptations: { CGU: 'demo-cgu-v1', CONFIDENTIALITE: 'demo-confidentialite-v1' },
+  telephone: numero, mot_de_passe: MOT_DE_PASSE, turnstile: TURNSTILE,
 };
-const mineur = await appeler(client, 'clientInscrire', { ...formulaire, date_naissance: '2012-01-01' });
+const creer = (modif) => appelerPublic('clientCreerCompte', { ...formulaire, ...modif });
+const mineur = await creer({ date_naissance: '2012-01-01' });
 verifier(mineur.erreur?.message?.includes('18 ans'), `mineur : ${JSON.stringify(mineur)}`);
-const sansCgu = await appeler(client, 'clientInscrire', { ...formulaire, acceptations: { CGU: 'demo-cgu-v1', CONFIDENTIALITE: 'inexistant' } });
+const sansCgu = await creer({ acceptations: { CGU: 'demo-cgu-v1', CONFIDENTIALITE: 'inexistant' } });
 verifier(sansCgu.erreur?.status === 'FAILED_PRECONDITION', `CGU : ${JSON.stringify(sansCgu)}`);
-ok('inscription refusée pour un mineur, et pour une version des conditions qui n’est pas publiée');
+ok('création du compte refusée pour un mineur, et pour une version des conditions qui n’est pas publiée');
 
-const inscrit = await appeler(client, 'clientInscrire', formulaire);
-verifier(inscrit.resultat?.statut === 'EN_INSCRIPTION', `inscription : ${JSON.stringify(inscrit)}`);
-const deuxFois = await appeler(client, 'clientInscrire', formulaire);
-verifier(deuxFois.erreur?.status === 'ALREADY_EXISTS', `double inscription : ${JSON.stringify(deuxFois)}`);
+const robot = await creer({ turnstile: 'robot' });
+verifier(/robot/.test(robot.erreur?.message ?? ''), `robot : ${JSON.stringify(robot)}`);
+const sansVerification = await creer({ turnstile: undefined });
+verifier(/pas un robot/.test(sansVerification.erreur?.message ?? ''), `sans vérification : ${JSON.stringify(sansVerification)}`);
+const faible = await creer({ mot_de_passe: 'azerty123' });
+verifier(/facile/.test(faible.erreur?.message ?? ''), `mot de passe faible : ${JSON.stringify(faible)}`);
+const fixe = await creer({ telephone: '+242221234567' });
+verifier(/MTN ou Airtel/.test(fixe.erreur?.message ?? ''), `numéro fixe : ${JSON.stringify(fixe)}`);
+ok('refusé : test « je ne suis pas un robot » échoué ou absent, mot de passe trop facile, numéro qui n’est pas un mobile');
+
+const client = await creerCompte(numero, formulaire);
+const deuxFois = await creer({ nom: 'AUTRE' });
+verifier(deuxFois.erreur?.status === 'ALREADY_EXISTS', `même numéro : ${JSON.stringify(deuxFois)}`);
 const fiche = await lireDoc(client, `utilisateurs/${client.uid}`);
 verifier(champ(fiche.corps, 'nom') === NOM && champ(fiche.corps, 'prenoms') === 'Nadia' && champ(fiche.corps, 'niveau_kyc') === 1, `fiche : ${JSON.stringify(fiche.corps)}`);
 verifier(champ(fiche.corps, 'telephone') === `+242 06 ${suffixe.slice(0, 3)} ${suffixe.slice(3, 5)} ${suffixe.slice(5)}`, `téléphone : ${champ(fiche.corps, 'telephone')}`);
-ok(`inscription : fiche créée (${NOM} Nadia, niveau 1, parrainée par GRAC10), lisible par le client ; une 2ᵉ inscription est refusée`);
+verifier(fiche.corps.fields.telephone_confirme?.booleanValue === false && champ(fiche.corps, 'fournisseur_connexion') === 'TELEPHONE', `numéro à confirmer : ${JSON.stringify(fiche.corps.fields)}`);
+const securite = await fetch(`${FIRESTORE}/securite_clients/${client.uid}`, { headers: { authorization: `Bearer ${client.jeton}` } });
+verifier(securite.status === 403, `empreinte du mot de passe lisible par le client : ${securite.status}`);
+ok(`compte créé et connecté (${NOM} Nadia, niveau 1, numéro à confirmer par l’EMF, parrainée par GRAC10) ; le même numéro ne crée pas un 2ᵉ compte ; empreinte du mot de passe illisible`);
+
+const depot = await appeler(client, 'clientDeposer', { reference: `t${suffixe}`, montant: 5000 });
+verifier(depot.erreur?.status === 'FAILED_PRECONDITION', `dépôt avant la vérification : ${JSON.stringify(depot)}`);
+ok('aucune opération d’argent tant que l’EMF n’a pas vérifié l’identité et confirmé le numéro');
 
 const triche = await fetch(`${FIRESTORE}/utilisateurs/${client.uid}?updateMask.fieldPaths=niveau_kyc`, {
   method: 'PATCH', headers: { 'content-type': 'application/json', authorization: `Bearer ${client.jeton}` },
@@ -124,8 +129,10 @@ const triche = await fetch(`${FIRESTORE}/utilisateurs/${client.uid}?updateMask.f
 });
 verifier(triche.status === 403, `le client ne doit pas modifier sa fiche : ${triche.status}`);
 const gestionnaire = await connexionPersonnel('gestionnaire@demo.local');
-const personnel = await appeler(gestionnaire, 'clientInscrire', formulaire);
-verifier(personnel.erreur?.status === 'PERMISSION_DENIED', `personnel : ${JSON.stringify(personnel)}`);
+const personnel = await appeler(gestionnaire, 'clientEmfDisponibles');
+verifier(!personnel.erreur, 'liste publique, même pour le personnel');
+const personnelInscrit = await appeler(gestionnaire, 'clientInscrire', formulaire);
+verifier(personnelInscrit.erreur?.status === 'PERMISSION_DENIED', `personnel : ${JSON.stringify(personnelInscrit)}`);
 ok('le client ne peut pas monter lui-même son niveau (403), et un compte du personnel ne peut pas s’inscrire comme client');
 
 const dossierId = `dossier-mobile-${suffixe}`;
@@ -140,7 +147,7 @@ for (const [type, fichier, titre, couleur] of [
   verifier(statut === 200, `photo ${fichier} : ${statut}`);
   documents.push({ type, chemin: `${dossierChemin}/${fichier}` });
 }
-const intrus = await connexionTelephone(`+24205${suffixe}`);
+const intrus = await creerCompte(`+24205${suffixe}`, { ...formulaire, nom: 'INTRUS', code_parrainage: null });
 verifier((await deposerPhoto(intrus, `${dossierChemin}/intrus.png`, await photo('intrus', '#000'))) === 403, 'un autre client ne doit pas déposer dans ce dossier');
 ok('3 photos déposées dans Storage par le client ; un autre client ne peut pas écrire dans son dossier');
 
@@ -181,7 +188,7 @@ await page.type('::-p-xpath(//label[contains(normalize-space(),"N° du compte d�
 const valider = await page.waitForSelector('::-p-xpath(//button[normalize-space()="Valider le dossier"])');
 await valider.evaluate((b) => b.click());
 await texteVisible(`Dossier validé : Nadia ${NOM} passe au niveau 2 et son compte ${compte} est enregistré.`);
-ok(`le gestionnaire valide le dossier : niveau 2, compte ${compte}`);
+ok(`le gestionnaire coche les vérifications, dont « le numéro est bien celui du client », et valide le dossier : niveau 2, compte ${compte}`);
 
 // ---------- Retour dans l'application : la fiche du client a changé ----------
 let apres;
@@ -192,7 +199,8 @@ for (let i = 0; i < 20; i++) {
 }
 const decision = (await lireDoc(client, `dossiers_kyc/${dossierId}`)).corps;
 verifier(champ(apres, 'niveau_kyc') === 2 && champ(apres, 'compte_epargne')?.numero?.stringValue === compte, `fiche après décision : ${JSON.stringify(apres.fields)}`);
-verifier(champ(decision, 'statut') === 'VALIDE', `dossier après décision : ${champ(decision, 'statut')}`);
+verifier(champ(decision, 'statut') === 'VALIDE' && decision.fields.telephone_confirme?.booleanValue === true, `dossier après décision : ${JSON.stringify(decision.fields)}`);
+verifier(apres.fields.telephone_confirme?.booleanValue === true, 'numéro confirmé sur la fiche');
 ok(`l’application lit la décision : dossier VALIDE, niveau 2, compte ${compte}, statut ${champ(apres, 'statut')}`);
 
 await browser.close();

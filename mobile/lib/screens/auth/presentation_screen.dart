@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import 'connexion_screen.dart';
+import 'inscription_screen.dart';
+import 'mot_de_passe_oublie_screen.dart';
 
-/// Ce que voit un visiteur non connecté : la présentation, puis l'écran du numéro.
-/// Les deux boutons mènent au même écran (c'est le numéro qui identifie le client) ;
-/// seul le texte change, pour qu'un nouveau client sache où il en est.
+/// Ce que voit un visiteur non connecté : la présentation, puis la création du compte, la
+/// connexion ou le mot de passe oublié.
 class AccueilVisiteur extends StatefulWidget {
   const AccueilVisiteur({super.key});
   @override
@@ -14,28 +15,36 @@ class AccueilVisiteur extends StatefulWidget {
 }
 
 class _AccueilVisiteurState extends State<AccueilVisiteur> {
-  /// null : présentation ; true : création de compte ; false : connexion.
-  bool? _nouveauClient;
+  var _vue = _Vue.presentation;
+
+  void _aller(_Vue v) => setState(() => _vue = v);
 
   @override
   Widget build(BuildContext context) {
-    final choix = _nouveauClient;
-    if (choix == null) {
-      return PresentationScreen(
-        onCreer: () => setState(() => _nouveauClient = true),
-        onConnecter: () => setState(() => _nouveauClient = false),
-      );
+    if (_vue == _Vue.presentation) {
+      return PresentationScreen(onCreer: () => _aller(_Vue.inscription), onConnecter: () => _aller(_Vue.connexion));
     }
-    // Le bouton retour d'Android ramène à la présentation au lieu de fermer l'application.
+    final retour = _vue == _Vue.motDePasseOublie ? _Vue.connexion : _Vue.presentation;
+    // Le bouton retour d'Android revient en arrière au lieu de fermer l'application.
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (aFerme, _) {
-        if (!aFerme) setState(() => _nouveauClient = null);
+        if (!aFerme) _aller(retour);
       },
-      child: ConnexionScreen(nouveauClient: choix, onRetour: () => setState(() => _nouveauClient = null)),
+      child: switch (_vue) {
+        _Vue.inscription => InscriptionScreen(onRetour: () => _aller(_Vue.presentation), onConnexion: () => _aller(_Vue.connexion)),
+        _Vue.motDePasseOublie => MotDePasseOublieScreen(onRetour: () => _aller(_Vue.connexion)),
+        _ => ConnexionScreen(
+            onRetour: () => _aller(_Vue.presentation),
+            onCreerCompte: () => _aller(_Vue.inscription),
+            onMotDePasseOublie: () => _aller(_Vue.motDePasseOublie),
+          ),
+      },
     );
   }
 }
+
+enum _Vue { presentation, inscription, connexion, motDePasseOublie }
 
 class PresentationScreen extends StatelessWidget {
   final VoidCallback onCreer;
@@ -88,16 +97,16 @@ class PresentationScreen extends StatelessWidget {
                 appCard(
                   const Column(
                     children: [
-                      _Etape(1, 'Votre numéro', 'Vous recevez un code par SMS pour prouver que le numéro est le vôtre.'),
                       _Etape(
-                        2,
-                        'Votre identité',
-                        'Vous choisissez votre établissement, puis envoyez la photo de votre pièce et un selfie.',
+                        1,
+                        'Vos informations',
+                        'Numéro, mot de passe et identité, ou votre compte Google. Vous choisissez votre établissement.',
                       ),
+                      _Etape(2, 'Votre pièce d’identité', 'Vous envoyez la photo de votre pièce et un selfie.'),
                       _Etape(
                         3,
                         'La validation',
-                        'Votre établissement vérifie votre dossier et ouvre votre compte d’épargne.',
+                        'Votre établissement vérifie votre dossier, confirme votre numéro avec vous et ouvre votre compte d’épargne.',
                         dernier: true,
                       ),
                     ],

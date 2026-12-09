@@ -19,7 +19,7 @@ class EcranVerrou extends StatelessWidget {
       EtatVerrou.verification || EtatVerrou.ouvert => const Center(child: CircularProgressIndicator()),
       EtatVerrou.creerPin => _Cadre(child: ChoixPin(surChoisi: (pin) => _essayer(() => v.creerPin(pin)))),
       EtatVerrou.saisirPin => const _SaisiePin(),
-      EtatVerrou.reconnexionSms => const _ReconnexionSms(),
+      EtatVerrou.reconnexion => const _Reconnexion(),
       EtatVerrou.reinitialiser => const _Reinitialisation(),
       EtatVerrou.erreur => _Cadre(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -110,8 +110,8 @@ class _SaisiePinState extends State<_SaisiePin> {
   }
 }
 
-class _ReconnexionSms extends StatelessWidget {
-  const _ReconnexionSms();
+class _Reconnexion extends StatelessWidget {
+  const _Reconnexion();
   @override
   Widget build(BuildContext context) {
     final v = VerrouPortee.of(context);
@@ -121,29 +121,29 @@ class _ReconnexionSms extends StatelessWidget {
         CircleAvatar(
           radius: 28,
           backgroundColor: const Color(0xFFFDECEC),
-          child: Icon(bloque ? Icons.lock_person_outlined : Icons.sms_outlined, color: const Color(0xFFB3261E)),
+          child: Icon(bloque ? Icons.lock_person_outlined : Icons.login, color: const Color(0xFFB3261E)),
         ),
         const SizedBox(height: 12),
-        Text(bloque ? 'Compte bloqué' : 'Code SMS nécessaire',
+        Text(bloque ? 'Compte bloqué' : 'Reconnexion nécessaire',
             style: const TextStyle(color: AppColors.navy, fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
         Text(
           bloque
               ? 'Votre compte est bloqué après 5 codes PIN erronés. Votre argent est en sécurité. '
-                  'Pour choisir un nouveau code, reconnectez-vous avec un code reçu par SMS, puis confirmez votre identité.'
-              : 'Pour choisir un nouveau code PIN, reconnectez-vous avec un code reçu par SMS, puis confirmez votre identité.',
+                  'Pour choisir un nouveau code, reconnectez-vous (mot de passe ou Google), puis confirmez votre identité.'
+              : 'Pour choisir un nouveau code PIN, reconnectez-vous (mot de passe ou Google), puis confirmez votre identité.',
           textAlign: TextAlign.center,
           style: const TextStyle(color: AppColors.muted, fontSize: 13),
         ),
         const SizedBox(height: 20),
-        appButton('Recevoir un code SMS', onPressed: v.reconnecterParSms),
+        appButton('Me reconnecter', onPressed: v.reconnecter),
         if (!bloque) TextButton(onPressed: v.annulerReinitialisation, child: const Text('J’ai retrouvé mon code')),
       ]),
     );
   }
 }
 
-/// PIN oublié ou compte bloqué, après un code SMS récent : identité puis nouveau code [SEC-04].
+/// PIN oublié ou compte bloqué, après une connexion récente : identité puis nouveau code [SEC-04].
 class _Reinitialisation extends StatefulWidget {
   const _Reinitialisation();
   @override

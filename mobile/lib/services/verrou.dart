@@ -17,10 +17,10 @@ enum EtatVerrou {
   /// Ouverture ou retour après inactivité : PIN ou empreinte.
   saisirPin,
 
-  /// Compte bloqué (ou PIN oublié) sans code SMS récent : il faut se reconnecter par SMS.
-  reconnexionSms,
+  /// Compte bloqué (ou PIN oublié) sans connexion récente : il faut se reconnecter (mot de passe ou Google).
+  reconnexion,
 
-  /// Code SMS récent : vérification d'identité puis nouveau PIN.
+  /// Connexion récente : vérification d'identité puis nouveau PIN.
   reinitialiser,
 
   /// Application ouverte.
@@ -77,7 +77,7 @@ class Verrou extends ChangeNotifier {
       final id = appareilId = await locale.appareilId();
       final s = securite = await service.enregistrerAppareil(appareilId: id, nom: locale.nomAppareil, plateforme: locale.plateforme);
       if (s.revoque) {
-        // Déconnecté à distance et pas de nouveau code SMS depuis : retour à la connexion.
+        // Déconnecté à distance et pas de nouvelle connexion depuis : retour à la connexion.
         await service.deconnecter();
         return;
       }
@@ -87,7 +87,7 @@ class Verrou extends ChangeNotifier {
       if (!s.pinDefini) {
         _changer(EtatVerrou.creerPin);
       } else if (s.bloque || oublie) {
-        _changer(s.smsRecent ? EtatVerrou.reinitialiser : EtatVerrou.reconnexionSms);
+        _changer(s.connexionRecente ? EtatVerrou.reinitialiser : EtatVerrou.reconnexion);
       } else {
         _changer(EtatVerrou.saisirPin);
       }
@@ -124,7 +124,7 @@ class Verrou extends ChangeNotifier {
   void compteBloque() {
     _minuteur?.cancel();
     securite = EtatSecurite(pinDefini: true, pinLongueur: longueurPin, bloque: true);
-    _changer(EtatVerrou.reconnexionSms);
+    _changer(EtatVerrou.reconnexion);
   }
 
   Future<void> creerPin(String pin) async {
@@ -171,19 +171,19 @@ class Verrou extends ChangeNotifier {
     }
   }
 
-  /// « Code PIN oublié » : vérification d'identité tout de suite si le code SMS est récent,
-  /// sinon reconnexion par SMS d'abord (le drapeau survit à la déconnexion).
+  /// « Code PIN oublié » : vérification d'identité tout de suite si la connexion est récente,
+  /// sinon nouvelle connexion d'abord (le drapeau survit à la déconnexion).
   Future<void> pinOublie() async {
     await locale.marquerPinOublie(true);
-    if (securite?.smsRecent == true) {
+    if (securite?.connexionRecente == true) {
       _changer(EtatVerrou.reinitialiser);
     } else {
       await service.deconnecter();
     }
   }
 
-  /// Bouton de l'écran de blocage : nouvelle connexion par SMS.
-  Future<void> reconnecterParSms() async {
+  /// Bouton de l'écran de blocage : nouvelle connexion (mot de passe ou Google).
+  Future<void> reconnecter() async {
     await locale.marquerPinOublie(true);
     await service.deconnecter();
   }
@@ -197,7 +197,7 @@ class Verrou extends ChangeNotifier {
   /// Abandon de la réinitialisation : retour à la saisie du PIN (s'il n'est pas bloqué).
   Future<void> annulerReinitialisation() async {
     await locale.marquerPinOublie(false);
-    _changer(securite?.bloque == true ? EtatVerrou.reconnexionSms : EtatVerrou.saisirPin);
+    _changer(securite?.bloque == true ? EtatVerrou.reconnexion : EtatVerrou.saisirPin);
   }
 
   Future<void> activerBiometrie(String pin) async {

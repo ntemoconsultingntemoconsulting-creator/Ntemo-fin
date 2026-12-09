@@ -130,12 +130,23 @@ for (const [code, a] of Object.entries({
   await db.doc(`ambassadeurs/${code}`).set({ code, ...a, created_at: ilYa(24 * 120), ...meta });
 }
 
+// Connexion dans l'application : numéro + mot de passe « demo1234 » (empreinte scrypt, comme le
+// serveur : serveur/src/securiteClient.ts). Le compte Firebase est créé à la première connexion.
+const { randomBytes, scryptSync } = await import('node:crypto');
+const empreinteMdp = (mdp) => {
+  const sel = randomBytes(16).toString('hex');
+  return { mdp_sel: sel, mdp_empreinte: scryptSync(mdp, Buffer.from(sel, 'hex'), 32, { N: 16384, r: 8, p: 1 }).toString('hex') };
+};
+
 for (const c of CLIENTS) {
   const dossierId = c.dossier ? `dossier-${c.uid}` : null;
+  await db.doc(`telephones_clients/${c.tel.replace(/\s/g, '')}`).set({ uid: c.uid, cree_le: ilYa(24 * 90) });
+  await db.doc(`securite_clients/${c.uid}`).set({ ...empreinteMdp('demo1234'), mdp_echecs: 0, mdp_bloque_jusqu: null }, { merge: true });
   await db.doc(`utilisateurs/${c.uid}`).set({
     emf_id: c.emf, telephone: c.tel, email: null, nom: c.nom, prenoms: c.prenoms, date_naissance: c.naissance, sexe: null,
     adresse: null, ville: c.ville, quartier: c.quartier, profession: c.profession, langue: 'fr',
     niveau_kyc: c.niveau, statut: c.compte ? 'ACTIF' : 'EN_INSCRIPTION',
+    fournisseur_connexion: 'TELEPHONE', telephone_confirme: c.niveau >= 2,
     compte_epargne: c.compte ? { numero: c.compte, ouvert_le: ilYa(24 * 60), ouvert_par: 'seed' } : null,
     dernier_dossier_kyc: null, created_at: ilYa(24 * (PARRAINAGES[c.uid]?.jours ?? 90)),
     parrainage: PARRAINAGES[c.uid] ? { type: 'AMBASSADEUR', code: PARRAINAGES[c.uid].code } : null, ...meta,

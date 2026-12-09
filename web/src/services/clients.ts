@@ -132,13 +132,14 @@ export function urlDocument(chemin: string): Promise<string> {
 }
 
 export type Decision =
-  | { type: 'VALIDE'; numeroCompte: string | null }
+  | { type: 'VALIDE'; numeroCompte: string | null; telephoneConfirme: true }
   | { type: 'REFUSE'; motif: string }
   | { type: 'A_COMPLETER'; motif: string };
 
 /**
  * Enregistre la décision de l'EMF sur un dossier, en un seul lot avec le journal d'audit :
  * - validation : le dossier passe à VALIDE, le client prend le niveau demandé et devient actif ;
+ *   l'agent a confirmé avec le client que le numéro de téléphone est bien le sien ;
  *   à la première validation, le numéro du compte d'épargne ouvert chez l'EMF est enregistré (KYC-07) ;
  * - refus ou demande de complément : le motif est obligatoire et sera montré au client.
  * Les règles Firestore refusent toute hausse de niveau qui ne s'appuie pas sur ce dossier validé.
@@ -154,6 +155,7 @@ export async function deciderDossier(dossier: DossierKyc, client: Client, decisi
       donnees: {
         statut: decision.type,
         motif: decision.type === 'VALIDE' ? null : decision.motif.trim(),
+        ...(decision.type === 'VALIDE' ? { telephone_confirme: decision.telephoneConfirme } : {}),
         revu_par: uid,
         revu_le: serverTimestamp(),
       },
@@ -168,6 +170,8 @@ export async function deciderDossier(dossier: DossierKyc, client: Client, decisi
       niveau_kyc: Math.max(client.niveau_kyc, dossier.niveau_demande),
       dernier_dossier_kyc: dossier.id,
       statut: 'ACTIF',
+      // Numéro confirmé par l'agent avec le client (plus de vérification par SMS à l'inscription).
+      telephone_confirme: true,
     };
     if (ouvrirCompte) {
       majClient.compte_epargne = { numero: decision.numeroCompte!.trim(), ouvert_le: serverTimestamp(), ouvert_par: uid };

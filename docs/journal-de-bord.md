@@ -1497,6 +1497,37 @@ L'onglet « Collectes » remplace « Cotisations » (COT-01 à COT-06). Une coll
 1. **Les fonctions** : les 7 nouvelles (`clientCollectes`, `clientCreerCollecte`, `clientApercuCollecte`, `clientContribuer`, `clientDemanderRetrait`, `clientDeciderRetrait`, `clientCloturerCollecte`) et `onValidationApprouvee` (modifiée).
 2. **Puis l'application.**
 
+## L'application mobile, lot 7 : la connexion sans SMS (09/12/2026)
+
+Le code SMS disparaît (voir `docs/decisions/002-connexion-clients.md`, qui explique l'écart avec KYC-01 et SEC-01).
+
+### Ce qui change pour le client
+- **Se connecter** : numéro de téléphone et mot de passe, ou « Continuer avec Google ». Un test anti-robot (Cloudflare Turnstile) est demandé à chaque fois.
+- **Créer un compte** : le client choisit son établissement, remplit ses informations et un mot de passe (sauf avec Google), passe le test anti-robot, puis valide. Avec Google, il saisit aussi son numéro.
+- **Mot de passe oublié** : numéro, date de naissance et, si l'identité est vérifiée, numéro de la pièce d'identité. Après 5 erreurs, l'agence. Le même chemin sert au code PIN oublié.
+- **Changer son mot de passe** : dans « Sécurité ».
+- **Le numéro est confirmé par l'établissement** : l'agent coche une case en validant le dossier KYC. Avant, aucune opération d'argent.
+
+### Comment c'est protégé
+- Le mot de passe est vérifié par le serveur (empreinte scrypt). 5 erreurs suspendent la connexion 15 minutes. Un numéro inconnu prend le même temps de réponse et reçoit le même message qu'un mauvais mot de passe.
+- Un numéro ne peut appartenir qu'à un seul compte (`telephones_clients`, écrit dans la même transaction que la fiche).
+- Chaque jeton Turnstile est vérifié auprès de Cloudflare, pour la bonne action, et ne sert qu'une fois.
+- Les règles Firestore refusent de valider un dossier sans la confirmation du numéro.
+- Réinitialiser le mot de passe déconnecte les autres appareils. Réinitialiser le code PIN exige une connexion de moins de 10 minutes (sinon « Me reconnecter »).
+
+### Tests
+- Serveur : 147 tests (dont la vérification Turnstile et le compteur d'erreurs). Règles Firestore : 101 tests. Application : 62 tests.
+- Nouveau parcours `parcours-connexion-mobile.mjs` : création de compte, numéro déjà pris, robot refusé, mauvais mot de passe puis suspension, mot de passe oublié, Google.
+- Tous les parcours de l'application ont été adaptés (connexion par mot de passe).
+- En mode émulateur, aucun appel à Cloudflare : tout jeton est accepté, sauf `robot`. Les clients de démonstration se connectent avec leur numéro et le mot de passe `demo1234`.
+
+### Mise en ligne
+1. **Cloudflare** : créer un widget Turnstile (domaines du site et `localhost`), puis enregistrer son secret : `firebase functions:secrets:set TURNSTILE_SECRET`.
+2. **Firebase Auth** : activer le fournisseur Google.
+3. **IAM** : donner au compte de service des fonctions le rôle `roles/iam.serviceAccountTokenCreator` (jetons de connexion).
+4. **Les fonctions** (nouvelles : `clientCreerCompte`, `clientConnexion`, `clientReinitialiserMotDePasse`, `clientChangerMotDePasse` ; modifiées : `clientInscrire`, `clientEmfDisponibles` et celles de la sécurité), **les règles Firestore** et **le portail**.
+5. **L'application**, compilée avec `--dart-define=TURNSTILE_SITE_KEY=…` et `--dart-define=GOOGLE_CLIENT_ID_SERVEUR=…`.
+
 ---
 
 ## Outils pour l'équipe technique
@@ -1537,7 +1568,7 @@ flutter run --dart-define=EMULATEURS=true                     # simulateur Andro
 flutter run -d web-server --web-port 5180 --dart-define=EMULATEURS=true   # dans le navigateur
 ```
 - **Bandeau « MODE TEST »** : il s'affiche sur l'écran de connexion. Le mode émulateur est refusé hors du mode debug.
-- **Code SMS** : il n'y a pas de vrai SMS. Le code se lit dans l'interface des émulateurs (http://127.0.0.1:4000/auth).
+- **Connexion** : numéro d'un client de démonstration (par exemple 06 555 00 11) et mot de passe `demo1234`. Le test anti-robot est simulé.
 - **Vrai téléphone** : ajouter `--dart-define=EMULATEUR_HOTE=<adresse IP de l'ordinateur>`. Les émulateurs doivent alors écouter sur le réseau (`"host": "0.0.0.0"` dans `firebase.json`, en local seulement).
 - **Contrôles** : `flutter analyze` et `flutter test`.
 
@@ -1572,6 +1603,7 @@ node parcours-regles-tontine.mjs
 node parcours-personnel.mjs
 node parcours-journal.mjs   # altère volontairement le journal : recharger les données ensuite
 # L'application mobile (inscription → dossier → validation dans le portail) :
+node parcours-connexion-mobile.mjs # connexion : création de compte, mot de passe, suspension, mot de passe oublié, Google
 node parcours-mobile-client.mjs   # appels de l'application, cas d'erreur compris
 node parcours-app-mobile.mjs      # la vraie application Flutter, lancée en web sur le port 5180
 node parcours-argent-mobile.mjs   # dépôts, retraits, plafonds, double validation, cloisonnement

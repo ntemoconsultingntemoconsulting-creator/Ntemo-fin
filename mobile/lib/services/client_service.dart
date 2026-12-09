@@ -5,6 +5,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import '../models/argent.dart';
 import '../models/client.dart';
@@ -51,7 +52,7 @@ class ClientService {
       final raison = details is Map ? details['raison'] as String? : null;
       if (raison == 'PIN_BLOQUE') surCompteBloque?.call();
       if (raison == 'APPAREIL_DECONNECTE') {
-        // Déconnecté à distance depuis un autre appareil : retour à la connexion par SMS.
+        // Déconnecté à distance depuis un autre appareil : retour à l'écran de connexion.
         await FirebaseAuth.instance.signOut();
       }
       throw ErreurApp(_messageServeur(e), raison: raison);
@@ -103,6 +104,77 @@ class ClientService {
     return {for (final d in s.docs.map(DocumentLegal.depuis)) d.type: d};
   }
 
+  // ---------- Connexion : numéro + mot de passe, ou Google (plus de code SMS) ----------
+
+  /// Le serveur vérifie le mot de passe et remet un jeton de connexion Firebase.
+  Future<void> _ouvrirSession(Map<String, dynamic> r) async {
+    try {
+      await FirebaseAuth.instance.signInWithCustomToken(r['jeton'] as String);
+    } on FirebaseAuthException catch (e) {
+      throw ErreurApp(e.code == 'network-request-failed' ? 'Pas de connexion Internet.' : 'Connexion impossible (${e.code}). Réessayez.');
+    }
+  }
+
+  /// Connexion par numéro et mot de passe ; [turnstile] : jeton « je ne suis pas un robot ».
+  Future<void> connexion({required String telephone, required String motDePasse, required String turnstile}) async =>
+      _ouvrirSession(await _appeler('clientConnexion', {'telephone': telephone, 'mot_de_passe': motDePasse, 'turnstile': turnstile}));
+
+  /// Création du compte (numéro, mot de passe, identité, conditions acceptées), puis connexion.
+  Future<void> creerCompte(Map<String, dynamic> formulaire) async => _ouvrirSession(await _appeler('clientCreerCompte', formulaire));
+
+  /// Mot de passe oublié : identité, nouveau mot de passe, puis connexion.
+  Future<void> reinitialiserMotDePasse({
+    required String telephone,
+    required DateTime naissance,
+    String? numeroPiece,
+    required String nouveau,
+    required String turnstile,
+  }) async =>
+      _ouvrirSession(await _appeler('clientReinitialiserMotDePasse', {
+        'telephone': telephone,
+        'date_naissance': jourIso(naissance),
+        'numero_piece': numeroPiece,
+        'nouveau': nouveau,
+        'turnstile': turnstile,
+      }));
+
+  Future<void> changerMotDePasse({required String ancien, required String nouveau}) => _appeler('clientChangerMotDePasse', {'ancien': ancien, 'nouveau': nouveau});
+
+  /// Identifiant OAuth « Web » du projet, exigé par Android pour obtenir le jeton Google :
+  /// `--dart-define=GOOGLE_CLIENT_ID_SERVEUR=…apps.googleusercontent.com`.
+  static const _clientIdServeur = String.fromEnvironment('GOOGLE_CLIENT_ID_SERVEUR');
+  bool _googlePret = false;
+
+  /// Connexion avec un compte Google. Renvoie false si le client a fermé la fenêtre de Google.
+  Future<bool> connexionGoogle() async {
+    try {
+      if (kIsWeb) {
+        await FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
+        return true;
+      }
+      final google = GoogleSignIn.instance;
+      if (!_googlePret) {
+        await google.initialize(serverClientId: _clientIdServeur.isEmpty ? null : _clientIdServeur);
+        _googlePret = true;
+      }
+      final compte = await google.authenticate();
+      final idToken = compte.authentication.idToken;
+      if (idToken == null) throw const ErreurApp('Google n’a pas transmis votre identité. Réessayez.');
+      await FirebaseAuth.instance.signInWithCredential(GoogleAuthProvider.credential(idToken: idToken));
+      return true;
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return false;
+      throw ErreurApp('Connexion Google impossible (${e.code.name}). Réessayez.');
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'popup-closed-by-user' || e.code == 'cancelled-popup-request') return false;
+      throw ErreurApp(switch (e.code) {
+        'network-request-failed' => 'Pas de connexion Internet.',
+        'account-exists-with-different-credential' => 'Ce compte Google est déjà lié autrement. Contactez le support.',
+        _ => 'Connexion Google impossible (${e.code}). Réessayez.',
+      });
+    }
+  }
+
   // ---------- Actions (Cloud Functions) ----------
 
   Future<List<EmfPublic>> emfDisponibles() async {
@@ -110,6 +182,7 @@ class ClientService {
     return (r['emf'] as List).map((x) => EmfPublic.depuis(Map<String, dynamic>.from(x as Map))).toList();
   }
 
+  /// Inscription d'un client connecté avec Google (numéro, identité, conditions, jeton anti-robot).
   Future<void> inscrire(Map<String, dynamic> formulaire) => _appeler('clientInscrire', formulaire);
 
   /// Identifiant d'un nouveau dossier, choisi avant l'envoi des photos (elles sont rangées sous ce nom).
@@ -322,5 +395,9 @@ class ClientService {
   Future<void> deconnecterAppareil({required String appareilId, required String cible}) =>
       _appeler('clientDeconnecterAppareil', {'appareil_id': appareilId, 'cible': cible});
 
-  Future<void> deconnecter() => FirebaseAuth.instance.signOut();
+  Future<void> deconnecter() async {
+    // Compte Google : on oublie aussi le compte choisi, pour pouvoir en choisir un autre.
+    if (!kIsWeb && _googlePret) await GoogleSignIn.instance.signOut().catchError((_) {});
+    await FirebaseAuth.instance.signOut();
+  }
 }

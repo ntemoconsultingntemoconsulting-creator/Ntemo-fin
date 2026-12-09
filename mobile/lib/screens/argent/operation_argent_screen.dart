@@ -196,7 +196,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
           appCard(appItemTile(
             Icons.phone_android,
             libellesOperateur[c.operateur] ?? c.operateur!,
-            '${telephoneLisible(SessionClient.of(context).utilisateur?.phoneNumber ?? '')} · votre numéro vérifié',
+            '${SessionClient.of(context).fiche.telephone} · votre numéro confirmé par votre établissement',
           )),
           vGap(8),
           Text(

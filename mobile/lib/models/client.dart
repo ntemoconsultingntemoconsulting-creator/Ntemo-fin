@@ -11,6 +11,12 @@ class FicheClient {
   final String statut;
   final String? numeroCompte;
 
+  /// Inscrit avec Google (sinon : numéro et mot de passe).
+  final bool google;
+
+  /// Numéro confirmé par l'EMF avec le client (les fiches d'avant 2026-12, vérifiées par SMS, le sont).
+  final bool telephoneConfirme;
+
   const FicheClient({
     required this.uid,
     required this.emfId,
@@ -20,6 +26,8 @@ class FicheClient {
     required this.niveauKyc,
     required this.statut,
     this.numeroCompte,
+    this.google = false,
+    this.telephoneConfirme = true,
   });
 
   factory FicheClient.depuis(DocumentSnapshot<Map<String, dynamic>> d) {
@@ -34,6 +42,8 @@ class FicheClient {
       niveauKyc: (x['niveau_kyc'] as num?)?.toInt() ?? 0,
       statut: x['statut'] as String? ?? '',
       numeroCompte: compte is Map ? compte['numero'] as String? : null,
+      google: x['fournisseur_connexion'] == 'GOOGLE',
+      telephoneConfirme: x['telephone_confirme'] as bool? ?? true,
     );
   }
 

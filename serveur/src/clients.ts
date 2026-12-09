@@ -59,6 +59,37 @@ export function telephoneLisible(e164: string): string {
   return m ? `+242 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : e164;
 }
 
+/** « +242 06 123 45 67 » (forme gardée dans la fiche) → « +242061234567 ». */
+export const telephoneE164 = (lisible: string) => lisible.replace(/\s/g, '');
+
+/**
+ * Numéro saisi par le client (« 06 123 45 67 », « +242 06… », « 00242… ») → E.164. Seuls les
+ * numéros mobiles congolais (04, 05, 06 : Airtel et MTN) sont acceptés : ils servent au mobile money.
+ */
+export function validerTelephone(v: unknown): string {
+  if (typeof v !== 'string') throw new ErreurClient('Numéro de téléphone obligatoire.');
+  let n = v.replace(/[\s.()-]/g, '');
+  if (n.startsWith('00')) n = `+${n.slice(2)}`;
+  if (/^242\d{9}$/.test(n)) n = `+${n}`;
+  if (/^0\d{8}$/.test(n)) n = `+242${n}`;
+  if (!/^\+2420[456]\d{7}$/.test(n)) throw new ErreurClient('Numéro invalide : un numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).');
+  return n;
+}
+
+export const MOT_DE_PASSE_MIN = 8;
+const MOTS_DE_PASSE_COURANTS = ['password', 'motdepasse', 'azerty', 'qwerty', 'abcdef', 'ntemo', 'bonjour', 'congo', 'brazzaville'];
+
+/** Mot de passe choisi par le client : 8 à 64 caractères, au moins une lettre et un chiffre. */
+export function validerMotDePasse(v: unknown): string {
+  if (typeof v !== 'string' || v.length < MOT_DE_PASSE_MIN) throw new ErreurClient(`Le mot de passe compte au moins ${MOT_DE_PASSE_MIN} caractères.`);
+  if (v.length > 64) throw new ErreurClient('Mot de passe trop long (64 caractères maximum).');
+  if (!/\p{L}/u.test(v) || !/\d/.test(v)) throw new ErreurClient('Le mot de passe doit contenir au moins une lettre et un chiffre.');
+  const simple = v.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const repete = /^(.)\1+$/u.test(v.replace(/\d/g, '')) && /^(\d)\1+$/.test(v.replace(/\D/g, ''));
+  if (repete || MOTS_DE_PASSE_COURANTS.some((m) => simple.startsWith(m))) throw new ErreurClient('Mot de passe trop facile à deviner.');
+  return v;
+}
+
 /** Nom en majuscules, prénoms avec une majuscule à chaque mot, comme sur les pièces congolaises. */
 const majusculeInitiale = (t: string) => t.toLocaleLowerCase('fr').replace(/(^|[\s'’-])(\p{L})/gu, (_, sep: string, l: string) => sep + l.toLocaleUpperCase('fr'));
 

@@ -1,6 +1,7 @@
 // Parcours de la VRAIE application Flutter (version web, mode émulateur) jusqu'au portail EMF :
-// connexion par SMS, inscription, dossier d'identité avec 3 photos ; le gestionnaire valide dans le
-// portail web ; l'application, restée ouverte, affiche aussitôt le niveau 2 et le compte d'épargne.
+// création du compte (numéro, mot de passe, identité, « je ne suis pas un robot »), code PIN, dossier
+// d'identité avec 3 photos ; le gestionnaire confirme le numéro et valide dans le portail web ;
+// l'application, restée ouverte, affiche aussitôt le niveau 2 et le compte d'épargne.
 // Complète parcours-mobile-client.mjs (mêmes appels, faits sans l'interface, plus les cas d'erreur).
 //
 // Prérequis : émulateurs + seeds (comme les autres parcours), site lancé avec npm run dev:emulateurs,
@@ -84,6 +85,27 @@ const saisirDate = async (jjmmaaaa) => {
   await clic('OK');
 };
 const capture = (nom) => app.screenshot({ path: `${OUT}${nom}.png` });
+// Formulaire protégé par Turnstile : la clé de test de Cloudflare réussit seule en une ou deux
+// secondes ; tant que le jeton n'est pas arrivé, l'application affiche « …pas un robot ».
+const apresRobot = async (libelle, attendu) => {
+  for (let essai = 0; essai < 15; essai++) {
+    await clic(libelle);
+    const r = await app
+      .waitForFunction(
+        (ok) => {
+          const t = [...document.querySelectorAll('flt-semantics')].map((e) => `${e.textContent} ${e.getAttribute('aria-label') ?? ''}`).join(' ');
+          if (t.includes(ok)) return 'ok';
+          return t.includes('n’êtes pas un robot') ? 'robot' : false;
+        },
+        { timeout: 30000 },
+        attendu,
+      )
+      .then((h) => h.jsonValue());
+    if (r === 'ok') return;
+    await pause(1500);
+  }
+  throw new Error(`vérification anti-robot jamais obtenue (${libelle})`);
+};
 // Pavé du code PIN : chaque chiffre est un bouton (libellé exact).
 const pin = async (code) => {
   for (const c of code) {
@@ -120,16 +142,16 @@ const photos = [await photo('recto', `CNI ${NOM} recto`, '#1e4fa8'), await photo
 await app.bringToFront();
 
 try {
-  // ---------- Application : connexion par SMS ----------
+  // ---------- Application : création du compte ----------
   await app.goto(APP, { waitUntil: 'networkidle0', timeout: 120000 });
   await pause(2500);
   await accessibilite();
   // Écran de présentation : un nouveau client choisit « Créer mon compte ».
   await visible('Ouvrir votre compte en 3 étapes');
   await clic('Créer mon compte');
-  await pause(500);
+  await pause(1500);
   await accessibilite();
-  await visible('Étape 1 sur 3');
+  await visible('Continuer avec Google', 30000);
   // Garde : l'application doit être en mode émulateur, sinon rien n'est envoyé.
   try {
     await visible('MODE TEST', 10000);
@@ -138,21 +160,9 @@ try {
     process.exit(2);
   }
   const numero = `06${suffixe}`;
-  await saisir('Votre numéro', numero);
-  await clic('Recevoir le code');
-  await visible('Code envoyé');
-  const codes = await (await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${P}/verificationCodes`)).json();
-  const code = codes.verificationCodes.filter((c) => c.phoneNumber === `+242${numero}`).at(-1)?.code;
-  if (!code) throw new Error('code SMS introuvable dans l’émulateur Auth');
-  await (await app.waitForSelector('input:not([aria-label^="Votre"])')).click();
-  await taper(code);
-  await clic('Valider');
-  await visible('Ouvrir mon compte');
-  ok(`connexion par SMS du +242 ${numero} dans l’application`);
-
-  // ---------- Inscription ----------
-  await pause(1000);
-  await accessibilite();
+  await saisir('Numéro de téléphone', numero);
+  await saisir('Mot de passe', 'Mangue2026');
+  await saisir('Confirmez le mot de passe', 'Mangue2026');
   await clic('Choisir');
   await pause(600);
   await clic('EMF Démo');
@@ -165,7 +175,9 @@ try {
   await clic('J’accepte : Conditions');
   await clic('J’accepte : Politique');
   await capture('app-01-inscription');
-  await clic('Ouvrir mon compte');
+  // Le test « je ne suis pas un robot » (clé de test Cloudflare) réussit seul en une ou deux secondes.
+  await apresRobot('Ouvrir mon compte', 'Choisissez votre code PIN');
+  ok(`compte créé dans l’application : +242 ${numero}, mot de passe, identité, EMF Démo, conditions acceptées, test anti-robot passé`);
   // Premier passage : choix du code PIN (une suite est refusée), puis confirmation.
   await visible('Choisissez votre code PIN', 30000);
   await accessibilite();
@@ -180,7 +192,7 @@ try {
   await visible('Vérifiez votre identité');
   await pause(800);
   await capture('app-02-accueil-niveau-1');
-  ok(`inscription (${NOM} Awa Grâce, EMF Démo, CGU et confidentialité acceptées) : l’accueil invite à vérifier son identité`);
+  ok(`accueil de ${NOM} Awa Grâce : il invite à vérifier son identité`);
 
   // ---------- Dossier d'identité ----------
   await accessibilite();

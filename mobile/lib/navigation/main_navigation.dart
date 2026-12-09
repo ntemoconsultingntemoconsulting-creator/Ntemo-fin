@@ -56,7 +56,7 @@ class _MainNavigationState extends State<MainNavigation> {
                 context: context,
                 builder: (c) => AlertDialog(
                   title: const Text('Se déconnecter ?'),
-                  content: const Text('Il faudra un nouveau code SMS pour revenir.'),
+                  content: const Text('Il faudra votre mot de passe (ou Google) pour revenir.'),
                   actions: [
                     TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
                     FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Se déconnecter')),

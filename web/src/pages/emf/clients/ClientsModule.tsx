@@ -569,6 +569,8 @@ function Decision({
 }) {
   const [choix, setChoix] = useState<'VALIDE' | 'A_COMPLETER' | 'REFUSE'>(blocages.length ? 'REFUSE' : 'VALIDE');
   const [coches, setCoches] = useState<boolean[]>(VERIFICATIONS.map(() => false));
+  // Le numéro n'est plus vérifié par SMS à l'inscription : l'agent le confirme avec le client.
+  const [telephoneConfirme, setTelephoneConfirme] = useState(false);
   const [numeroCompte, setNumeroCompte] = useState('');
   const [motif, setMotif] = useState('');
   const [precision, setPrecision] = useState('');
@@ -582,6 +584,7 @@ function Decision({
   if (choix === 'VALIDE') {
     if (blocages.length) erreurs.push('Validation impossible : ' + blocages.map((b) => b.message).join(' '));
     if (!coches.every(Boolean)) erreurs.push('Cochez chacune des vérifications.');
+    if (!telephoneConfirme) erreurs.push('Confirmez le numéro de téléphone avec le client avant de valider.');
     if (ouvrirCompte && numeroCompte.trim().length < 3) erreurs.push('Saisissez le numéro du compte d’épargne ouvert pour ce client.');
   } else if (motifFinal.length < 5) {
     erreurs.push('Choisissez un motif : il sera montré au client.');
@@ -594,7 +597,7 @@ function Decision({
     try {
       if (choix === 'VALIDE') {
         await onDecide(
-          { type: 'VALIDE', numeroCompte: ouvrirCompte ? numeroCompte : null },
+          { type: 'VALIDE', numeroCompte: ouvrirCompte ? numeroCompte : null, telephoneConfirme: true },
           `Dossier validé : ${nomComplet(client)} passe au niveau ${dossier.niveau_demande}${ouvrirCompte ? ` et son compte ${numeroCompte.trim()} est enregistré` : ''}.`,
         );
       } else {
@@ -656,6 +659,10 @@ function Decision({
                   {v}
                 </label>
               ))}
+              <label className="case">
+                <input type="checkbox" checked={telephoneConfirme} onChange={(e) => setTelephoneConfirme(e.target.checked)} />
+                Le numéro <strong>{client.telephone}</strong> est bien celui du client (confirmé par un appel ou en agence)
+              </label>
             </div>
             {ouvrirCompte ? (
               <Champ

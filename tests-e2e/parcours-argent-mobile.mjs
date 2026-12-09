@@ -6,7 +6,7 @@
 // Prérequis : comme parcours-mobile-client.mjs (émulateurs, seeds, site en mode émulateur, BASE_URL).
 import puppeteer from 'puppeteer-core';
 import { exigerEmulateurs } from './garde.mjs';
-import { avecPreuve, securiser } from './outils-client.mjs';
+import { avecPreuve, connexionGoogle, creerCompte, formulaireInscription, securiser } from './outils-client.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
 await exigerEmulateurs(BASE);
@@ -22,18 +22,6 @@ const verifier = (condition, message) => {
 };
 const json = async (r) => ({ statut: r.status, corps: await r.json().catch(() => ({})) });
 
-async function connexionTelephone(numero) {
-  const envoi = await json(await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:sendVerificationCode?key=emulateur`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phoneNumber: numero }),
-  }));
-  const codes = await json(await fetch(`${AUTH}/emulator/v1/projects/${P}/verificationCodes`));
-  const code = codes.corps.verificationCodes.findLast((c) => c.sessionInfo === envoi.corps.sessionInfo)?.code;
-  const r = await json(await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPhoneNumber?key=emulateur`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionInfo: envoi.corps.sessionInfo, code }),
-  }));
-  verifier(r.corps.idToken, `connexion SMS : ${JSON.stringify(r.corps)}`);
-  return { uid: r.corps.localId, jeton: r.corps.idToken };
-}
 async function connexionPersonnel(email) {
   const r = await json(await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulateur`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'demo1234', returnSecureToken: true }),
@@ -76,15 +64,12 @@ const png = async (t) => Buffer.from(await outil.evaluate((x) => {
 
 const suffixe = String(Date.now()).slice(-7);
 const NOM = `ARGENT${suffixe.replace(/\d/g, (c) => 'ABCDEFGHIJ'[c])}`;
-const client = await connexionTelephone(`+24206${suffixe}`);
+// Compte créé dans l'application (numéro et mot de passe) ; pas encore vérifié par l'EMF.
+const client = await creerCompte(`+24206${suffixe}`, { ...formulaireInscription(NOM, 'Joël'), sexe: 'M' });
 // Premier passage dans l'application : appareil enregistré, code PIN choisi (exigé pour les retraits).
 await securiser(client);
 
 // Avant la vérification d'identité : pas de compte, pas d'opération.
-await reussir(client, 'clientInscrire', {
-  emf_id: 'emf-demo', nom: NOM, prenoms: 'Joël', date_naissance: '1990-06-15', sexe: 'M', ville: 'Brazzaville',
-  acceptations: { CGU: 'demo-cgu-v1', CONFIDENTIALITE: 'demo-confidentialite-v1' },
-});
 const avant = await compte(client);
 verifier(avant.ouvert === false && avant.operateur === 'MTN' && avant.mobile_money === 'SIMULATEUR', `compte avant KYC : ${JSON.stringify(avant)}`);
 await echouer(client, 'clientDeposer', { reference: reference(), montant: 5000 }, /vérifié votre identité/);
@@ -142,7 +127,7 @@ let c1 = await compte(client);
 verifier(c1.solde === 0 && c1.operations.length === 1 && c1.operations[0].statut === 'EN_COURS', `avant validation sur le téléphone : ${JSON.stringify(c1)}`);
 ok('dépôt de 50 000 FCFA demandé (gratuit) : en attente de l’opérateur, rien crédité ; un double appui ne crée pas de second dépôt');
 
-const intrus = await connexionTelephone(`+24205${suffixe}`);
+const intrus = await connexionGoogle(`intrus-${suffixe}@example.com`); // connecté, sans inscription
 await echouer(intrus, 'simulateurOperateur', { operation_id: depot.operation_id, succes: true }, 'NOT_FOUND');
 await reussir(client, 'simulateurOperateur', { operation_id: depot.operation_id, succes: true });
 c1 = await compte(client);

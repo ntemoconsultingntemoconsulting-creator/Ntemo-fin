@@ -578,7 +578,7 @@ describe('Clients et KYC (étape 4)', () => {
   }
 
   /** Décision telle que l'écrit le portail : journal + dossier (+ client), dans un même lot. */
-  function decider(u, { statut = 'VALIDE', motif = null, dossierId = 'd1', majClient = true, niveau = 2, compte = 'EMF-A-0001', emfJournal = 'emf-a', base = client() } = {}) {
+  function decider(u, { statut = 'VALIDE', motif = null, dossierId = 'd1', majClient = true, niveau = 2, compte = 'EMF-A-0001', emfJournal = 'emf-a', base = client(), telephone = statut === 'VALIDE', ficheTelephone = telephone } = {}) {
     const fs = db(u);
     const lot = writeBatch(fs);
     const audit = doc(collection(fs, 'journal_audit'));
@@ -596,6 +596,7 @@ describe('Clients et KYC (étape 4)', () => {
       motif,
       revu_par: u.uid,
       revu_le: serverTimestamp(),
+      ...(telephone ? { telephone_confirme: true } : {}),
       updated_at: serverTimestamp(),
       updated_by: u.uid,
       audit_id: audit.id,
@@ -607,6 +608,7 @@ describe('Clients et KYC (étape 4)', () => {
         dernier_dossier_kyc: dossierId,
         statut: 'ACTIF',
         compte_epargne: compte ? { numero: compte, ouvert_le: serverTimestamp(), ouvert_par: u.uid } : base.compte_epargne,
+        ...(ficheTelephone ? { telephone_confirme: true } : {}),
         updated_at: serverTimestamp(),
         updated_by: u.uid,
         audit_id: audit.id,
@@ -618,6 +620,24 @@ describe('Clients et KYC (étape 4)', () => {
   test('le gestionnaire valide un dossier de niveau 2 et ouvre le compte d’épargne', async () => {
     await seed();
     await assertSucceeds(decider(GESTIONNAIRE_A));
+  });
+
+  test('valider exige la confirmation du numéro de téléphone par l’agent', async () => {
+    await seed();
+    await assertFails(decider(GESTIONNAIRE_A, { telephone: false, ficheTelephone: false }));
+    // La fiche ne peut pas se dire « numéro confirmé » si le dossier validé ne l'est pas.
+    await assertFails(decider(GESTIONNAIRE_A, { telephone: false, ficheTelephone: true }));
+    await assertSucceeds(decider(GESTIONNAIRE_A));
+  });
+
+  test('le numéro ne se confirme pas sans dossier validé dans le même lot', async () => {
+    await seed();
+    const fs = db(GESTIONNAIRE_A);
+    const lot = writeBatch(fs);
+    const audit = doc(collection(fs, 'journal_audit'));
+    lot.set(audit, { horodatage: serverTimestamp(), acteur_type: 'PERSONNEL', acteur_id: GESTIONNAIRE_A.uid, action: 'X_TRICHE', objet_type: 'CLIENT_KYC', objet_id: 'client-1', emf_id: 'emf-a' });
+    lot.set(doc(fs, 'utilisateurs/client-1'), { ...client(), telephone_confirme: true, updated_at: serverTimestamp(), updated_by: GESTIONNAIRE_A.uid, audit_id: audit.id });
+    await assertFails(lot.commit());
   });
 
   test('le niveau ne monte pas sans dossier validé dans le même lot', async () => {

@@ -4,14 +4,14 @@
 // - ouverture par PIN : codes erronés comptés, compteur remis à zéro par le bon code ;
 // - empreinte : clé propre à l'appareil, refusée si elle est fausse ;
 // - nouvel appareil signalé ; liste des appareils et des connexions ; déconnexion à distance, puis
-//   retour possible seulement après un nouveau code SMS ;
+//   retour possible seulement après une nouvelle connexion (mot de passe) ;
 // - changement du code ; 5 codes erronés → compte bloqué, retraits compris ;
-// - réinitialisation : code SMS récent, date de naissance et numéro de pièce ; traces au journal d'audit ;
+// - réinitialisation : connexion récente, date de naissance et numéro de pièce ; traces au journal d'audit ;
 // - securite_clients illisible par le client.
 // Prérequis : émulateurs démarrés, seeds exécutés, site en mode émulateur (BASE_URL).
 
 import { exigerEmulateurs } from './garde.mjs';
-import { clientVerifie, connexionTelephone, echouer, FIRESTORE, json, nouvelAppareil, ok, owner, reference, reussir, solde, suffixe, verifier } from './outils-client.mjs';
+import { clientVerifie, connexionMotDePasse, echouer, FIRESTORE, json, nouvelAppareil, ok, owner, reference, reussir, solde, suffixe, verifier } from './outils-client.mjs';
 
 await exigerEmulateurs(process.env.BASE_URL ?? 'http://localhost:5173');
 
@@ -20,7 +20,7 @@ const A = eve.preuve.appareil_id;
 
 // ---------- Premier passage ----------
 let etat = await reussir(eve, 'clientEnregistrerAppareil', { appareil_id: A, nom: 'Téléphone Android', plateforme: 'android' });
-verifier(etat.pin_defini && etat.pin_longueur === 4 && !etat.bloque && !etat.revoque && etat.sms_recent, `état : ${JSON.stringify(etat)}`);
+verifier(etat.pin_defini && etat.pin_longueur === 4 && !etat.bloque && !etat.revoque && etat.connexion_recente, `état : ${JSON.stringify(etat)}`);
 await echouer(eve, 'clientDefinirPin', { appareil_id: A, pin: '0000' }, /chiffres répétés/);
 await echouer(eve, 'clientDefinirPin', { appareil_id: A, pin: '456789' }, /suites/);
 await echouer(eve, 'clientDefinirPin', { appareil_id: A, pin: '7391' }, /déjà choisi/);
@@ -49,7 +49,7 @@ ok('empreinte activée avec le code PIN : la clé de l’appareil ouvre l’appl
 
 // ---------- Nouvel appareil, déconnexion à distance ----------
 const numero = `+242${eve.numero}`;
-const tablette = await connexionTelephone(numero);
+const tablette = await connexionMotDePasse(numero);
 const B = nouvelAppareil();
 etat = await reussir(tablette, 'clientEnregistrerAppareil', { appareil_id: B, nom: 'Tablette', plateforme: 'android' });
 verifier(etat.pin_defini && !etat.biometrie, `tablette : ${JSON.stringify(etat)}`);
@@ -69,13 +69,13 @@ verifier(deconnecte.details?.raison === 'APPAREIL_DECONNECTE', `raison : ${JSON.
 etat = await reussir(tablette, 'clientEnregistrerAppareil', { appareil_id: B, nom: 'Tablette', plateforme: 'android' });
 verifier(etat.revoque, 'la session d’avant la déconnexion reste refusée');
 await new Promise((r) => setTimeout(r, 1100)); // auth_time est à la seconde
-const tablette2 = await connexionTelephone(numero);
+const tablette2 = await connexionMotDePasse(numero);
 etat = await reussir(tablette2, 'clientEnregistrerAppareil', { appareil_id: B, nom: 'Tablette', plateforme: 'android' });
-verifier(!etat.revoque, `après un nouveau code SMS : ${JSON.stringify(etat)}`);
+verifier(!etat.revoque, `après une nouvelle connexion : ${JSON.stringify(etat)}`);
 await reussir(tablette2, 'clientDeverrouiller', { appareil_id: B, pin: '2580' });
 vue = await reussir(eve, 'clientSecurite', { appareil_id: A });
-verifier(vue.connexions.some((c) => c.type === 'APPAREIL_DECONNECTE') && vue.connexions.some((c) => c.type === 'RECONNEXION_SMS'), 'traces de la déconnexion et de la reconnexion');
-ok('déconnexion de la tablette à distance : plus rien n’y passe (« Cet appareil a été déconnecté ») jusqu’à un nouveau code SMS');
+verifier(vue.connexions.some((c) => c.type === 'APPAREIL_DECONNECTE') && vue.connexions.some((c) => c.type === 'RECONNEXION'), 'traces de la déconnexion et de la reconnexion');
+ok('déconnexion de la tablette à distance : plus rien n’y passe (« Cet appareil a été déconnecté ») jusqu’à une nouvelle connexion avec le mot de passe');
 
 // ---------- Changement du code ----------
 await echouer(eve, 'clientChangerPin', { appareil_id: A, ancien: '1111', nouveau: '7391' }, /Il vous reste 4 essais/);
@@ -107,15 +107,15 @@ const maj = await fetch(`${FIRESTORE}/utilisateurs/${eve.uid}?updateMask.fieldPa
   method: 'PATCH', headers: owner, body: JSON.stringify({ fields: { dernier_dossier_kyc: { stringValue: dossierId } } }),
 });
 verifier(maj.ok, `fiche : ${maj.status}`);
-const sms = await connexionTelephone(numero);
-await echouer(sms, 'clientReinitialiserPin', { appareil_id: A, nouveau: '4826', date_naissance: '1991-06-15', numero_piece: `CG-067${suffixe}` }, /ne correspondent pas/);
-await echouer(sms, 'clientReinitialiserPin', { appareil_id: A, nouveau: '4826', date_naissance: '1990-06-15', numero_piece: 'CG-000' }, /ne correspondent pas/);
-await echouer(sms, 'clientReinitialiserPin', { appareil_id: A, nouveau: '1234', date_naissance: '1990-06-15', numero_piece: `CG-067${suffixe}` }, /suites/);
-etat = await reussir(sms, 'clientReinitialiserPin', { appareil_id: A, nouveau: '4826', date_naissance: '1990-06-15', numero_piece: ` cg 067${suffixe} ` });
+const reconnecte = await connexionMotDePasse(numero);
+await echouer(reconnecte, 'clientReinitialiserPin', { appareil_id: A, nouveau: '4826', date_naissance: '1991-06-15', numero_piece: `CG-067${suffixe}` }, /ne correspondent pas/);
+await echouer(reconnecte, 'clientReinitialiserPin', { appareil_id: A, nouveau: '4826', date_naissance: '1990-06-15', numero_piece: 'CG-000' }, /ne correspondent pas/);
+await echouer(reconnecte, 'clientReinitialiserPin', { appareil_id: A, nouveau: '1234', date_naissance: '1990-06-15', numero_piece: `CG-067${suffixe}` }, /suites/);
+etat = await reussir(reconnecte, 'clientReinitialiserPin', { appareil_id: A, nouveau: '4826', date_naissance: '1990-06-15', numero_piece: ` cg 067${suffixe} ` });
 verifier(etat.pin_defini && !etat.bloque && etat.pin_longueur === 4, `après réinitialisation : ${JSON.stringify(etat)}`);
-const retrait = await reussir(sms, 'clientRetirer', { reference: reference(), montant: 1000, pin: '4826', appareil_id: A });
+const retrait = await reussir(reconnecte, 'clientRetirer', { reference: reference(), montant: 1000, pin: '4826', appareil_id: A });
 verifier(retrait.operation_id, 'retrait possible avec le nouveau code');
-ok('réinitialisation après un code SMS : date de naissance et numéro de pièce vérifiés (erreurs refusées), nouveau code ; compte débloqué');
+ok('réinitialisation après une nouvelle connexion : date de naissance et numéro de pièce vérifiés (erreurs refusées), nouveau code ; compte débloqué');
 
 const journal = await json(await fetch(`${FIRESTORE}:runQuery`, {
   method: 'POST', headers: owner,

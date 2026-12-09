@@ -330,10 +330,11 @@ service cloud.firestore {
       // Le portail EMF ne modifie que le niveau KYC (via un dossier validé) et le compte d'épargne.
       allow update: if decideurKyc(resource.data.emf_id)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
-             ['niveau_kyc', 'dernier_dossier_kyc', 'compte_epargne', 'statut'].concat(meta()))
+             ['niveau_kyc', 'dernier_dossier_kyc', 'compte_epargne', 'statut', 'telephone_confirme'].concat(meta()))
         && signatureEcriture()
         && auditJoint(uid)
         && niveauJustifie(uid)
+        && telephoneConfirmeJustifie()
         && compteEpargneValide()
         && request.resource.data.statut in ['EN_INSCRIPTION', 'ACTIF'];
       allow create, delete: if false;
@@ -350,6 +351,17 @@ service cloud.firestore {
                 && getAfter(chemin).data.statut == 'VALIDE'
                 && getAfter(chemin).data.niveau_demande == d.niveau_kyc
                 && getAfter(chemin).data.revu_le == request.time));
+    }
+
+    // Le numéro de téléphone n'est confirmé (jamais « déconfirmé ») qu'avec un dossier validé dans le
+    // même lot, où l'agent a coché la confirmation.
+    function telephoneConfirmeJustifie() {
+      let d = request.resource.data;
+      return d.get('telephone_confirme', false) == resource.data.get('telephone_confirme', false)
+        || (d.telephone_confirme == true
+            && d.dernier_dossier_kyc is string
+            && getAfter(/databases/$(database)/documents/dossiers_kyc/$(d.dernier_dossier_kyc)).data.get('telephone_confirme', false) == true
+            && getAfter(/databases/$(database)/documents/dossiers_kyc/$(d.dernier_dossier_kyc)).data.revu_le == request.time);
     }
 
     // Le numéro de compte chez l'EMF est saisi une fois, puis ne change plus.
@@ -373,8 +385,10 @@ service cloud.firestore {
         && (resource.data.niveau_demande < 3 || aRole('CONFORMITE_EMF'))
         && resource.data.statut == 'SOUMIS'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
-             ['statut', 'motif', 'revu_par', 'revu_le'].concat(meta()))
+             ['statut', 'motif', 'revu_par', 'revu_le', 'telephone_confirme'].concat(meta()))
         && request.resource.data.statut in ['VALIDE', 'REFUSE', 'A_COMPLETER']
+        // Validation : l'agent a confirmé le numéro de téléphone avec le client.
+        && (request.resource.data.statut != 'VALIDE' || request.resource.data.get('telephone_confirme', false) == true)
         && (request.resource.data.statut == 'VALIDE' || texte(request.resource.data.motif, 5, 500))
         && request.resource.data.revu_par == request.auth.uid
         && request.resource.data.revu_le == request.time

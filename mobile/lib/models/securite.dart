@@ -14,7 +14,7 @@ class EtatSecurite {
   final bool bloque;
   final bool revoque;
   final bool biometrie;
-  final bool smsRecent;
+  final bool connexionRecente;
 
   const EtatSecurite({
     required this.pinDefini,
@@ -22,7 +22,7 @@ class EtatSecurite {
     this.bloque = false,
     this.revoque = false,
     this.biometrie = false,
-    this.smsRecent = false,
+    this.connexionRecente = false,
   });
 
   factory EtatSecurite.depuis(Map<String, dynamic> x) => EtatSecurite(
@@ -31,7 +31,7 @@ class EtatSecurite {
         bloque: x['bloque'] == true,
         revoque: x['revoque'] == true,
         biometrie: x['biometrie'] == true,
-        smsRecent: x['sms_recent'] == true,
+        connexionRecente: x['connexion_recente'] == true,
       );
 }
 
@@ -83,7 +83,12 @@ class ConnexionClient {
   String get libelle => switch (type) {
         'OUVERTURE_PIN' => 'Ouverture avec le code PIN',
         'OUVERTURE_BIOMETRIE' => 'Ouverture avec l’empreinte',
-        'RECONNEXION_SMS' => 'Reconnexion par SMS',
+        'RECONNEXION' || 'RECONNEXION_SMS' => 'Reconnexion après une déconnexion à distance',
+        'CONNEXION_MOT_DE_PASSE' => 'Connexion avec le mot de passe',
+        'ECHEC_MOT_DE_PASSE' => 'Mot de passe erroné',
+        'CONNEXION_SUSPENDUE' => 'Connexion suspendue 15 minutes (mots de passe erronés)',
+        'MOT_DE_PASSE_CHANGE' => 'Mot de passe modifié',
+        'MOT_DE_PASSE_REINITIALISE' => 'Mot de passe réinitialisé',
         'NOUVEL_APPAREIL' => 'Nouvel appareil',
         'PIN_CREE' => 'Code PIN créé',
         'PIN_CHANGE' => 'Code PIN modifié',

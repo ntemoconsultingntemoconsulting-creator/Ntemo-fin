@@ -1,23 +1,43 @@
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/widgets/anti_robot.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/champ_mot_de_passe.dart';
 import '../../models/client.dart';
 import '../../services/client_service.dart';
+import '../../services/environnement.dart';
 import '../../services/regles.dart';
+import 'connexion_screen.dart';
 
-/// Ouverture du compte, après la connexion par SMS : choix de l'EMF, identité, acceptation des
-/// conditions publiées. Le serveur crée la fiche (niveau 1 : téléphone vérifié) et enregistre
-/// les consentements ; la porte d'entrée bascule alors sur l'application.
+/// Ouverture du compte : numéro de téléphone, mot de passe (sauf avec Google), choix de l'EMF,
+/// identité, acceptation des conditions publiées et test « je ne suis pas un robot ». Pas de code
+/// SMS : l'EMF confirmera le numéro avec le client avant d'ouvrir son compte d'épargne. Le serveur
+/// crée la fiche (niveau 1 : inscrit) et enregistre les consentements ; la porte d'entrée bascule
+/// alors sur l'application.
 class InscriptionScreen extends StatefulWidget {
-  final String telephone;
-  const InscriptionScreen({super.key, required this.telephone});
+  /// Adresse du compte Google avec lequel le client vient de se connecter ; null : il choisit un
+  /// mot de passe.
+  final String? emailGoogle;
+
+  /// Retour à la présentation (visiteur). Avec Google, « Annuler » déconnecte.
+  final VoidCallback? onRetour;
+  final VoidCallback? onConnexion;
+
+  /// Établissements et conditions à accepter (remplacé dans les tests, sans serveur).
+  final Future<(List<EmfPublic>, Map<String, DocumentLegal>)> Function()? charger;
+  const InscriptionScreen({super.key, this.emailGoogle, this.onRetour, this.onConnexion, this.charger});
   @override
   State<InscriptionScreen> createState() => _InscriptionScreenState();
 }
 
 class _InscriptionScreenState extends State<InscriptionScreen> {
   final _form = GlobalKey<FormState>();
+  final _numero = TextEditingController();
+  final _motDePasse = TextEditingController();
+  final _confirmation = TextEditingController();
+  final _robot = ControleurAntiRobot();
+  String? _jeton;
   final _nom = TextEditingController();
   final _prenoms = TextEditingController();
   final _ville = TextEditingController(text: 'Brazzaville');
@@ -40,6 +60,11 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
   }
 
   Future<(List<EmfPublic>, Map<String, DocumentLegal>)> _charger() async {
+    if (widget.charger != null) {
+      final r = await widget.charger!();
+      if (r.$1.length == 1) _emfId = r.$1.first.id;
+      return r;
+    }
     final r = await Future.wait([ClientService.instance.emfDisponibles(), ClientService.instance.documentsInscription()]);
     final emf = r[0] as List<EmfPublic>;
     if (emf.length == 1) _emfId = emf.first.id;
@@ -48,7 +73,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
 
   @override
   void dispose() {
-    for (final c in [_nom, _prenoms, _ville, _quartier, _profession, _parrainage]) {
+    for (final c in [_numero, _motDePasse, _confirmation, _nom, _prenoms, _ville, _quartier, _profession, _parrainage]) {
       c.dispose();
     }
     super.dispose();
@@ -70,11 +95,32 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
     if (d != null) setState(() => _naissance = d);
   }
 
+  bool get _google => widget.emailGoogle != null;
+
+  /// Visiteur qui préfère Google : après la connexion, la porte d'entrée rouvre ce formulaire
+  /// (sans mot de passe).
+  Future<void> _avecGoogle() async {
+    setState(() {
+      _occupe = true;
+      _erreur = null;
+    });
+    try {
+      await ClientService.instance.connexionGoogle();
+    } on ErreurApp catch (x) {
+      if (mounted) setState(() => _erreur = x.message);
+    } finally {
+      if (mounted) setState(() => _occupe = false);
+    }
+  }
+
   Future<void> _envoyer(Map<String, DocumentLegal> documents) async {
     setState(() => _erreur = null);
     if (!_form.currentState!.validate()) return;
     String? e;
-    if (_emfId == null) {
+    final telephone = normaliserMobile(_numero.text);
+    if (telephone == null) {
+      e = 'Numéro invalide : un numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).';
+    } else if (_emfId == null) {
       e = 'Choisissez votre établissement.';
     } else if (_naissance == null) {
       e = 'Indiquez votre date de naissance.';
@@ -82,6 +128,8 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
       e = 'Il faut avoir au moins $majorite ans pour ouvrir un compte.';
     } else if (!documents.keys.every(_acceptes.contains)) {
       e = 'Lisez et acceptez les conditions générales et la politique de confidentialité.';
+    } else if (_jeton == null) {
+      e = 'Confirmez que vous n’êtes pas un robot.';
     }
     if (e != null) {
       setState(() => _erreur = e);
@@ -89,7 +137,9 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
     }
     setState(() => _occupe = true);
     try {
-      await ClientService.instance.inscrire({
+      final formulaire = {
+        'telephone': telephone,
+        'turnstile': _jeton,
         'emf_id': _emfId,
         'nom': _nom.text.trim(),
         'prenoms': _prenoms.text.trim(),
@@ -101,10 +151,20 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
         'langue': 'fr',
         'code_parrainage': _parrainage.text.trim(),
         'acceptations': {for (final d in documents.values) d.type: d.id},
-      });
+      };
+      if (_google) {
+        await ClientService.instance.inscrire(formulaire);
+      } else {
+        await ClientService.instance.creerCompte({...formulaire, 'mot_de_passe': _motDePasse.text});
+      }
       // La fiche apparaît dans Firestore : la porte d'entrée ouvre l'application.
     } on ErreurApp catch (x) {
-      if (mounted) setState(() => _erreur = x.message);
+      if (mounted) {
+        setState(() => _erreur = x.message);
+        // Un jeton anti-robot ne sert qu'une fois.
+        _jeton = null;
+        _robot.relancer();
+      }
     } finally {
       if (mounted) setState(() => _occupe = false);
     }
@@ -130,7 +190,9 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           title: const Text('Ouvrir mon compte', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy)),
-          actions: [TextButton(onPressed: ClientService.instance.deconnecter, child: const Text('Annuler'))],
+          leading: widget.onRetour == null ? null : IconButton(tooltip: 'Retour', onPressed: widget.onRetour, icon: const Icon(Icons.arrow_back)),
+          automaticallyImplyLeading: false,
+          actions: [if (_google) TextButton(onPressed: ClientService.instance.deconnecter, child: const Text('Annuler'))],
         ),
         body: SafeArea(
           child: FutureBuilder(
@@ -157,12 +219,49 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
               return Form(
                 key: _form,
                 child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-                  appCard(Row(children: [
-                    const Icon(Icons.verified, color: AppColors.green),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text('Numéro vérifié : ${telephoneLisible(widget.telephone)}',
-                        style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.navy))),
-                  ])),
+                  if (_google)
+                    appCard(Row(children: [
+                      const Icon(Icons.verified_user_outlined, color: AppColors.green),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text('Connecté avec Google : ${widget.emailGoogle}',
+                          style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.navy))),
+                    ])),
+                  if (modeEmulateurs) Align(alignment: Alignment.centerLeft, child: appPill('MODE TEST · émulateurs ${hoteEmulateurs()}', color: const Color(0xFFB26A00))),
+                  if (!_google) ...[
+                    vGap(4),
+                    BoutonGoogle(onPressed: _occupe ? null : _avecGoogle),
+                    vGap(10),
+                    const Row(children: [
+                      Expanded(child: Divider()),
+                      Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('ou remplissez le formulaire', style: TextStyle(color: AppColors.muted, fontSize: 12))),
+                      Expanded(child: Divider()),
+                    ]),
+                  ],
+                  sectionTitle(_google ? 'Votre numéro' : 'Votre numéro et votre mot de passe'),
+                  appTextField('Numéro de téléphone', controller: _numero, hint: '06 123 45 67', type: TextInputType.phone,
+                      autofillHints: const [AutofillHints.telephoneNumber],
+                      validator: (v) => normaliserMobile(v ?? '') == null ? 'Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).' : null),
+                  Text(
+                      _google
+                          ? 'Votre numéro mobile money. Votre établissement le confirmera avec vous avant d’ouvrir votre compte.'
+                          : 'Il vous servira à vous connecter, et pour le mobile money. Votre établissement le confirmera avec vous avant d’ouvrir votre compte.',
+                      style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+                  vGap(12),
+                  if (!_google) ...[
+                    ChampMotDePasse(
+                      libelle: 'Mot de passe',
+                      controller: _motDePasse,
+                      nouveau: true,
+                      aide: 'Au moins $motDePasseMin caractères, avec une lettre et un chiffre.',
+                      validator: (v) => erreurMotDePasse(v ?? ''),
+                    ),
+                    ChampMotDePasse(
+                      libelle: 'Confirmez le mot de passe',
+                      controller: _confirmation,
+                      nouveau: true,
+                      validator: (v) => v != _motDePasse.text ? 'Les deux mots de passe sont différents.' : null,
+                    ),
+                  ],
                   sectionTitle('Votre établissement'),
                   DropdownButtonFormField<String>(
                     initialValue: _emfId,
@@ -221,9 +320,13 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
                         child: TextButton(onPressed: () => _lire(documents[type]!), child: const Text('Lire le texte')),
                       ),
                     ),
-                  vGap(8),
+                  sectionTitle('Vérification'),
+                  AntiRobot(action: 'inscription', controleur: _robot, surJeton: (j) => setState(() => _jeton = j)),
+                  vGap(12),
                   appErreur(_erreur),
                   appButton(_occupe ? 'Ouverture…' : 'Ouvrir mon compte', onPressed: _occupe ? null : () => _envoyer(documents)),
+                  if (widget.onConnexion != null)
+                    Center(child: TextButton(onPressed: _occupe ? null : widget.onConnexion, child: const Text('J’ai déjà un compte : me connecter'))),
                 ]),
               );
             },

@@ -209,6 +209,7 @@ Widget appTextField(
   int? maxLength,
   bool enabled = true,
   Key? key,
+  Iterable<String>? autofillHints,
 }) =>
     Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -225,6 +226,7 @@ Widget appTextField(
             validator: validator,
             maxLength: maxLength,
             enabled: enabled,
+            autofillHints: autofillHints,
             decoration: appInputDecoration(hint),
           ),
         ],

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/champ_mot_de_passe.dart';
 import '../../models/securite.dart';
 import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import '../../services/securite_locale.dart';
+import '../../services/session.dart';
 import '../../services/verrou.dart';
 import 'clavier_pin.dart';
 
@@ -68,7 +70,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Déconnecter cet appareil ?'),
-        content: Text('« ${a.nom} » devra recevoir un nouveau code SMS pour accéder à votre compte.'),
+        content: Text('« ${a.nom} » devra se reconnecter (mot de passe ou Google) pour accéder à votre compte.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Déconnecter')),
@@ -151,6 +153,28 @@ class _SecurityScreenState extends State<SecurityScreen> {
                     }
                   },
           ),
+          const Divider(color: AppColors.line),
+          if (SessionClient.of(context).fiche.google)
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.account_circle_outlined, color: AppColors.navy),
+              title: Text('Connexion avec Google', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              subtitle: Text('Votre mot de passe est celui de votre compte Google.', style: TextStyle(fontSize: 11)),
+            )
+          else
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.key_outlined, color: AppColors.navy),
+              title: const Text('Changer mon mot de passe', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              subtitle: const Text('Pour vous connecter avec votre numéro', style: TextStyle(fontSize: 11)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _occupe
+                  ? null
+                  : () async {
+                      final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const ChangerMotDePasseScreen()));
+                      if (ok == true && mounted) setState(() => _succes = 'Mot de passe modifié.');
+                    },
+            ),
         ])),
         sectionTitle('Appareils connectés'),
         appCard(Column(children: [
@@ -187,7 +211,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
               ])),
         vGap(),
         const Text(
-          'Après 5 codes PIN erronés, le compte est bloqué : il faut alors un code SMS et confirmer son identité. '
+          'Après 5 codes PIN erronés, le compte est bloqué : il faut alors se reconnecter et confirmer son identité. '
           'Un appareil que vous ne reconnaissez pas ? Déconnectez-le puis changez votre code PIN.',
           style: TextStyle(color: AppColors.muted, fontSize: 11),
         ),
@@ -261,4 +285,70 @@ class _ChangerPinScreenState extends State<ChangerPinScreen> {
       ),
     );
   }
+}
+
+/// Changement du mot de passe de connexion, avec l'actuel.
+class ChangerMotDePasseScreen extends StatefulWidget {
+  const ChangerMotDePasseScreen({super.key});
+  @override
+  State<ChangerMotDePasseScreen> createState() => _ChangerMotDePasseScreenState();
+}
+
+class _ChangerMotDePasseScreenState extends State<ChangerMotDePasseScreen> {
+  final _form = GlobalKey<FormState>();
+  final _ancien = TextEditingController();
+  final _nouveau = TextEditingController();
+  final _confirmation = TextEditingController();
+  bool _occupe = false;
+  String? _erreur;
+
+  @override
+  void dispose() {
+    for (final c in [_ancien, _nouveau, _confirmation]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _envoyer() async {
+    setState(() => _erreur = null);
+    if (!_form.currentState!.validate()) return;
+    setState(() => _occupe = true);
+    try {
+      await ClientService.instance.changerMotDePasse(ancien: _ancien.text, nouveau: _nouveau.text);
+      if (mounted) Navigator.of(context).pop(true);
+    } on ErreurApp catch (e) {
+      if (mounted) setState(() => _erreur = e.message);
+    } finally {
+      if (mounted) setState(() => _occupe = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Changer mon mot de passe', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy))),
+        body: SafeArea(
+          child: Form(
+            key: _form,
+            child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+              ChampMotDePasse(libelle: 'Mot de passe actuel', controller: _ancien, validator: (v) => (v ?? '').isEmpty ? 'Champ obligatoire' : null),
+              ChampMotDePasse(
+                libelle: 'Nouveau mot de passe',
+                controller: _nouveau,
+                nouveau: true,
+                aide: 'Au moins $motDePasseMin caractères, avec une lettre et un chiffre.',
+                validator: (v) => erreurMotDePasse(v ?? ''),
+              ),
+              ChampMotDePasse(
+                libelle: 'Confirmez le mot de passe',
+                controller: _confirmation,
+                nouveau: true,
+                validator: (v) => v != _nouveau.text ? 'Les deux mots de passe sont différents.' : null,
+              ),
+              appErreur(_erreur),
+              appButton(_occupe ? 'Enregistrement…' : 'Enregistrer', onPressed: _occupe ? null : _envoyer),
+            ]),
+          ),
+        ),
+      );
 }

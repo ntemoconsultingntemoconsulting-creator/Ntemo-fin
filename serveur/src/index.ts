@@ -31,7 +31,17 @@ import {
   peutSuperviser,
   type Jeton,
 } from './acces.ts';
-import { ErreurClient, telephoneLisible, validerDossierKyc, validerInscription } from './clients.ts';
+import {
+  ErreurClient,
+  telephoneE164,
+  telephoneLisible,
+  validerDossierKyc,
+  validerInscription,
+  validerMotDePasse,
+  validerTelephone,
+  type InscriptionValidee,
+} from './clients.ts';
+import { apresEchec, MESSAGE_IDENTIFIANTS, minutesDeBlocage, verifierTurnstile, type EtatMotDePasse } from './connexionClient.ts';
 import { executerValidationApprouvee, ouvrirCompteEpargneClient, type DemandeValidationEntree } from './automatisations.ts';
 import { creerPool, creerPoolCloudSql, type Pool } from './base.ts';
 import { analyserLbcEmf, criblerClients } from './lbc.ts';
@@ -124,7 +134,7 @@ import {
   cleCorrecte,
   ECHECS_MAX,
   empreintePin,
-  FRAICHEUR_SMS_SECONDES,
+  FRAICHEUR_CONNEXION_SECONDES,
   lirePinSaisi,
   memePiece,
   messageEchec,
@@ -871,30 +881,54 @@ export const personnelConfirmerAcces = appel(async (req) => {
 });
 
 // ---------------------------------------------------------------- Clients de l'application mobile [KYC-01..05, KYC-08]
-// Un client se connecte par son numéro de téléphone (Firebase Auth). Il n'a aucun claim : ni rôle, ni
-// emf_id (sinon les règles le prendraient pour du personnel de son EMF). Il n'écrit rien directement
-// dans Firestore : l'inscription et le dépôt du dossier passent par ces fonctions, qui vérifient tout
-// et journalisent. Le portail EMF voit ensuite le client et son dossier, et décide.
+// Un client se connecte par son numéro de téléphone et son mot de passe (jeton remis par le serveur),
+// ou par son compte Google (décision du 09/12/2026 : plus de code SMS, voir docs/decisions/002). Il
+// n'a aucun claim : ni rôle, ni emf_id (sinon les règles le prendraient pour du personnel de son EMF).
+// Il n'écrit rien directement dans Firestore : l'inscription et le dépôt du dossier passent par ces
+// fonctions, qui vérifient tout et journalisent. Le portail EMF voit ensuite le client et son
+// dossier, confirme son numéro de téléphone, et décide.
+
+/** Clé secrète Cloudflare Turnstile (« je ne suis pas un robot »). */
+const TURNSTILE_SECRET = defineSecret('TURNSTILE_SECRET');
+const emulateur = () => process.env.FUNCTIONS_EMULATOR === 'true';
+/** Fonctions qui vérifient le test anti-robot : elles ont besoin du secret Turnstile. */
+const AVEC_TURNSTILE: CallableOptions = { secrets: [REGISTRE_MDP, TURNSTILE_SECRET] };
+
+async function exigerHumain(req: CallableRequest, action: string): Promise<void> {
+  await verifierTurnstile(req.data?.turnstile, {
+    secret: emulateur() ? null : TURNSTILE_SECRET.value(),
+    emulateur: emulateur(),
+    action,
+    ip: req.rawRequest?.ip ?? null,
+  });
+}
 
 interface ClientConnecte {
   uid: string;
-  /** Numéro vérifié par Firebase Auth, au format E.164 (+242…). */
+  /** Numéro du client au format E.164 (+242…), lu dans sa fiche (vide avant l'inscription). */
   telephone: string;
 }
 
+/**
+ * Client de l'application : connecté par mot de passe (jeton remis par clientConnexion, « custom »)
+ * ou par Google. Les autres moyens (e-mail et mot de passe du personnel, anonyme) sont refusés.
+ */
 function lireClient(auth: CallableRequest['auth']): ClientConnecte {
   const j = lireJeton(auth);
   if (j.roles.length > 0 || j.emf_id) throw new AccesRefuse('Réservé aux clients de l’application mobile.');
-  const tel = auth?.token.phone_number;
-  if (typeof tel !== 'string' || !/^\+\d{8,15}$/.test(tel)) throw new AccesRefuse('Numéro de téléphone non vérifié.');
-  return { uid: j.uid, telephone: tel };
+  const fournisseur = (auth?.token.firebase as { sign_in_provider?: string } | undefined)?.sign_in_provider;
+  if (fournisseur !== 'custom' && fournisseur !== 'google.com') throw new AccesRefuse('Connectez-vous avec votre numéro et votre mot de passe, ou avec Google.');
+  return { uid: j.uid, telephone: '' };
 }
 
-/** Écrit une entrée du journal d'audit dont l'acteur est un client (dans la transaction fournie). */
+/** Un numéro de téléphone = un seul compte client : document réservé dans la même transaction que la fiche. */
+const telephoneRef = (e164: string) => getFirestore().doc(`telephones_clients/${e164}`);
+
+/** Journal d'audit d'un client (dans la transaction fournie). */
 function journalClient(
   lot: FirebaseFirestore.Transaction,
   ref: FirebaseFirestore.DocumentReference,
-  c: ClientConnecte,
+  c: { uid: string },
   emfId: string,
   action: string,
   objetType: string,
@@ -914,9 +948,8 @@ function journalClient(
   });
 }
 
-/** EMF partenaires ouverts aux inscriptions : informations publiques seulement. */
-export const clientEmfDisponibles = appel(async (req) => {
-  lireClient(req.auth);
+/** EMF partenaires ouverts aux inscriptions : informations publiques, lisibles avant toute connexion. */
+export const clientEmfDisponibles = appel(async () => {
   const snap = await getFirestore().collection('emf').where('statut', '==', 'ACTIF').get();
   return {
     emf: snap.docs
@@ -928,16 +961,9 @@ export const clientEmfDisponibles = appel(async (req) => {
   };
 });
 
-/**
- * Inscription d'un client après la vérification de son numéro : fiche, acceptation des CGU et de la
- * politique de confidentialité (versions publiées), niveau KYC 1 (téléphone vérifié).
- */
-export const clientInscrire = appel(async (req) => {
-  const c = lireClient(req.auth);
-  const v = validerInscription(req.data ?? {}, aujourdhuiBrazzaville());
+/** Contrôles de l'inscription qui lisent la base : EMF ouvert, conditions en vigueur, parrainage, numéro libre. */
+async function controlerInscription(v: InscriptionValidee, e164: string, uid: string | null): Promise<void> {
   const db = getFirestore();
-  const telephone = telephoneLisible(c.telephone);
-
   const emf = await db.doc(`emf/${v.emf_id}`).get();
   if (!emf.exists || emf.data()?.statut !== 'ACTIF') throw new HttpsError('failed-precondition', 'Cet EMF n’accepte pas d’inscriptions.');
   for (const [type, id] of Object.entries(v.acceptations)) {
@@ -950,17 +976,31 @@ export const clientInscrire = appel(async (req) => {
     const amb = await db.doc(`ambassadeurs/${v.code_parrainage}`).get();
     if (!amb.exists || amb.data()?.statut !== 'ACTIF') throw new HttpsError('invalid-argument', 'Code de parrainage inconnu.');
   }
-  const memeNumero = await db.collection('utilisateurs').where('telephone', '==', telephone).limit(1).get();
-  if (!memeNumero.empty && memeNumero.docs[0].id !== c.uid) throw new HttpsError('already-exists', 'Un compte existe déjà pour ce numéro.');
+  const pris = (await telephoneRef(e164).get()).exists;
+  const memeNumero = await db.collection('utilisateurs').where('telephone', '==', telephoneLisible(e164)).limit(1).get();
+  if (pris || (!memeNumero.empty && memeNumero.docs[0].id !== uid)) throw new HttpsError('already-exists', 'Un compte existe déjà pour ce numéro. Connectez-vous, ou utilisez « Mot de passe oublié ».');
+}
 
-  const fiche = db.doc(`utilisateurs/${c.uid}`);
+/**
+ * Écrit l'inscription dans une transaction : numéro réservé, fiche (niveau 1 : inscrit, numéro à
+ * confirmer par l'EMF), consentements, journal ; et l'empreinte du mot de passe s'il y en a un.
+ */
+async function ecrireInscription(uid: string, e164: string, v: InscriptionValidee, x: { fournisseur: 'TELEPHONE' | 'GOOGLE'; email: string | null; mdp?: { sel: string; empreinte: string } }) {
+  const db = getFirestore();
+  const fiche = db.doc(`utilisateurs/${uid}`);
+  const numero = telephoneRef(e164);
   const journal = db.collection('journal_audit').doc();
   await db.runTransaction(async (t) => {
-    if ((await t.get(fiche)).exists) throw new HttpsError('already-exists', 'Votre compte est déjà créé.');
+    const [f, n] = await Promise.all([t.get(fiche), t.get(numero)]);
+    if (f.exists) throw new HttpsError('already-exists', 'Votre compte est déjà créé.');
+    if (n.exists) throw new HttpsError('already-exists', 'Un compte existe déjà pour ce numéro. Connectez-vous, ou utilisez « Mot de passe oublié ».');
+    t.create(numero, { uid, cree_le: FieldValue.serverTimestamp() });
     t.create(fiche, {
       emf_id: v.emf_id,
-      telephone,
-      email: null,
+      telephone: telephoneLisible(e164),
+      telephone_confirme: false,
+      fournisseur_connexion: x.fournisseur,
+      email: x.email,
       nom: v.nom,
       prenoms: v.prenoms,
       date_naissance: v.date_naissance,
@@ -977,12 +1017,15 @@ export const clientInscrire = appel(async (req) => {
       parrainage: v.code_parrainage ? { type: 'AMBASSADEUR', code: v.code_parrainage } : null,
       created_at: FieldValue.serverTimestamp(),
       updated_at: FieldValue.serverTimestamp(),
-      updated_by: c.uid,
+      updated_by: uid,
       audit_id: journal.id,
     });
+    if (x.mdp) {
+      t.set(securiteRef(uid), { mdp_sel: x.mdp.sel, mdp_empreinte: x.mdp.empreinte, mdp_echecs: 0, mdp_bloque_jusqu: null, maj_le: FieldValue.serverTimestamp() }, { merge: true });
+    }
     for (const [type, id] of Object.entries(v.acceptations)) {
       t.create(db.collection('consentements').doc(), {
-        utilisateur_id: c.uid,
+        utilisateur_id: uid,
         type,
         document_legal_id: id,
         accepte: true,
@@ -990,17 +1033,177 @@ export const clientInscrire = appel(async (req) => {
         canal: 'APP',
       });
     }
-    journalClient(t, journal, c, v.emf_id, 'CLIENT_INSCRIT', 'CLIENT', c.uid, {
+    journalClient(t, journal, { uid }, v.emf_id, 'CLIENT_INSCRIT', 'CLIENT', uid, {
       emf_id: v.emf_id,
       nom: v.nom,
       prenoms: v.prenoms,
       ville: v.ville,
+      connexion: x.fournisseur,
       documents_acceptes: v.acceptations,
       parrainage: v.code_parrainage,
     });
   });
+}
+
+/** Jeton de connexion Firebase remis au client après la vérification de son mot de passe. */
+const jetonConnexion = (uid: string) => getAuth().createCustomToken(uid);
+
+/**
+ * Création d'un compte par numéro de téléphone et mot de passe [KYC-01] : formulaire complet, test
+ * « je ne suis pas un robot ». Le numéro n'est pas vérifié par SMS : l'EMF le confirme avec le client
+ * avant d'ouvrir son compte d'épargne. Renvoie le jeton de connexion.
+ */
+export const clientCreerCompte = appel(async (req) => {
+  if (req.auth) throw new HttpsError('failed-precondition', 'Vous êtes déjà connecté.');
+  const d = req.data ?? {};
+  const e164 = validerTelephone(d.telephone);
+  const mdp = validerMotDePasse(d.mot_de_passe);
+  const v = validerInscription(d, aujourdhuiBrazzaville());
+  await exigerHumain(req, 'inscription');
+  await controlerInscription(v, e164, null);
+  const empreinte = await empreintePin(mdp);
+  const auth = getAuth();
+  const u = await auth.createUser({ displayName: `${v.prenoms} ${v.nom}` });
+  try {
+    await ecrireInscription(u.uid, e164, v, { fournisseur: 'TELEPHONE', email: null, mdp: empreinte });
+  } catch (e) {
+    await auth.deleteUser(u.uid).catch(() => undefined);
+    throw e;
+  }
+  return { uid: u.uid, jeton: await jetonConnexion(u.uid) };
+}, AVEC_TURNSTILE);
+
+/**
+ * Inscription après une connexion Google : même formulaire, avec le numéro de téléphone, et le même
+ * test « je ne suis pas un robot ».
+ */
+export const clientInscrire = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const fournisseur = (req.auth?.token.firebase as { sign_in_provider?: string } | undefined)?.sign_in_provider;
+  if (fournisseur !== 'google.com') throw new HttpsError('failed-precondition', 'Votre compte est déjà créé.');
+  const d = req.data ?? {};
+  const e164 = validerTelephone(d.telephone);
+  const v = validerInscription(d, aujourdhuiBrazzaville());
+  await exigerHumain(req, 'inscription');
+  await controlerInscription(v, e164, c.uid);
+  const email = typeof req.auth?.token.email === 'string' ? req.auth.token.email : null;
+  await ecrireInscription(c.uid, e164, v, { fournisseur: 'GOOGLE', email });
   return { uid: c.uid, statut: 'EN_INSCRIPTION', niveau_kyc: 1 };
+}, AVEC_TURNSTILE);
+
+/** Compte (et état de sécurité) rattaché à un numéro, ou null. */
+async function compteDuNumero(e164: string) {
+  const n = await telephoneRef(e164).get();
+  const uid = n.data()?.uid as string | undefined;
+  if (!uid) return null;
+  const s = (await securiteRef(uid).get()).data() as (SecuriteDoc & EtatMotDePasse & { mdp_sel?: string; mdp_empreinte?: string; echecs_identite?: number }) | undefined;
+  return { uid, s: s ?? null };
+}
+
+/** Comparaison factice : même durée de réponse, que le numéro existe ou non. */
+const SEL_FACTICE = '00'.repeat(16);
+const EMPREINTE_FACTICE = '00'.repeat(32);
+
+/**
+ * Connexion par numéro et mot de passe [KYC-01, SEC-01] : test anti-robot, puis vérification du mot
+ * de passe ; 5 erreurs suspendent la connexion 15 minutes. Renvoie un jeton de connexion Firebase.
+ */
+export const clientConnexion = appel(async (req) => {
+  const d = req.data ?? {};
+  let e164: string;
+  try {
+    e164 = validerTelephone(d.telephone);
+  } catch {
+    throw new HttpsError('invalid-argument', 'Numéro invalide. Exemple : 06 123 45 67.');
+  }
+  if (typeof d.mot_de_passe !== 'string' || !d.mot_de_passe) throw new HttpsError('invalid-argument', 'Saisissez votre mot de passe.');
+  await exigerHumain(req, 'connexion');
+  const compte = await compteDuNumero(e164);
+  if (compte && !compte.s?.mdp_empreinte) {
+    throw new HttpsError('failed-precondition', 'Ce numéro est lié à un compte Google : touchez « Continuer avec Google ».');
+  }
+  const maintenant = Date.now();
+  const attente = compte ? minutesDeBlocage(compte.s!, maintenant) : 0;
+  if (attente > 0) throw new HttpsError('resource-exhausted', `Trop d’essais. Réessayez dans ${attente} minute${attente > 1 ? 's' : ''}, ou utilisez « Mot de passe oublié ».`);
+  const bon = await pinCorrect(d.mot_de_passe, compte?.s?.mdp_sel ?? SEL_FACTICE, compte?.s?.mdp_empreinte ?? EMPREINTE_FACTICE);
+  if (!compte) throw new HttpsError('permission-denied', MESSAGE_IDENTIFIANTS);
+  if (!bon) {
+    const r = await getFirestore().runTransaction(async (t) => {
+      const x = ((await t.get(securiteRef(compte.uid))).data() ?? {}) as EtatMotDePasse;
+      const r = apresEchec(x, maintenant);
+      t.set(securiteRef(compte.uid), r.etat, { merge: true });
+      return r;
+    });
+    await traceSecurite(compte.uid, r.etat.mdp_bloque_jusqu ? 'CONNEXION_SUSPENDUE' : 'ECHEC_MOT_DE_PASSE', null);
+    throw new HttpsError('permission-denied', r.message);
+  }
+  if (compte.s?.mdp_echecs || compte.s?.mdp_bloque_jusqu) await securiteRef(compte.uid).update({ mdp_echecs: 0, mdp_bloque_jusqu: null });
+  await traceSecurite(compte.uid, 'CONNEXION_MOT_DE_PASSE', null);
+  return { jeton: await jetonConnexion(compte.uid) };
+}, AVEC_TURNSTILE);
+
+/**
+ * Mot de passe oublié [SEC-04] : test anti-robot, date de naissance et, si l'identité est vérifiée,
+ * numéro de la pièce du dossier. 5 erreurs d'identité : seule l'agence peut aider (même compteur que
+ * pour le code PIN). Renvoie un jeton de connexion.
+ */
+export const clientReinitialiserMotDePasse = appel(async (req) => {
+  const d = req.data ?? {};
+  const e164 = validerTelephone(d.telephone);
+  const nouveau = validerMotDePasse(d.nouveau);
+  await exigerHumain(req, 'mot_de_passe_oublie');
+  const db = getFirestore();
+  const compte = await compteDuNumero(e164);
+  const inconnu = 'Ces informations ne correspondent à aucun compte.';
+  if (!compte) throw new HttpsError('permission-denied', inconnu);
+  if (!compte.s?.mdp_empreinte) throw new HttpsError('failed-precondition', 'Ce numéro est lié à un compte Google : touchez « Continuer avec Google ».');
+  if ((compte.s.echecs_identite ?? 0) >= ECHECS_MAX) {
+    throw new HttpsError('permission-denied', 'Trop d’essais. Rendez-vous dans votre agence avec votre pièce d’identité pour débloquer votre compte.');
+  }
+  const fiche = (await db.doc(`utilisateurs/${compte.uid}`).get()).data();
+  if (!fiche) throw new HttpsError('permission-denied', inconnu);
+  const identite = d.date_naissance === fiche.date_naissance && (await pieceConforme(fiche, d.numero_piece));
+  if (!identite) {
+    await securiteRef(compte.uid).set({ echecs_identite: FieldValue.increment(1) }, { merge: true });
+    await traceSecurite(compte.uid, 'ECHEC_IDENTITE', null);
+    throw new HttpsError('permission-denied', inconnu);
+  }
+  const { sel, empreinte } = await empreintePin(nouveau);
+  await securiteRef(compte.uid).set({ mdp_sel: sel, mdp_empreinte: empreinte, mdp_echecs: 0, mdp_bloque_jusqu: null, echecs_identite: 0, maj_le: FieldValue.serverTimestamp() }, { merge: true });
+  // Les sessions ouvertes ailleurs (peut-être par quelqu'un qui connaissait l'ancien mot de passe)
+  // se ferment à leur prochain renouvellement.
+  await getAuth().revokeRefreshTokens(compte.uid);
+  await traceSecurite(compte.uid, 'MOT_DE_PASSE_REINITIALISE', null);
+  await journalSecurite(compte.uid, typeof fiche.emf_id === 'string' ? fiche.emf_id : null, 'CLIENT_MOT_DE_PASSE_REINITIALISE', {});
+  return { jeton: await jetonConnexion(compte.uid) };
+}, AVEC_TURNSTILE);
+
+/** Changement du mot de passe, connecté, avec l'ancien. */
+export const clientChangerMotDePasse = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const nouveau = validerMotDePasse(req.data?.nouveau);
+  const s = (await securiteRef(c.uid).get()).data() as { mdp_sel?: string; mdp_empreinte?: string } | undefined;
+  if (!s?.mdp_empreinte || !s.mdp_sel) throw new HttpsError('failed-precondition', 'Vous vous connectez avec Google : pas de mot de passe NTÊMO à changer.');
+  if (typeof req.data?.ancien !== 'string' || !(await pinCorrect(req.data.ancien, s.mdp_sel, s.mdp_empreinte))) {
+    throw new HttpsError('permission-denied', 'Mot de passe actuel incorrect.');
+  }
+  const { sel, empreinte } = await empreintePin(nouveau);
+  await securiteRef(c.uid).update({ mdp_sel: sel, mdp_empreinte: empreinte, maj_le: FieldValue.serverTimestamp() });
+  const fiche = (await getFirestore().doc(`utilisateurs/${c.uid}`).get()).data();
+  await traceSecurite(c.uid, 'MOT_DE_PASSE_CHANGE', null);
+  await journalSecurite(c.uid, typeof fiche?.emf_id === 'string' ? fiche.emf_id : null, 'CLIENT_MOT_DE_PASSE_CHANGE', {});
+  return { ok: true };
 });
+
+/**
+ * Preuve d'identité pour une réinitialisation : si le client a une identité vérifiée (niveau 2 et
+ * dossier), le numéro de sa pièce ; sinon, la date de naissance suffit (aucun argent sur le compte).
+ */
+async function pieceConforme(fiche: FirebaseFirestore.DocumentData, numeroPiece: unknown): Promise<boolean> {
+  if (Number(fiche.niveau_kyc ?? 0) < 2 || typeof fiche.dernier_dossier_kyc !== 'string') return true;
+  const dossier = (await getFirestore().doc(`dossiers_kyc/${fiche.dernier_dossier_kyc}`).get()).data();
+  return memePiece(numeroPiece, dossier?.numero_piece);
+}
 
 /**
  * Dépôt du dossier de vérification d'identité (niveau 2 ou 3). Les photos sont déjà dans Storage,
@@ -1073,10 +1276,12 @@ interface ClientActif {
 
 /** Client inscrit, au compte non bloqué, avec son compte d'épargne s'il est ouvert. */
 async function lireClientActif(req: CallableRequest<Record<string, unknown>>): Promise<ClientActif> {
-  const c = lireClient(req.auth);
-  const snap = await getFirestore().doc(`utilisateurs/${c.uid}`).get();
+  const connecte = lireClient(req.auth);
+  const snap = await getFirestore().doc(`utilisateurs/${connecte.uid}`).get();
   if (!snap.exists) throw new HttpsError('failed-precondition', 'Terminez d’abord votre inscription.');
   const fiche = snap.data()!;
+  // Le numéro vient de la fiche (confirmé par l'EMF avant l'ouverture du compte), pas du jeton.
+  const c: ClientConnecte = { ...connecte, telephone: typeof fiche.telephone === 'string' ? telephoneE164(fiche.telephone) : '' };
   const emfId = String(fiche.emf_id ?? '');
   if (!registreConfigure()) return { c, emfId, fiche, compte: null };
   const r = await (await registre()).query<Compte>(
@@ -1447,7 +1652,7 @@ export const clientCloturerCoffre = appel(async (req) => {
 });
 
 // ---------------------------------------------------------------- Sécurité du compte client
-// [SEC-01..06, CPT-03, SFD-09] Après le code SMS, le client choisit un code PIN (4 ou 6 chiffres).
+// [SEC-01..06, CPT-03, SFD-09] Après sa première connexion, le client choisit un code PIN (4 ou 6 chiffres).
 // L'application le demande à chaque ouverture et après une période d'inactivité (ou l'empreinte /
 // le visage, si le client l'a activé sur cet appareil), et pour chaque opération qui fait sortir de
 // l'argent. Tout est vérifié ici : securite_clients/{uid} (empreinte du PIN, compteur d'échecs,
@@ -1490,17 +1695,17 @@ async function journalSecurite(uid: string, emfId: string | null, action: string
   });
 }
 
-/** Le code SMS de cette session a-t-il été reçu il y a moins de 10 minutes ? */
-const smsRecent = (auth: CallableRequest['auth']) => {
+/** Le client s'est-il connecté (mot de passe ou Google) il y a moins de 10 minutes ? */
+const connexionRecente = (auth: CallableRequest['auth']) => {
   const t = Number(auth?.token.auth_time ?? 0);
-  return t > 0 && Date.now() / 1000 - t < FRAICHEUR_SMS_SECONDES;
+  return t > 0 && Date.now() / 1000 - t < FRAICHEUR_CONNEXION_SECONDES;
 };
 
 /** Appareil connu et non déconnecté à distance. */
 async function exigerAppareil(uid: string, appareilId: string) {
   const d = await appareilRef(uid, appareilId).get();
   if (!d.exists) throw new HttpsError('failed-precondition', 'Appareil non reconnu : reconnectez-vous.');
-  if (d.data()!.revoque_le) throw new HttpsError('unauthenticated', 'Cet appareil a été déconnecté. Reconnectez-vous par SMS.', { raison: 'APPAREIL_DECONNECTE' });
+  if (d.data()!.revoque_le) throw new HttpsError('unauthenticated', 'Cet appareil a été déconnecté. Reconnectez-vous.', { raison: 'APPAREIL_DECONNECTE' });
   return d;
 }
 
@@ -1513,7 +1718,7 @@ async function verifierPin(uid: string, emfId: string | null, appareilId: string
   const ref = securiteRef(uid);
   const s = (await ref.get()).data() as SecuriteDoc | undefined;
   if (!s?.pin_empreinte || !s.pin_sel) throw new HttpsError('failed-precondition', 'Choisissez d’abord votre code PIN.');
-  if (s.bloque_le) throw new HttpsError('permission-denied', 'Votre compte est bloqué après plusieurs codes PIN erronés. Reconnectez-vous par SMS pour choisir un nouveau code.', { raison: 'PIN_BLOQUE' });
+  if (s.bloque_le) throw new HttpsError('permission-denied', 'Votre compte est bloqué après plusieurs codes PIN erronés. Reconnectez-vous pour choisir un nouveau code.', { raison: 'PIN_BLOQUE' });
   const bon = preuve.pin !== undefined ? await pinCorrect(preuve.pin, s.pin_sel, s.pin_empreinte) : cleCorrecte(preuve.cle, appareil.data()!.biometrie_hachage);
   if (bon) {
     if (s.echecs) await ref.update({ echecs: 0 });
@@ -1550,14 +1755,14 @@ async function etatSecurite(uid: string, appareilId: string, auth: CallableReque
     bloque: !!x?.bloque_le,
     revoque: !!ap.data()?.revoque_le,
     biometrie: !!ap.data()?.biometrie_hachage,
-    sms_recent: smsRecent(auth),
+    connexion_recente: connexionRecente(auth),
   };
 }
 
 /**
  * Appelée à chaque ouverture de session : enregistre l'appareil (le premier, ou un nouveau, ce qui
  * est signalé [SEC-03]) et dit à l'application quoi demander (créer le PIN, le saisir, débloquer).
- * Un appareil déconnecté à distance redevient utilisable après une nouvelle connexion par SMS.
+ * Un appareil déconnecté à distance redevient utilisable après une nouvelle connexion.
  */
 export const clientEnregistrerAppareil = appel(async (req) => {
   const c = lireClient(req.auth);
@@ -1579,9 +1784,9 @@ export const clientEnregistrerAppareil = appel(async (req) => {
   } else {
     const revoque = d.data()!.revoque_le as Timestamp | null;
     if (revoque && authTime > revoque.toMillis()) {
-      // Nouvelle connexion par SMS après une déconnexion à distance : l'appareil est de nouveau admis.
+      // Nouvelle connexion après une déconnexion à distance : l'appareil est de nouveau admis.
       await ref.update({ revoque_le: null, dernier_le: FieldValue.serverTimestamp(), nom, plateforme });
-      await traceSecurite(c.uid, 'RECONNEXION_SMS', { id, nom });
+      await traceSecurite(c.uid, 'RECONNEXION', { id, nom });
     } else if (!revoque) {
       await ref.update({ dernier_le: FieldValue.serverTimestamp(), nom, plateforme });
     }
@@ -1633,15 +1838,15 @@ export const clientChangerPin = appel(async (req) => {
 });
 
 /**
- * PIN oublié ou compte bloqué [SEC-04] : nouveau code SMS (reçu il y a moins de 10 minutes), puis
- * date de naissance et, si l'identité est vérifiée, numéro de la pièce. 5 erreurs : seul
+ * PIN oublié ou compte bloqué [SEC-04] : connexion récente (moins de 10 minutes), puis date de
+ * naissance et, si l'identité est vérifiée, numéro de la pièce. 5 erreurs : seul
  * l'établissement peut aider.
  */
 export const clientReinitialiserPin = appel(async (req) => {
   const c = lireClient(req.auth);
   const id = validerAppareilId(req.data?.appareil_id);
   const nouveau = validerPin(req.data?.nouveau);
-  if (!smsRecent(req.auth)) throw new HttpsError('failed-precondition', 'Pour votre sécurité, reconnectez-vous d’abord par SMS.');
+  if (!connexionRecente(req.auth)) throw new HttpsError('failed-precondition', 'Pour votre sécurité, reconnectez-vous d’abord.', { raison: 'CONNEXION_ANCIENNE' });
   await exigerAppareil(c.uid, id);
   const db = getFirestore();
   const fiche = (await db.doc(`utilisateurs/${c.uid}`).get()).data();
@@ -1652,11 +1857,7 @@ export const clientReinitialiserPin = appel(async (req) => {
   if ((x.echecs_identite ?? 0) >= ECHECS_MAX) {
     throw new HttpsError('permission-denied', 'Trop d’essais. Rendez-vous dans votre agence avec votre pièce d’identité pour débloquer votre compte.');
   }
-  let identite = req.data?.date_naissance === fiche.date_naissance;
-  if (identite && Number(fiche.niveau_kyc ?? 0) >= 2 && typeof fiche.dernier_dossier_kyc === 'string') {
-    const dossier = (await db.doc(`dossiers_kyc/${fiche.dernier_dossier_kyc}`).get()).data();
-    identite = memePiece(req.data?.numero_piece, dossier?.numero_piece);
-  }
+  const identite = req.data?.date_naissance === fiche.date_naissance && (await pieceConforme(fiche, req.data?.numero_piece));
   if (!identite) {
     await ref.set({ echecs_identite: FieldValue.increment(1) }, { merge: true });
     await traceSecurite(c.uid, 'ECHEC_IDENTITE', { id });
@@ -1711,7 +1912,7 @@ export const clientSecurite = appel(async (req) => {
   };
 });
 
-/** Déconnexion à distance d'un autre appareil [SEC-06] : il devra repasser par un code SMS. */
+/** Déconnexion à distance d'un autre appareil [SEC-06] : il devra se reconnecter. */
 export const clientDeconnecterAppareil = appel(async (req) => {
   const c = lireClient(req.auth);
   const id = validerAppareilId(req.data?.appareil_id);

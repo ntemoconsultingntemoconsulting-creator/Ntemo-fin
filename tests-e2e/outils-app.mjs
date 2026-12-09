@@ -1,13 +1,13 @@
 // Pilotage de l'application Flutter (web, émulateurs) par son arbre d'accessibilité, pour les
-// parcours dans la vraie interface : connexion par SMS, code PIN, boutons, champs, captures.
+// parcours dans la vraie interface : connexion par mot de passe, code PIN, boutons, champs, captures.
 import fs from 'node:fs';
-import { P } from './outils-client.mjs';
+import { MOT_DE_PASSE } from './outils-client.mjs';
 
 export const OUT = new URL('./captures/', import.meta.url).pathname;
 fs.mkdirSync(OUT, { recursive: true });
 export const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Ouvre l'application dans un contexte neuf, connecte le client par SMS puis saisit son code PIN. */
+/** Ouvre l'application dans un contexte neuf, connecte le client (numéro, mot de passe) puis saisit son code PIN. */
 export async function ouvrirApp(browser, client, { app: APP = process.env.APP_URL ?? 'http://127.0.0.1:5180', prefixe = 'app', erreurs = [] } = {}) {
   const app = await (await browser.createBrowserContext()).newPage();
   await app.setViewport({ width: 412, height: 860 });
@@ -66,9 +66,38 @@ export async function ouvrirApp(browser, client, { app: APP = process.env.APP_UR
     }
     await pause(1200);
   };
+  // Bouton d'envoi d'un formulaire protégé par Turnstile : la clé de test de Cloudflare réussit
+  // seule, en une ou deux secondes ; tant que le jeton n'est pas arrivé, l'application le dit.
+  const apresRobot = async (bouton, attendu, timeout = 30000) => {
+    for (let essai = 0; essai < 15; essai++) {
+      await clic(bouton, 1, true);
+      const r = await app
+        .waitForFunction(
+          (ok) => {
+            const t = [...document.querySelectorAll('flt-semantics')].map((e) => `${e.textContent} ${e.getAttribute('aria-label') ?? ''}`).join(' ');
+            // « …que vous n’êtes pas un robot » : message de l'application, jeton pas encore arrivé.
+            if (ok.split('|').some((x) => t.includes(x))) return 'ok';
+            return t.includes('n’êtes pas un robot') ? 'robot' : false;
+          },
+          { timeout },
+          attendu,
+        )
+        .then((h) => h.jsonValue());
+      if (r === 'ok') return;
+      await pause(1500);
+    }
+    throw new Error(`vérification anti-robot jamais obtenue (${bouton})`);
+  };
+  const seConnecterApresRobot = () => apresRobot('Se connecter', 'Saisissez votre code PIN|Choisissez votre code PIN');
   // Ouverture (ou retour après rechargement) : l'application demande le code PIN.
+  // Après un rechargement, l'application met une dizaine de secondes à revenir : on réactive
+  // l'arbre d'accessibilité tant qu'il n'est pas là (activé trop tôt, il ne l'est pas).
   const deverrouiller = async () => {
-    await visible('Saisissez votre code PIN', 30000);
+    for (let i = 0; i < 20; i++) {
+      if (await visible('Saisissez votre code PIN', 3000).then(() => true, () => false)) break;
+      await accessibilite();
+    }
+    await visible('Saisissez votre code PIN', 5000);
     await accessibilite();
     await pin();
   };
@@ -81,18 +110,13 @@ export async function ouvrirApp(browser, client, { app: APP = process.env.APP_UR
   await accessibilite();
   await visible('MODE TEST', 10000);
   await saisir('Votre numéro', client.numero);
-  await clic('Recevoir le code');
-  await visible('Code envoyé');
-  const codes = await (await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${P}/verificationCodes`)).json();
-  const code = codes.verificationCodes.filter((c) => c.phoneNumber === `+242${client.numero}`).at(-1)?.code;
-  await (await app.waitForSelector('input:not([aria-label^="Votre"])')).click();
-  await taper(code);
-  await clic('Valider');
+  await saisir('Mot de passe', client.motDePasse ?? MOT_DE_PASSE);
+  await seConnecterApresRobot();
   // Nouvel appareil (le navigateur) : le code PIN choisi à l'inscription est demandé.
   await deverrouiller();
   await visible(`Bonjour ${client.prenom}`);
   await pause(1500);
   await accessibilite();
-  return { app, visible, clic, saisir, capture, accessibilite, pin, deverrouiller };
+  return { app, visible, clic, saisir, capture, accessibilite, pin, deverrouiller, apresRobot };
 }
 

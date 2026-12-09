@@ -7,8 +7,9 @@ import '../../services/session.dart';
 import 'presentation_screen.dart';
 import 'inscription_screen.dart';
 
-/// Aiguillage selon l'état du client (suivi par SessionPortee) : pas connecté → connexion par SMS ;
-/// connecté sans fiche → inscription ; inscrit → application.
+/// Aiguillage selon l'état du client (suivi par SessionPortee) : pas connecté → présentation,
+/// connexion ou création du compte ; connecté avec Google sans fiche → fin de l'inscription ;
+/// inscrit → application.
 class PorteEntree extends StatelessWidget {
   const PorteEntree({super.key});
 
@@ -24,12 +25,20 @@ class PorteEntree extends StatelessWidget {
     return switch (s.etat) {
       EtatSession.chargement => const _Chargement(),
       EtatSession.deconnecte => const AccueilVisiteur(),
-      EtatSession.sansFiche => InscriptionScreen(telephone: s.utilisateur?.phoneNumber ?? ''),
+      EtatSession.sansFiche => _connecteAvecGoogle(s)
+          ? InscriptionScreen(emailGoogle: s.utilisateur?.email ?? '')
+          : const _Erreur(
+              message: 'Ce compte n’est pas terminé.',
+              detail: 'Déconnectez-vous, puis créez votre compte avec votre numéro et un mot de passe, ou avec Google.',
+            ),
       EtatSession.erreur => _Erreur(message: 'Lecture de votre compte impossible.', detail: '${s.erreur}'),
       EtatSession.pret => const MainNavigation(),
     };
   }
 }
+
+/// Seul un compte Google peut exister sans fiche : un compte par mot de passe est créé avec elle.
+bool _connecteAvecGoogle(SessionClient s) => s.utilisateur?.providerData.any((p) => p.providerId == 'google.com') ?? false;
 
 class _Chargement extends StatelessWidget {
   const _Chargement();

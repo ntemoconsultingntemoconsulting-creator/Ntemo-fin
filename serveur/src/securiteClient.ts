@@ -4,7 +4,7 @@
  * Le PIN n'est jamais conservé : seule son empreinte scrypt (avec un sel propre au client) est gardée,
  * dans une collection Firestore que seul le serveur lit (securite_clients). Le serveur vérifie le PIN
  * à l'ouverture de l'application et pour chaque opération qui fait sortir de l'argent ; après
- * ECHECS_MAX erreurs, le compte est bloqué jusqu'à une réinitialisation (nouveau code SMS et
+ * ECHECS_MAX erreurs, le compte est bloqué jusqu'à une réinitialisation (connexion récente et
  * vérification d'identité).
  */
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
@@ -16,8 +16,8 @@ const scrypt = promisify(scryptCb) as (pin: string, sel: Buffer, longueur: numbe
 export class ErreurSecurite extends ErreurCoffre {}
 
 export const ECHECS_MAX = 5;
-/** Une réinitialisation du PIN exige un code SMS reçu il y a moins de 10 minutes. */
-export const FRAICHEUR_SMS_SECONDES = 10 * 60;
+/** Une réinitialisation du PIN exige une connexion (mot de passe ou Google) de moins de 10 minutes. */
+export const FRAICHEUR_CONNEXION_SECONDES = 10 * 60;
 const OPTIONS_SCRYPT = { N: 16384, r: 8, p: 1 };
 
 /** PIN de 4 ou 6 chiffres, ni répétitif (1111) ni suite (1234, 654321). */
@@ -66,7 +66,7 @@ export function cleCorrecte(cle: unknown, hachage: string | null | undefined): b
 /** Message après un PIN faux. */
 export function messageEchec(echecs: number): string {
   const reste = ECHECS_MAX - echecs;
-  if (reste <= 0) return 'Code PIN incorrect. Votre compte est bloqué : reconnectez-vous par SMS pour choisir un nouveau code.';
+  if (reste <= 0) return 'Code PIN incorrect. Votre compte est bloqué : reconnectez-vous pour choisir un nouveau code.';
   return `Code PIN incorrect. Il vous reste ${reste} essai${reste > 1 ? 's' : ''}.`;
 }
 

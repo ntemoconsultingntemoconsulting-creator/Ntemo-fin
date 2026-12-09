@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ntemo_mobile/app.dart';
+import 'package:ntemo_mobile/core/widgets/anti_robot.dart';
 import 'package:ntemo_mobile/models/argent.dart';
 import 'package:ntemo_mobile/models/client.dart';
 import 'package:ntemo_mobile/navigation/main_navigation.dart';
@@ -62,19 +63,25 @@ CompteClient _avecCoffres(List<CoffreClient> coffres, {int? limite = 3}) => Comp
     );
 
 void main() {
-  testWidgets('visiteur : présentation, puis écran du numéro et retour', (tester) async {
+  testWidgets('visiteur : présentation, connexion, mot de passe oublié, retour', (tester) async {
+    AntiRobot.remplacement = (_, surJeton) => const SizedBox();
+    addTearDown(() => AntiRobot.remplacement = null);
     await tester.pumpWidget(_app(const AccueilVisiteur()));
     expect(find.text('Ouvrir votre compte en 3 étapes'), findsOneWidget);
-    await tester.tap(find.text('Créer mon compte'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Étape 1 sur 3'), findsOneWidget);
-    expect(find.text('Recevoir le code'), findsOneWidget);
-    await tester.tap(find.byTooltip('Retour'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('J’ai déjà un compte'));
     await tester.pumpAndSettle();
-    expect(find.text('Se connecter'), findsOneWidget);
-    expect(find.textContaining('Étape 1 sur 3'), findsNothing);
+    expect(find.text('Se connecter'), findsWidgets);
+    expect(find.text('Continuer avec Google'), findsOneWidget);
+    expect(find.text('Recevoir le code'), findsNothing);
+    await tester.tap(find.text('Mot de passe oublié ?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mot de passe oublié'), findsOneWidget);
+    await tester.tap(find.byTooltip('Retour'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mot de passe oublié ?'), findsOneWidget);
+    await tester.tap(find.byTooltip('Retour'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ouvrir votre compte en 3 étapes'), findsOneWidget);
   });
 
   testWidgets('accueil : prénom et invitation à vérifier son identité', (tester) async {

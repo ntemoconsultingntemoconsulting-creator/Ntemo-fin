@@ -6,7 +6,7 @@ import 'package:local_auth/local_auth.dart';
 
 /// Ce que l'appareil garde pour la sécurité du compte : son identifiant, la clé qui remplace le PIN
 /// quand l'empreinte ou le visage est activé, et un drapeau « PIN oublié » qui survit à la
-/// reconnexion par SMS. Rangé dans le coffre du système (Keystore, Trousseau) ; jamais le PIN.
+/// nouvelle connexion. Rangé dans le coffre du système (Keystore, Trousseau) ; jamais le PIN.
 class SecuriteLocale {
   SecuriteLocale();
 

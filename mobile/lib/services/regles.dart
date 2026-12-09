@@ -16,6 +16,22 @@ String? normaliserTelephone(String saisie) {
   return '+242$c';
 }
 
+/// Numéro mobile (MTN ou Airtel) seulement : c'est l'identifiant du client et son numéro mobile money.
+String? normaliserMobile(String saisie) {
+  final n = normaliserTelephone(saisie);
+  return n != null && n.startsWith('+2420') ? n : null;
+}
+
+const motDePasseMin = 8;
+
+/// Mêmes règles que le serveur : au moins 8 caractères, une lettre et un chiffre. Null si correct.
+String? erreurMotDePasse(String v) {
+  if (v.length < motDePasseMin) return 'Au moins $motDePasseMin caractères.';
+  if (v.length > 64) return '64 caractères au maximum.';
+  if (!RegExp(r'\p{L}', unicode: true).hasMatch(v) || !RegExp(r'\d').hasMatch(v)) return 'Au moins une lettre et un chiffre.';
+  return null;
+}
+
 /// « +242061234567 » → « +242 06 123 45 67 ».
 String telephoneLisible(String e164) {
   final m = RegExp(r'^\+242(\d{2})(\d{3})(\d{2})(\d{2})$').firstMatch(e164);

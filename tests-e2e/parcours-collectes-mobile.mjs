@@ -11,7 +11,7 @@
 // Prérequis : émulateurs démarrés, seeds exécutés, site en mode émulateur (BASE_URL).
 
 import { exigerEmulateurs } from './garde.mjs';
-import { clientVerifie, connexionTelephone, echouer, FIRESTORE, json, ok, owner, reference, reussir, solde, suffixe, verifier } from './outils-client.mjs';
+import { clientVerifie, creerCompte, echouer, formulaireInscription, FIRESTORE, json, ok, owner, reference, reussir, solde, suffixe, verifier } from './outils-client.mjs';
 
 await exigerEmulateurs(process.env.BASE_URL ?? 'http://localhost:5173');
 
@@ -28,11 +28,7 @@ const attendre = async (condition, message) => {
 const vue = async (qui, id) => (await reussir(qui, 'clientCollectes')).collectes.find((c) => c.id === id);
 
 // Client inscrit mais pas encore vérifié : il ne peut pas être validateur.
-const nouveau = await connexionTelephone(`+24206${suffixe}9`);
-await reussir(nouveau, 'clientInscrire', {
-  emf_id: 'emf-demo', nom: 'NONVERIFIE', prenoms: 'Eli', date_naissance: '1992-01-10', sexe: 'M', ville: 'Brazzaville',
-  acceptations: { CGU: 'demo-cgu-v1', CONFIDENTIALITE: 'demo-confidentialite-v1' },
-});
+await creerCompte(`+24206${suffixe}9`, formulaireInscription('NONVERIFIE', 'Eli'));
 
 // ---------- Création ----------
 const base = { titre: 'Mariage de Grâce et Paul', categorie: 'MARIAGE', description: 'Pour la salle et l’orchestre.', montant_objectif: 200000, afficher_montants: true };
