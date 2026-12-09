@@ -150,10 +150,10 @@ try {
   await app.waitForSelector('flt-semantics-placeholder', { timeout: 120000 });
   await pause(2500);
   await accessibilite();
-  // Pages d'accueil : elles défilent seules (on attend la deuxième), puis « Commencer » mène à la
-  // connexion, d'où un nouveau client choisit « Créer mon compte ».
+  // Pages d'accueil (après l'écran de lancement de 5 secondes), puis « Commencer » mène à la connexion,
+  // d'où un nouveau client choisit « Créer mon compte ». Le parcours lit l'écran en mode accessibilité :
+  // dans ce mode, les pages ne défilent pas seules (le défilement est vérifié par les tests Flutter).
   await visible('Épargnez selon vos objectifs');
-  await visible('Tontines et collectes en toute transparence', 15000);
   await clic('Commencer');
   await visible('Se connecter');
   await clic('Pas encore de compte ? Créer mon compte');

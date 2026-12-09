@@ -18,7 +18,14 @@ class LogoMarque extends StatelessWidget {
   const LogoMarque({super.key, this.hauteur = 80});
   @override
   Widget build(BuildContext context) =>
-      ExcludeSemantics(child: Image.asset('assets/marque/logo.png', height: hauteur, filterQuality: FilterQuality.medium));
+      ExcludeSemantics(
+        child: Image.asset(
+          'assets/marque/logo.png',
+          height: hauteur,
+          width: hauteur * 518 / 459,
+          filterQuality: FilterQuality.medium,
+        ),
+      );
 }
 
 /// Logo, nom de l'application et slogan.
@@ -88,9 +95,30 @@ class _Courbes extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// Écran affiché pendant le chargement réel de la session (après l'écran de démarrage d'Android).
-class ChargementMarque extends StatelessWidget {
-  const ChargementMarque({super.key});
+/// Écran de lancement : logo, nom, slogan et barre de chargement. Avec [duree], la barre se remplit
+/// (du bleu au vert) sur cette durée ; sans elle, elle tourne en continu tant que le chargement dure.
+class ChargementMarque extends StatefulWidget {
+  final Duration? duree;
+  const ChargementMarque({super.key, this.duree});
+  @override
+  State<ChargementMarque> createState() => _ChargementMarqueState();
+}
+
+class _ChargementMarqueState extends State<ChargementMarque> with SingleTickerProviderStateMixin {
+  late final _barre = AnimationController(vsync: this, duration: widget.duree ?? const Duration(milliseconds: 1400));
+
+  @override
+  void initState() {
+    super.initState();
+    widget.duree == null ? _barre.repeat() : _barre.forward();
+  }
+
+  @override
+  void dispose() {
+    _barre.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: Marque.fond,
@@ -105,15 +133,39 @@ class ChargementMarque extends StatelessWidget {
                   children: [
                     const EnTeteMarque(hauteurLogo: 140, tailleNom: 36),
                     const SizedBox(height: 56),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: const SizedBox(
+                    Semantics(
+                      label: 'Chargement',
+                      child: Container(
                         width: 220,
-                        child: LinearProgressIndicator(
-                          minHeight: 8,
-                          color: Marque.vert,
-                          backgroundColor: Color(0xFFE6E9F0),
-                          semanticsLabel: 'Chargement',
+                        height: 8,
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(color: const Color(0xFFE6E9F0), borderRadius: BorderRadius.circular(8)),
+                        child: LayoutBuilder(
+                          builder: (_, cadre) => AnimatedBuilder(
+                            animation: _barre,
+                            builder: (_, _) {
+                              final t = Curves.easeInOut.transform(_barre.value);
+                              // Barre qui se remplit, ou segment qui parcourt la piste en continu.
+                              final debut = widget.duree == null ? (t * 1.4 - 0.4).clamp(0.0, 1.0) : 0.0;
+                              final fin = widget.duree == null ? (t * 1.4).clamp(0.0, 1.0) : t;
+                              return Stack(
+                                children: [
+                                  Positioned(
+                                    left: debut * cadre.maxWidth,
+                                    width: (fin - debut) * cadre.maxWidth,
+                                    top: 0,
+                                    bottom: 0,
+                                    child: const DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.all(Radius.circular(8)),
+                                        gradient: LinearGradient(colors: [Marque.bleu, Marque.vert]),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
                         ),
                       ),
                     ),
@@ -126,4 +178,49 @@ class ChargementMarque extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// Affiche l'écran de lancement au moins [duree] au démarrage de l'application, puis [child]
+/// (en fondu). Si le chargement dure plus longtemps, [child] affiche lui-même l'écran de chargement.
+class Lancement extends StatefulWidget {
+  final Widget child;
+  final Duration duree;
+  const Lancement({super.key, required this.child, this.duree = const Duration(seconds: 5)});
+  @override
+  State<Lancement> createState() => _LancementState();
+}
+
+class _LancementState extends State<Lancement> {
+  var _logoPret = false;
+  var _fini = false;
+  var _demarre = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_demarre) return;
+    _demarre = true;
+    // Le logo doit être là, net, dès que l'écran apparaît : on attend qu'il soit chargé (une fraction
+    // de seconde, pendant laquelle Android montre encore son propre écran de démarrage). Les 5 secondes
+    // commencent ensuite. Les photos de l'accueil se chargent pendant ce temps.
+    precacheImage(const AssetImage('assets/marque/logo.png'), context).whenComplete(() {
+      if (!mounted) return;
+      setState(() => _logoPret = true);
+      Future.delayed(widget.duree, () {
+        if (mounted) setState(() => _fini = true);
+      });
+    });
+    for (final photo in const ['photo_epargne.webp', 'photo_groupes.webp', 'photo_operations.webp']) {
+      precacheImage(AssetImage('assets/marque/$photo'), context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_logoPret) return const ColoredBox(color: Marque.fond);
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 500),
+      child: _fini ? widget.child : ChargementMarque(key: const ValueKey('lancement'), duree: widget.duree),
+    );
+  }
 }

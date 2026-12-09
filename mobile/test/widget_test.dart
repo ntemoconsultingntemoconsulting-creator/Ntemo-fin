@@ -133,6 +133,24 @@ void main() {
     });
   }
 
+  testWidgets('lancement : l’écran reste affiché 5 secondes, puis laisse la place', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Lancement(child: Text('Suite'))));
+    // Tant que le logo n'est pas chargé, l'écran reste blanc : jamais de logo qui apparaît en retard.
+    expect(find.text('Chargement…'), findsNothing);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    await tester.pump();
+    expect(find.text('Chargement…'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 4900));
+    expect(find.text('Suite'), findsNothing);
+    expect(find.text('Chargement…'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(find.text('Suite'), findsOneWidget);
+    expect(find.text('Chargement…'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('chargement : logo, nom et barre, sans débordement', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: ChargementMarque()));
     await tester.pump(const Duration(milliseconds: 500));

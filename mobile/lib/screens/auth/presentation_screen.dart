@@ -141,8 +141,8 @@ class _PresentationScreenState extends State<PresentationScreen> with SingleTick
               final compact = cadre.maxHeight < 660;
               return Column(
                 children: [
-                  SizedBox(height: compact ? 8 : 20),
-                  EnTeteMarque(hauteurLogo: compact ? 48 : 76, tailleNom: compact ? 22 : 30),
+                  // Pas de logo ici : il vient d'être montré par l'écran de lancement.
+                  SizedBox(height: compact ? 12 : 28),
                   Expanded(
                     child: NotificationListener<ScrollNotification>(
                       onNotification: _surDefilement,

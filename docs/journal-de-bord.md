@@ -1532,10 +1532,11 @@ Le code SMS disparaît (voir `docs/decisions/002-connexion-clients.md`, qui expl
 
 D'après les maquettes de l'écran de lancement et des 3 pages d'accueil.
 
-- **Démarrage** : le logo au centre d'un écran blanc (écran imposé par Android), puis l'écran de chargement de l'application (logo, nom, slogan, barre de chargement réelle). Nouvelle **icône de l'application**.
+- **Démarrage** : le logo au centre d'un écran blanc (écran imposé par Android), puis l'**écran de lancement** : logo, nom, slogan et une barre (du bleu au vert) qui se remplit en **5 secondes**. L'écran n'apparaît qu'une fois le logo chargé : le logo est là, net, dès la première image. Les photos de l'accueil se chargent pendant ce temps. Nouvelle **icône de l'application**.
 - **3 pages d'accueil** : épargne par objectifs, tontines et collectes, dépôts et retraits sécurisés. Les textes et les cartes d'exemple sont dessinés dans le code (lisibles par le lecteur d'écran, nets sur tous les écrans).
   - **Défilement automatique** toutes les 4,5 secondes, en boucle. On peut aussi les faire glisser dans les deux sens ; le défilement s'arrête pendant le glissement. Le point de la page affichée se remplit jusqu'au passage à la suivante. Avec un lecteur d'écran, pas de défilement automatique.
   - **Animations d'entrée** : les cartes arrivent l'une après l'autre, le titre et le texte glissent, la photo avance doucement.
+  - **Pas de logo en haut des pages** : il vient d'être montré par l'écran de lancement.
   - **Un seul bouton, « Commencer »**, fixe en bas et identique sur toutes les pages. Il mène à la connexion, où l'on trouve aussi « Continuer avec Google » et « Créer mon compte ».
 - **Écarts volontaires avec les maquettes** :
   - « Collectes » au lieu de « cotisations » (le nom de l'onglet) ;

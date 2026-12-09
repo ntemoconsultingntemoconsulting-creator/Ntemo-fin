@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/app_theme.dart';
+import 'core/widgets/marque.dart';
 import 'screens/auth/porte_entree.dart';
 import 'services/session.dart';
 
@@ -10,7 +11,7 @@ class NtemoApp extends StatelessWidget {
   /// Ce qui entoure le navigateur : la session en direct, ou une session figée dans les tests.
   final Widget Function(Widget navigateur) portee;
 
-  const NtemoApp({super.key, this.home = const PorteEntree(), this.portee = _sessionEnDirect});
+  const NtemoApp({super.key, this.home = const Lancement(child: PorteEntree()), this.portee = _sessionEnDirect});
 
   static Widget _sessionEnDirect(Widget navigateur) => SessionPortee(child: navigateur);
 
