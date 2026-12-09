@@ -57,7 +57,7 @@ export async function chargerTableau(aujourdhui: string): Promise<DonneesTableau
       Promise.all(
         s.docs.map(async (d) => {
           const tontine = { ...(d.data() as Omit<Tontine, 'id'>), id: d.id };
-          return { tontine, etat: tontine.statut === 'RECRUTEMENT' ? null : etatCycle(tontine, await paiementsTontine(d.id), aujourdhui) };
+          return { tontine, etat: tontine.date_debut ? etatCycle({ ...tontine, date_debut: tontine.date_debut }, await paiementsTontine(d.id), aujourdhui) : null };
         }),
       ),
     ),

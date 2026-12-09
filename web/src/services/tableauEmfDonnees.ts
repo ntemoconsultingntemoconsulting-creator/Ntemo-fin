@@ -35,7 +35,7 @@ export async function chargerTableauEmf(emfId: string, roles: readonly Role[], a
     si(a(GESTIONNAIRE_EMF, CONFORMITE_EMF), () => dossiersATraiter(emfId)),
     si(a(GESTIONNAIRE_EMF), () =>
       tontinesDeLEmf(emfId).then((ts) =>
-        Promise.all(ts.map(async (t) => ({ tontine: t, etat: t.statut === 'RECRUTEMENT' ? null : etatCycle(t, await paiementsTontine(t.id), aujourdhui) }))),
+        Promise.all(ts.map(async (t) => ({ tontine: t, etat: t.date_debut ? etatCycle({ ...t, date_debut: t.date_debut }, await paiementsTontine(t.id), aujourdhui) : null }))),
       ),
     ),
     si(a(GESTIONNAIRE_EMF), () => collectesDeLEmf(emfId)),

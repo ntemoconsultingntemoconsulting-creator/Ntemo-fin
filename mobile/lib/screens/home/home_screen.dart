@@ -12,6 +12,8 @@ import '../vaults/coffre_carte.dart';
 import '../vaults/coffre_screen.dart';
 import '../vaults/vaults_screen.dart';
 import '../tontines/tontine_screen.dart';
+import '../tontines/tontine_detail_screen.dart';
+import '../../services/tontines_suivi.dart';
 import '../identity/identity_screen.dart';
 import '../../services/session.dart';
 
@@ -98,13 +100,35 @@ class HomeScreen extends StatelessWidget {
               : 'Vous pourrez créer des coffres dès que votre compte d’épargne sera ouvert.',
         )),
       sectionTitle('Prochaine cotisation'),
-      appCard(const EmptyState(
-        icon: Icons.event_available_outlined,
-        title: 'Aucune échéance affichée',
-        message: 'Les prochaines cotisations apparaîtront ici.',
-      )),
+      _prochaineCotisation(context),
     ],
   );
+  }
+
+  /// Cotisation de tontine la plus proche (ou en retard), avec accès direct à la tontine.
+  Widget _prochaineCotisation(BuildContext context) {
+    final p = TontinesPortee.maybeOf(context)?.donnees?.prochaineCotisation;
+    if (p == null) {
+      return appCard(const EmptyState(
+        icon: Icons.event_available_outlined,
+        title: 'Aucune cotisation à venir',
+        message: 'Les cotisations de vos tontines en cours apparaîtront ici.',
+      ));
+    }
+    final enRetard = p.cotisation.statut == 'EN_RETARD';
+    return appCard(Row(children: [
+      Icon(enRetard ? Icons.warning_amber_rounded : Icons.event_outlined, color: enRetard ? const Color(0xFFB42318) : AppColors.blue),
+      const SizedBox(width: 10),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${fcfa(p.tontine.cotisation)} · ${p.tontine.nom}', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+        Text(enRetard ? 'Tour ${p.cotisation.tour} en retard : payez au plus vite.' : 'Tour ${p.cotisation.tour}, le ${jourLisible(p.cotisation.jour)}',
+          style: TextStyle(fontSize: 11, color: enRetard ? const Color(0xFFB42318) : AppColors.muted)),
+      ])),
+      TextButton(
+        onPressed: () => _open(context, TontineDetailScreen(tontineId: p.tontine.id)),
+        child: Text(p.cotisation.payable ? 'Payer' : 'Voir'),
+      ),
+    ]));
   }
 
   /// Tant que l'identité n'est pas vérifiée, le compte d'épargne n'est pas ouvert : on le dit.

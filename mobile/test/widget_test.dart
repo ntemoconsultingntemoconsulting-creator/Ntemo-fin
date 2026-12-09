@@ -15,6 +15,8 @@ import 'package:ntemo_mobile/screens/argent/operation_argent_screen.dart';
 import 'package:ntemo_mobile/services/argent_client.dart';
 import 'package:ntemo_mobile/services/regles.dart';
 import 'package:ntemo_mobile/services/session.dart';
+import 'package:ntemo_mobile/services/tontines_suivi.dart';
+import 'package:ntemo_mobile/models/tontine.dart';
 
 const _fiche = FicheClient(
   uid: 'u1', emfId: 'emf-demo', nom: 'MOBILE', prenoms: 'Nadia Grâce',
@@ -26,7 +28,11 @@ Widget _app(Widget ecran, {FicheClient fiche = _fiche, List<DossierKyc> dossiers
   if (compte != null) argent.compte = compte;
   return NtemoApp(
     home: ecran,
-    portee: (nav) => SessionClient(fiche: fiche, dossiers: dossiers, child: ArgentPortee(argent: argent, child: nav)),
+    portee: (nav) => SessionClient(
+      fiche: fiche,
+      dossiers: dossiers,
+      child: ArgentPortee(argent: argent, child: TontinesPortee(suivi: TontinesSuivi(source: () async => const TontinesClient()), child: nav)),
+    ),
   );
 }
 

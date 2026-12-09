@@ -53,7 +53,7 @@ function Accueil() {
     Promise.all([tontinesDeLEmf(emfId), collectesDeLEmf(emfId)])
       .then(async ([ts, cs]) => {
         const avecEtat = await Promise.all(
-          ts.map(async (t) => ({ t, etat: t.statut === 'RECRUTEMENT' ? null : etatCycle(t, await paiementsTontine(t.id), jour) })),
+          ts.map(async (t) => ({ t, etat: t.date_debut ? etatCycle({ ...t, date_debut: t.date_debut }, await paiementsTontine(t.id), jour) : null })),
         );
         // Les tontines à risque d'abord, puis celles en cours.
         avecEtat.sort(
@@ -230,7 +230,7 @@ function DetailTontine() {
             {t.nom} <span className={`pastille ${CLASSES_STATUT_TONTINE[t.statut]}`}>{LIBELLES_STATUT_TONTINE[t.statut]}</span>
           </h1>
           <p className="sous-titre">
-            Créée par {t.createur_nom} · {t.membres.length} membres · début le {dateFr(t.date_debut)} · délai de grâce {t.delai_grace_jours} j ·
+            Créée par {t.createur_nom} · {t.membres.length} membres · {t.date_debut ? `début le ${dateFr(t.date_debut)}` : 'date de début à fixer'} · délai de grâce {t.delai_grace_jours} j ·
             pénalité de retard {formaterFcfa(t.penalite_retard)} · garantie {formaterFcfa(t.montant_garantie)}
           </p>
         </div>

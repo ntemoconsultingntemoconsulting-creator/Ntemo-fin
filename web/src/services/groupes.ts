@@ -35,7 +35,8 @@ export interface Tontine {
   createur_nom: string;
   montant_cotisation: number;
   frequence: Frequence;
-  date_debut: string;
+  /** Fixée au démarrage par le créateur ; null tant que la tontine recrute (ou si elle a été annulée avant). */
+  date_debut: string | null;
   mode_ordre: 'FIXE' | 'TIRAGE';
   graine_tirage: string | null;
   montant_garantie: number;

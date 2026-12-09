@@ -36,6 +36,14 @@ const CLASSES_STATUT_TOUR: Record<StatutTour, string> = {
  * garanties, fiabilité et risques. Calculé par le moteur (moteurTontine.ts) à partir des paiements.
  */
 export function TableauCycle({ tontine, paiements, aujourdhui }: { tontine: Tontine; paiements: Paiement[]; aujourdhui: string }) {
+  const debut = tontine.date_debut;
+  if (!debut) {
+    return <p>{tontine.statut === 'ANNULEE' ? 'Tontine annulée avant son démarrage : aucun tour n’a eu lieu.' : 'Le cycle n’a pas encore commencé.'}</p>;
+  }
+  return <TableauCycleDemarre tontine={{ ...tontine, date_debut: debut }} paiements={paiements} aujourdhui={aujourdhui} />;
+}
+
+function TableauCycleDemarre({ tontine, paiements, aujourdhui }: { tontine: Tontine & { date_debut: string }; paiements: Paiement[]; aujourdhui: string }) {
   const etat = useMemo(() => etatCycle(tontine, paiements, aujourdhui), [tontine, paiements, aujourdhui]);
   const nom = (uid: string | null) => tontine.membres.find((m) => m.uid === uid)?.nom ?? '—';
   const aRisque = etat.membres.filter((m) => m.risque_eleve);

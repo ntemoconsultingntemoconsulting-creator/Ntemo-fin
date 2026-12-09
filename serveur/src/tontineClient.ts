@@ -1,0 +1,243 @@
+/**
+ * Règles des tontines vues par le client [TON-01..09, RG-05, RG-06], sans Firebase ni base :
+ * validation d'une création, code d'invitation, prochaine cotisation, et ce que le cycle doit faire
+ * tout seul (couvrir un retard par la garantie, verser un tour complet, clôturer le cycle).
+ */
+import { createHash, randomInt } from 'node:crypto';
+import { ErreurCoffre } from './coffreClient.ts';
+import { garantiesARestituer, type EtatCycle, type Frequence, type MembreTontine, type ParametresTontine, type TypePaiement } from './moteurTontine.ts';
+
+export const FREQUENCES: readonly Frequence[] = ['HEBDOMADAIRE', 'QUINZAINE', 'MENSUELLE'];
+export const MEMBRES_MIN = 3;
+export const MEMBRES_MAX = 20;
+export const COTISATION_MIN = 500;
+export const COTISATION_MAX = 1_000_000;
+/** Taux de commission d'un tour si aucune règle n'est publiée [RG-05]. */
+export const TAUX_COMMISSION_PAR_DEFAUT = 1;
+/** Une cotisation peut être payée jusqu'à 7 jours avant la date de son tour. */
+export const JOURS_AVANCE_COTISATION = 7;
+
+/** Erreur de saisie : le message est fait pour le client. */
+export class ErreurTontine extends ErreurCoffre {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ErreurTontine';
+  }
+}
+
+export type StatutTontine = 'RECRUTEMENT' | 'EN_COURS' | 'TERMINEE' | 'ANNULEE';
+
+export interface MembreDoc extends MembreTontine {
+  telephone: string | null;
+  /** Date d'acceptation du règlement de la tontine [TON-09]. */
+  accepte_le: string;
+}
+
+export interface DemandeDoc {
+  uid: string;
+  nom: string;
+  telephone: string | null;
+  accepte_le: string;
+}
+
+/** Document Firestore tontines/{id} (lu par le portail EMF, web/src/services/groupes.ts). */
+export interface TontineDoc {
+  emf_id: string;
+  nom: string;
+  description: string | null;
+  createur_uid: string;
+  createur_nom: string;
+  montant_cotisation: number;
+  frequence: Frequence;
+  nb_membres: number;
+  date_debut: string | null;
+  mode_ordre: 'FIXE' | 'TIRAGE';
+  graine_tirage: string | null;
+  montant_garantie: number;
+  taux_commission: number;
+  penalite_retard: number;
+  delai_grace_jours: number;
+  nb_retards_avant_exclusion: number;
+  code_invitation: string;
+  reference_creation: string;
+  statut: StatutTontine;
+  membres: MembreDoc[];
+  membres_uids: string[];
+  demandes: DemandeDoc[];
+  demandes_uids: string[];
+}
+
+export interface NouvelleTontine {
+  reference: string;
+  nom: string;
+  description: string | null;
+  montant_cotisation: number;
+  frequence: Frequence;
+  nb_membres: number;
+  mode_ordre: 'FIXE' | 'TIRAGE';
+}
+
+const REFERENCE = /^[A-Za-z0-9_-]{8,64}$/;
+
+export function validerNouvelleTontine(d: Record<string, unknown>): NouvelleTontine {
+  if (typeof d.reference !== 'string' || !REFERENCE.test(d.reference)) throw new ErreurTontine('Référence de la demande invalide.');
+  const nom = typeof d.nom === 'string' ? d.nom.trim().replace(/\s+/g, ' ') : '';
+  if (nom.length < 3 || nom.length > 60) throw new ErreurTontine('Le nom de la tontine compte de 3 à 60 caractères.');
+  const description = typeof d.description === 'string' && d.description.trim() ? d.description.trim() : null;
+  if (description && description.length > 200) throw new ErreurTontine('La description compte 200 caractères au plus.');
+  const c = d.montant_cotisation;
+  if (typeof c !== 'number' || !Number.isSafeInteger(c) || c < COTISATION_MIN || c > COTISATION_MAX) {
+    throw new ErreurTontine(`La cotisation est un montant entier entre ${COTISATION_MIN} et ${COTISATION_MAX.toLocaleString('fr-FR')} FCFA.`);
+  }
+  if (!FREQUENCES.includes(d.frequence as Frequence)) throw new ErreurTontine('Fréquence inconnue.');
+  const n = d.nb_membres;
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < MEMBRES_MIN || n > MEMBRES_MAX) {
+    throw new ErreurTontine(`Une tontine compte de ${MEMBRES_MIN} à ${MEMBRES_MAX} membres.`);
+  }
+  if (d.mode_ordre !== 'FIXE' && d.mode_ordre !== 'TIRAGE') throw new ErreurTontine('Ordre de passage inconnu.');
+  return { reference: d.reference, nom, description, montant_cotisation: c, frequence: d.frequence as Frequence, nb_membres: n, mode_ordre: d.mode_ordre };
+}
+
+/** Identifiant de la tontine, tiré de son créateur et de la référence : un double appui ne crée rien de plus. */
+export function idTontine(uid: string, reference: string): string {
+  return `ton-${createHash('sha256').update(`${uid}|${reference}`).digest('hex').slice(0, 16)}`;
+}
+
+const ALPHABET_CODE = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** Code d'invitation à partager [TON-03] : 8 caractères sans 0/O ni 1/I, faciles à dicter. */
+export function nouveauCode(): string {
+  return Array.from({ length: 8 }, () => ALPHABET_CODE[randomInt(ALPHABET_CODE.length)]).join('');
+}
+export function normaliserCode(v: unknown): string {
+  const s = typeof v === 'string' ? v.toUpperCase().replace(/[\s-]/g, '') : '';
+  if (!/^[A-Z2-9]{8}$/.test(s)) throw new ErreurTontine('Code d’invitation invalide : 8 lettres et chiffres.');
+  return s;
+}
+
+/** Pénalité de retard en FCFA, d'après le pourcentage des règles de la plateforme. */
+export function penaliteFcfa(cotisation: number, pct: number): number {
+  return Math.round((cotisation * pct) / 100);
+}
+
+export interface RegleCommission {
+  emf_id: string | null;
+  type: string;
+  taux: number;
+  date_effet: string;
+  date_fin: string | null;
+  actif: boolean;
+}
+
+/** Taux de commission d'un tour : la règle active de l'EMF, sinon la règle générale, sinon 1 %. */
+export function tauxCommission(regles: readonly RegleCommission[], emfId: string, aujourdhui: string): number {
+  const actives = regles.filter(
+    (r) => r.type === 'TOUR_TONTINE' && r.actif && r.date_effet <= aujourdhui && (r.date_fin === null || r.date_fin > aujourdhui),
+  );
+  const recente = (l: RegleCommission[]) => [...l].sort((a, b) => b.date_effet.localeCompare(a.date_effet))[0];
+  return (recente(actives.filter((r) => r.emf_id === emfId)) ?? recente(actives.filter((r) => r.emf_id === null)))?.taux ?? TAUX_COMMISSION_PAR_DEFAUT;
+}
+
+export function parametresMoteur(t: TontineDoc): ParametresTontine {
+  if (!t.date_debut) throw new ErreurTontine('La tontine n’a pas encore commencé.');
+  return {
+    montant_cotisation: t.montant_cotisation,
+    frequence: t.frequence,
+    date_debut: t.date_debut,
+    montant_garantie: t.montant_garantie,
+    taux_commission: t.taux_commission,
+    penalite_retard: t.penalite_retard,
+    delai_grace_jours: t.delai_grace_jours,
+    membres: t.membres.map((m) => ({ uid: m.uid, nom: m.nom, rang: m.rang, statut: m.statut })),
+  };
+}
+
+function ajouterJours(jour: string, n: number): string {
+  const d = new Date(`${jour}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+export interface CotisationAPayer {
+  tour: number;
+  date: string;
+  date_limite: string;
+  statut: 'A_PAYER' | 'EN_RETARD' | 'A_VENIR';
+  /** Payable maintenant (au plus 7 jours avant la date du tour). */
+  payable: boolean;
+}
+
+/** Plus ancienne cotisation que le membre doit encore. null s'il est à jour pour tout le cycle. */
+export function prochaineCotisation(etat: EtatCycle, uid: string, aujourdhui: string): CotisationAPayer | null {
+  const c = etat.cotisations.find((x) => x.membre_uid === uid && (x.statut === 'A_PAYER' || x.statut === 'EN_RETARD' || x.statut === 'A_VENIR'));
+  if (!c) return null;
+  const date = etat.tours[c.tour - 1].date;
+  return {
+    tour: c.tour,
+    date,
+    date_limite: c.date_limite,
+    statut: c.statut as CotisationAPayer['statut'],
+    payable: date <= ajouterJours(aujourdhui, JOURS_AVANCE_COTISATION),
+  };
+}
+
+export interface ActionTontine {
+  type: TypePaiement;
+  tour: number | null;
+  membre_uid: string;
+  montant: number;
+  frais: number;
+}
+
+/**
+ * Ce que le cycle doit faire tout seul, par ordre de priorité (une seule catégorie à la fois : il faut
+ * recalculer l'état après chaque groupe d'actions) :
+ * 1. un retard au-delà du délai de grâce est couvert par la garantie du membre, si elle suffit [TON-04] ;
+ * 2. un tour complet dont la date est arrivée est versé au bénéficiaire, commission déduite [RG-05] ;
+ *    les tours sont versés dans l'ordre ;
+ * 3. cycle terminé : les pénalités dues sont retenues sur les garanties, le reste est restitué [RG-06].
+ */
+export function actionsAutomatiques(t: TontineDoc, etat: EtatCycle, aujourdhui: string): ActionTontine[] {
+  const mobilisations: ActionTontine[] = [];
+  const reste = new Map(etat.membres.map((m) => [m.membre.uid, m.garantie.solde]));
+  for (const c of etat.cotisations) {
+    if (c.statut !== 'EN_RETARD') continue;
+    const solde = reste.get(c.membre_uid) ?? 0;
+    if (solde < t.montant_cotisation) continue;
+    reste.set(c.membre_uid, solde - t.montant_cotisation);
+    mobilisations.push({ type: 'GARANTIE_MOBILISEE', tour: c.tour, membre_uid: c.membre_uid, montant: t.montant_cotisation, frais: 0 });
+  }
+  if (mobilisations.length) return mobilisations;
+
+  const versements: ActionTontine[] = [];
+  for (const tour of etat.tours) {
+    if (tour.statut === 'VERSE') continue;
+    if (tour.statut !== 'COMPLET' || tour.date > aujourdhui || !tour.beneficiaire_uid) break;
+    versements.push({ type: 'VERSEMENT_TOUR', tour: tour.numero, membre_uid: tour.beneficiaire_uid, montant: tour.cagnotte, frais: tour.commission });
+    break;
+  }
+  if (versements.length) return versements;
+
+  if (!etat.termine) return [];
+  const penalites: ActionTontine[] = etat.membres
+    .map((m) => ({ uid: m.membre.uid, montant: Math.min(m.penalites_dues, m.garantie.solde) }))
+    .filter((p) => p.montant > 0)
+    .map((p) => ({ type: 'PENALITE', tour: null, membre_uid: p.uid, montant: p.montant, frais: 0 }));
+  if (penalites.length) return penalites;
+  return garantiesARestituer(etat).map((r) => ({ type: 'RESTITUTION_GARANTIE', tour: null, membre_uid: r.membre_uid, montant: r.montant, frais: 0 }));
+}
+
+/** Référence déterministe d'un mouvement automatique : il ne peut pas être fait deux fois. */
+export function referenceAction(tontineId: string, a: ActionTontine): string {
+  switch (a.type) {
+    case 'GARANTIE_MOBILISEE':
+      return `${tontineId}-mob-${a.tour}-${a.membre_uid}`;
+    case 'VERSEMENT_TOUR':
+      return `${tontineId}-tour-${a.tour}`;
+    case 'PENALITE':
+      return `${tontineId}-pen-${a.membre_uid}`;
+    case 'RESTITUTION_GARANTIE':
+      return `${tontineId}-fin-${a.membre_uid}`;
+    default:
+      throw new Error(`Action non automatique : ${a.type}`);
+  }
+}

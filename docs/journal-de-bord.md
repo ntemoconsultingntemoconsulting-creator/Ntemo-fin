@@ -1390,6 +1390,42 @@ Sur le poste de développement, la base locale existante se met à jour de la m�
 
 ---
 
+## L'application mobile, lot 4 : les tontines (09/12/2026)
+
+Le client peut créer une tontine, inviter ses proches avec un code, verser sa garantie et cotiser depuis son épargne. Chaque cagnotte part toute seule vers le bénéficiaire du tour. L'onglet « Tontines » liste ses tontines ; l'accueil montre sa prochaine cotisation. Le portail de l'EMF suit les mêmes tontines (supervision, litiges), sans changement de son côté.
+
+### Les règles
+- **Créer une tontine** : selon l'offre Gratuit (droit « Créer une tontine », `CREER_TONTINE_MAX`). **S'il n'est pas réglé, il vaut 0** : les clients peuvent seulement rejoindre. Pour le pilote, mettre 1 dans « Offres et commissions ».
+- **Le créateur choisit** le nom, la cotisation (500 à 1 000 000 FCFA), la fréquence (semaine, quinzaine, mois), le nombre de membres (3 à 20), l'ordre de passage (ordre d'arrivée ou tirage au sort vérifiable). **La plateforme fixe le reste** : garantie = une cotisation, commission de l'EMF (règle « Tour de tontine », 1 % par défaut), délai de grâce et pénalité de retard (« Règles des tontines » de l'administration : 2 jours, 5 % de la cotisation).
+- **Invitation** : un code de 8 caractères à partager (SMS, WhatsApp). La personne voit la tontine et son règlement, l'accepte, puis **le créateur accepte ou refuse** sa demande. Il voit le nom et le numéro de la personne. Seuls les clients du même EMF peuvent rejoindre.
+- **Démarrage** par le créateur : au moins 3 membres, **toutes les garanties versées**, une date de premier tour dans les 60 jours. Avec le tirage au sort, l'ordre est tiré à ce moment et la graine est affichée aux membres. Ensuite, plus personne ne rejoint ni ne quitte.
+- **Avant le démarrage**, un membre peut partir (sa garantie lui est rendue). Le créateur peut annuler : toutes les garanties sont rendues.
+- **Cotiser** : depuis l'épargne, à partir de 7 jours avant la date du tour. Quand toutes les cotisations d'un tour sont réunies et que la date est venue, **la cagnotte est versée au bénéficiaire**, moins la commission de l'EMF.
+- **Retard** : passé le délai de grâce, **la garantie du retardataire paie à sa place**, et le tour peut partir. Le membre doit ensuite reconstituer sa garantie (l'application le lui demande).
+- **Fin de cycle** : les **pénalités** (une par retard) sont **retenues sur la garantie, pour l'EMF** (décision du 09/12/2026), et le reste est rendu sur l'épargne.
+- **Le cycle avance tout seul** : à chaque ouverture de l'application par un membre, après chaque cotisation et chaque nuit (même signal que l'analyse LBC).
+- **L'argent** est dans le registre : un compte « groupe » et un compte « garanties » par tontine, et chaque mouvement est une opération comptabilisée. Les paiements sont recopiés dans Firestore pour l'affichage. Historique du client : « Garantie de tontine », « Cotisation de tontine », « Tour de tontine reçu », « Garantie restituée ».
+
+### Ce que le test a révélé
+- **Une pénalité retenue n'était pas déduite de la garantie** dans le calcul du cycle (moteur partagé avec le portail) : corrigé dans les deux copies, qui restent identiques (un test le vérifie).
+- **Un double versement d'un tour** donnait « Solde insuffisant » : le message est maintenant « Ce tour a déjà été versé ».
+- **Pendant la préparation, la cagnotte affichée** était calculée sur les membres déjà inscrits au lieu du nombre prévu : corrigé.
+- **Le portail supposait qu'une tontine a toujours une date de début** : une tontine annulée avant son démarrage n'en a pas. Il l'affiche maintenant sans calculer de cycle.
+- **À savoir** : la garantie valant une cotisation, quand elle couvre un retard elle est entièrement utilisée. Les pénalités ne peuvent alors être retenues que si le membre l'a reconstituée. Sinon, elles restent affichées comme dues, sans être prélevées.
+
+### Mise en ligne : l'ordre compte
+1. **D'abord la base** : appliquer `sql/007_tontines.sql` au registre en ligne avec `outils/migrer.ts`.
+2. **Ensuite les fonctions** : `clientTontines`, `clientCreerTontine`, `clientApercuTontine`, `clientRejoindreTontine`, `clientDeciderMembre`, `clientVerserGarantie`, `clientQuitterTontine`, `clientDemarrerTontine`, `clientCotiser`, `tontinesNuit`.
+3. **Puis le site web** (affichage des tontines sans date de début).
+4. **Enfin**, dans « Offres et commissions », régler « Créer une tontine » de l'offre Gratuit (1 pour le pilote).
+
+### Plus tard
+- Exclusion d'un membre après plusieurs retards (le nombre est déjà réglé, il n'est pas encore appliqué).
+- Cotisations programmées, rappels par SMS ou notification avant la date du tour.
+- Pénalités non couvertes par la garantie : à décider (prélèvement sur l'épargne, ou suivi par l'EMF).
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -1467,6 +1503,8 @@ node parcours-mobile-client.mjs   # appels de l'application, cas d'erreur compri
 node parcours-app-mobile.mjs      # la vraie application Flutter, lancée en web sur le port 5180
 node parcours-argent-mobile.mjs   # dépôts, retraits, plafonds, double validation, cloisonnement
 node parcours-coffres-mobile.mjs  # coffres : création, limite, blocage, déblocage anticipé, clôture
+node parcours-tontines-mobile.mjs # tontines : offre, code, membres, garanties, cotisations, retards, fin de cycle
+node parcours-tontines-app.mjs    # tontines dans la vraie application : cotiser, rejoindre avec un code, accepter
 # Enfin, après avoir rechargé les données (registre et émulateurs) : il attend les premiers numéros d'avoir
 node parcours-reglement-avoirs.mjs
 ```

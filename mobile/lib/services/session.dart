@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../models/client.dart';
 import 'argent_client.dart';
 import 'client_service.dart';
+import 'tontines_suivi.dart';
 
 /// Fiche et dossiers du client connecté, lus par les écrans sans nouvel appel au serveur.
 /// Placé AU-DESSUS du navigateur (MaterialApp.builder) : les écrans ouverts par-dessus
@@ -66,6 +67,7 @@ class _SessionPorteeState extends State<SessionPortee> {
   Object? _erreur;
   // Solde et historique : un suivi par client connecté.
   ArgentClient _argent = ArgentClient(source: () async => throw StateError('non connecté'));
+  TontinesSuivi _tontines = TontinesSuivi(source: () async => throw StateError('non connecté'));
 
   @override
   void initState() {
@@ -78,6 +80,8 @@ class _SessionPorteeState extends State<SessionPortee> {
     _dossiers?.cancel();
     _argent.dispose();
     _argent = u == null ? ArgentClient(source: () async => throw StateError('non connecté')) : ArgentClient();
+    _tontines.dispose();
+    _tontines = u == null ? TontinesSuivi(source: () async => throw StateError('non connecté')) : TontinesSuivi();
     setState(() {
       _utilisateur = u;
       _ficheClient = null;
@@ -97,6 +101,7 @@ class _SessionPorteeState extends State<SessionPortee> {
         // Premier chargement, ou compte ouvert par l'EMF (niveau 2, numéro de compte) : relire le solde.
         if (f != null && (avant == null || avant.niveauKyc != f.niveauKyc || avant.numeroCompte != f.numeroCompte)) {
           _argent.rafraichir();
+          if (f.niveauKyc >= 2) _tontines.rafraichir();
         }
       },
       onError: (Object e) => setState(() {
@@ -117,6 +122,7 @@ class _SessionPorteeState extends State<SessionPortee> {
     _fiche?.cancel();
     _dossiers?.cancel();
     _argent.dispose();
+    _tontines.dispose();
     super.dispose();
   }
 
@@ -127,6 +133,6 @@ class _SessionPorteeState extends State<SessionPortee> {
         fiche: _ficheClient,
         dossiers: _listeDossiers,
         erreur: _erreur,
-        child: ArgentPortee(argent: _argent, child: widget.child),
+        child: ArgentPortee(argent: _argent, child: TontinesPortee(suivi: _tontines, child: widget.child)),
       );
 }

@@ -10,7 +10,7 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { getStorage } from 'firebase-admin/storage';
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall, onRequest, type CallableOptions, type CallableRequest } from 'firebase-functions/v2/https';
@@ -118,6 +118,24 @@ import {
   parametresDeblocage,
   validerNouveauCoffre,
 } from './coffreClient.ts';
+import { etatCycle, tirageAuSort, type EtatCycle } from './moteurTontine.ts';
+import { mouvementTontine, paiementsTontine, type PaiementTontine } from './tontines.ts';
+import {
+  actionsAutomatiques,
+  idTontine,
+  normaliserCode,
+  nouveauCode,
+  parametresMoteur,
+  penaliteFcfa,
+  prochaineCotisation,
+  referenceAction,
+  tauxCommission,
+  validerNouvelleTontine,
+  type DemandeDoc,
+  type MembreDoc,
+  type RegleCommission,
+  type TontineDoc,
+} from './tontineClient.ts';
 
 initializeApp();
 
@@ -1398,6 +1416,461 @@ export const clientCloturerCoffre = appel(async (req) => {
   return { statut: 'CLOTURE' };
 });
 
+// ---------------------------------------------------------------- Tontines du client
+// Création, invitation par code, validation des membres par le créateur, garanties, démarrage (ordre
+// fixe ou tiré au sort), cotisations [TON-01..09]. La tontine (membres, ordre, règles) est dans
+// Firestore ; l'argent dans le registre, qui fait foi : les paiements affichés en sont recopiés.
+// Le cycle avance tout seul (retard couvert par la garantie, tour versé, fin de cycle) à chaque
+// lecture par un membre, après chaque cotisation, et chaque nuit.
+
+const REGLES_TONTINE_DEFAUT = { penalite_retard_pct: 5, delai_grace_jours: 2, nb_retards_avant_exclusion: 3 };
+
+/** Nombre de tontines qu'un client peut créer (offre Gratuit, la seule ouverte aux clients pour l'instant) ; null = illimité. */
+async function droitCreerTontine(): Promise<number | null> {
+  const offre = await getFirestore().collection('offres').where('code', '==', 'GRATUIT').limit(1).get();
+  const v = offre.docs[0]?.data().droits?.CREER_TONTINE_MAX;
+  if (v === null) return null;
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0;
+}
+
+async function reglesTontinePlateforme() {
+  const d = (await getFirestore().doc('parametres_plateforme/tontine').get()).data();
+  return { ...REGLES_TONTINE_DEFAUT, ...(d ?? {}) } as typeof REGLES_TONTINE_DEFAUT;
+}
+
+async function tauxCommissionTontine(emfId: string, aujourdhui: string): Promise<number> {
+  const r = await getFirestore().collection('regles_commission').where('type', '==', 'TOUR_TONTINE').get();
+  return tauxCommission(r.docs.map((d) => d.data() as RegleCommission), emfId, aujourdhui);
+}
+
+const nomFiche = (f: FirebaseFirestore.DocumentData) => `${f.prenoms ?? ''} ${f.nom ?? ''}`.trim();
+
+function exigerTontineId(v: unknown): string {
+  if (typeof v !== 'string' || !/^ton-[0-9a-f]{16}$/.test(v)) throw new HttpsError('invalid-argument', 'Tontine manquante.');
+  return v;
+}
+
+/** Tontine visible par ce client (membre ou demandeur), dans son EMF. */
+async function tontineDuClient(id: string, a: ClientActif): Promise<TontineDoc> {
+  const snap = await getFirestore().doc(`tontines/${id}`).get();
+  const t = snap.data() as TontineDoc | undefined;
+  if (!t || t.emf_id !== a.emfId || !(t.membres_uids.includes(a.c.uid) || (t.demandes_uids ?? []).includes(a.c.uid))) {
+    throw new HttpsError('not-found', 'Tontine introuvable.');
+  }
+  return t;
+}
+
+/** Recopie dans Firestore les paiements du registre qui n'y sont pas encore (lus par les membres et l'EMF). */
+async function refleterPaiements(id: string, paiements: PaiementTontine[]): Promise<void> {
+  const db = getFirestore();
+  const existants = new Set((await db.collection(`tontines/${id}/paiements`).select().get()).docs.map((d) => d.id));
+  const manquants = paiements.filter((p) => !existants.has(p.operation_id));
+  for (let i = 0; i < manquants.length; i += 400) {
+    const lot = db.batch();
+    for (const p of manquants.slice(i, i + 400)) {
+      lot.set(db.doc(`tontines/${id}/paiements/${p.operation_id}`), {
+        type: p.type, tour: p.tour, membre_uid: p.membre_uid, montant: p.montant, date: p.date, operation_id: p.operation_id,
+      });
+    }
+    await lot.commit();
+  }
+}
+
+/**
+ * Fait avancer le cycle d'une tontine en cours (voir actionsAutomatiques) et recopie les paiements.
+ * Sans danger si deux appels se croisent : chaque mouvement a une référence unique.
+ */
+async function avancerTontine(id: string): Promise<{ t: TontineDoc; paiements: PaiementTontine[] }> {
+  const ref = getFirestore().doc(`tontines/${id}`);
+  const t = (await ref.get()).data() as TontineDoc;
+  const pool = await registre();
+  let paiements = await paiementsTontine(pool, id);
+  if (t.statut === 'EN_COURS') {
+    const jour = aujourdhuiBrazzaville();
+    for (let i = 0; i < 100; i++) {
+      const etat = etatCycle(parametresMoteur(t), paiements, jour);
+      const actions = actionsAutomatiques(t, etat, jour);
+      if (!actions.length) {
+        if (etat.termine) {
+          await ref.update({ statut: 'TERMINEE', updated_at: FieldValue.serverTimestamp() });
+          t.statut = 'TERMINEE';
+        }
+        break;
+      }
+      try {
+        for (const x of actions) {
+          await mouvementTontine(pool, {
+            reference: referenceAction(id, x), emfId: t.emf_id, tontineId: id, type: x.type, tour: x.tour, membreUid: x.membre_uid, montant: x.montant, frais: x.frais,
+          });
+        }
+      } catch (e) {
+        // Ex. compte du bénéficiaire gelé : le cycle reprendra plus tard, l'EMF le voit dans le portail.
+        console.error('Tontine : mouvement automatique impossible', id, e);
+        paiements = await paiementsTontine(pool, id);
+        break;
+      }
+      paiements = await paiementsTontine(pool, id);
+    }
+  }
+  await refleterPaiements(id, paiements);
+  return { t, paiements };
+}
+
+/** Garantie versée par chaque membre (déposé, moins mobilisé, restitué et retenu). */
+function garantiesParMembre(paiements: readonly PaiementTontine[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const p of paiements) {
+    const signe = p.type === 'GARANTIE_DEPOT' ? 1 : ['GARANTIE_MOBILISEE', 'RESTITUTION_GARANTIE', 'PENALITE'].includes(p.type) ? -1 : 0;
+    if (signe) m.set(p.membre_uid, (m.get(p.membre_uid) ?? 0) + signe * p.montant);
+  }
+  return m;
+}
+
+/** Ce que l'application montre d'une tontine à ce client. */
+function vueTontine(id: string, t: TontineDoc, paiements: PaiementTontine[], uid: string) {
+  const jour = aujourdhuiBrazzaville();
+  const garanties = garantiesParMembre(paiements);
+  const createur = t.createur_uid === uid;
+  const membre = t.membres.find((m) => m.uid === uid) ?? null;
+  let etat: EtatCycle | null = null;
+  if (t.date_debut && (t.statut === 'EN_COURS' || t.statut === 'TERMINEE')) etat = etatCycle(parametresMoteur(t), paiements, jour);
+  const nomDe = (u: string | null) => t.membres.find((m) => m.uid === u)?.nom ?? '';
+  // Avant le démarrage : la cagnotte prévue (nombre de membres annoncé) ; ensuite : celle des membres réels.
+  const cagnotte = t.montant_cotisation * (t.date_debut ? t.membres.length : t.nb_membres);
+  const commission = Math.round((cagnotte * t.taux_commission) / 100);
+  const etatMoi = etat?.membres.find((m) => m.membre.uid === uid) ?? null;
+  const tourMoi = etat?.tours.find((x) => x.beneficiaire_uid === uid) ?? null;
+  const tourCourant = etat?.tour_courant ?? null;
+  return {
+    id,
+    nom: t.nom,
+    description: t.description,
+    statut: t.statut,
+    createur_nom: t.createur_nom,
+    est_createur: createur,
+    est_membre: membre !== null,
+    demande_en_attente: !membre && (t.demandes_uids ?? []).includes(uid),
+    montant_cotisation: t.montant_cotisation,
+    frequence: t.frequence,
+    nb_membres: t.nb_membres,
+    date_debut: t.date_debut,
+    mode_ordre: t.mode_ordre,
+    graine_tirage: t.graine_tirage,
+    montant_garantie: t.montant_garantie,
+    taux_commission: t.taux_commission,
+    penalite_retard: t.penalite_retard,
+    delai_grace_jours: t.delai_grace_jours,
+    cagnotte,
+    net_par_tour: cagnotte - commission,
+    code_invitation: membre ? t.code_invitation : null,
+    tour_courant: tourCourant,
+    membres: [...t.membres]
+      .sort((a, b) => a.rang - b.rang)
+      .map((m) => ({
+        nom: m.nom,
+        rang: m.rang,
+        est_moi: m.uid === uid,
+        est_createur: m.uid === t.createur_uid,
+        garantie_versee: (garanties.get(m.uid) ?? 0) >= t.montant_garantie,
+        cotisation_tour_courant: tourCourant ? (etat!.cotisations.find((c) => c.tour === tourCourant && c.membre_uid === m.uid)?.statut ?? null) : null,
+        retards: etat?.membres.find((x) => x.membre.uid === m.uid)?.retards ?? 0,
+      })),
+    // Seul le créateur voit les demandes, avec le numéro, pour reconnaître les personnes [TON-03].
+    demandes: createur ? (t.demandes ?? []).map((d) => ({ uid: d.uid, nom: d.nom, telephone: d.telephone })) : [],
+    tours: (etat?.tours ?? []).map((x) => ({ numero: x.numero, date: x.date, beneficiaire: nomDe(x.beneficiaire_uid), est_moi: x.beneficiaire_uid === uid, statut: x.statut, net: x.net, collecte: x.collecte })),
+    moi: membre
+      ? {
+          rang: membre.rang,
+          garantie: garanties.get(uid) ?? 0,
+          garantie_a_verser: Math.max(0, t.montant_garantie - (garanties.get(uid) ?? 0)),
+          prochaine_cotisation: etat && t.statut === 'EN_COURS' ? prochaineCotisation(etat, uid, jour) : null,
+          mon_tour: tourMoi ? { numero: tourMoi.numero, date: tourMoi.date, statut: tourMoi.statut, net: tourMoi.net } : null,
+          retards: etatMoi?.retards ?? 0,
+          penalites_dues: etatMoi?.penalites_dues ?? 0,
+        }
+      : null,
+  };
+}
+
+async function vuePour(id: string, uid: string) {
+  const { t, paiements } = await avancerTontine(id);
+  return vueTontine(id, t, paiements, uid);
+}
+
+export const clientTontines = appel(async (req) => {
+  const a = await lireClientActif(req);
+  const db = getFirestore();
+  const [membre, demandeur, creees, max, regles] = await Promise.all([
+    db.collection('tontines').where('membres_uids', 'array-contains', a.c.uid).get(),
+    db.collection('tontines').where('demandes_uids', 'array-contains', a.c.uid).get(),
+    db.collection('tontines').where('createur_uid', '==', a.c.uid).get(),
+    droitCreerTontine(),
+    reglesTontinePlateforme(),
+  ]);
+  const ids = [...new Set([...membre.docs, ...demandeur.docs].filter((d) => d.data().emf_id === a.emfId).map((d) => d.id))];
+  const tontines = [];
+  for (const id of ids) tontines.push(await vuePour(id, a.c.uid));
+  const ordre = { EN_COURS: 0, RECRUTEMENT: 1, TERMINEE: 2, ANNULEE: 3 } as Record<string, number>;
+  tontines.sort((x, y) => ordre[x.statut] - ordre[y.statut] || x.nom.localeCompare(y.nom));
+  const actives = creees.docs.filter((d) => ['RECRUTEMENT', 'EN_COURS'].includes(d.data().statut)).length;
+  return {
+    peut_creer: a.compte !== null && Number(a.fiche.niveau_kyc ?? 0) >= 2 && (max === null || actives < max),
+    creer_max: max,
+    regles: { penalite_retard_pct: regles.penalite_retard_pct, delai_grace_jours: regles.delai_grace_jours },
+    tontines,
+  };
+});
+
+export const clientCreerTontine = appel(async (req) => {
+  const v = validerNouvelleTontine(req.data ?? {});
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  const id = idTontine(a.c.uid, v.reference);
+  const db = getFirestore();
+  const ref = db.doc(`tontines/${id}`);
+  const existante = await ref.get();
+  if (existante.exists) return vuePour(id, a.c.uid);
+  const max = await droitCreerTontine();
+  const actives = (await db.collection('tontines').where('createur_uid', '==', a.c.uid).get()).docs.filter((d) =>
+    ['RECRUTEMENT', 'EN_COURS'].includes(d.data().statut),
+  ).length;
+  if (max !== null && actives >= max) {
+    throw new HttpsError('failed-precondition', max === 0
+      ? 'Votre offre ne permet pas encore de créer une tontine. Vous pouvez rejoindre celle d’un proche avec son code.'
+      : `Votre offre permet ${max} tontine${max > 1 ? 's' : ''} créée${max > 1 ? 's' : ''} à la fois.`);
+  }
+  const jour = aujourdhuiBrazzaville();
+  const [regles, taux] = await Promise.all([reglesTontinePlateforme(), tauxCommissionTontine(a.emfId, jour)]);
+  const nom = nomFiche(a.fiche);
+  const createur: MembreDoc = { uid: a.c.uid, nom, telephone: telephoneLisible(a.c.telephone), rang: 1, statut: 'ACTIF', accepte_le: jour };
+  // Le code d'invitation doit être unique : on en tire un autre en cas de collision (rarissime).
+  let code = nouveauCode();
+  for (let i = 0; i < 5 && !(await db.collection('tontines').where('code_invitation', '==', code).limit(1).get()).empty; i++) code = nouveauCode();
+  const t: TontineDoc = {
+    emf_id: a.emfId,
+    nom: v.nom,
+    description: v.description,
+    createur_uid: a.c.uid,
+    createur_nom: nom,
+    montant_cotisation: v.montant_cotisation,
+    frequence: v.frequence,
+    nb_membres: v.nb_membres,
+    date_debut: null,
+    mode_ordre: v.mode_ordre,
+    graine_tirage: null,
+    // Une cotisation d'avance, selon la présentation [TON-04].
+    montant_garantie: v.montant_cotisation,
+    taux_commission: taux,
+    penalite_retard: penaliteFcfa(v.montant_cotisation, regles.penalite_retard_pct),
+    delai_grace_jours: regles.delai_grace_jours,
+    nb_retards_avant_exclusion: regles.nb_retards_avant_exclusion,
+    code_invitation: code,
+    reference_creation: v.reference,
+    statut: 'RECRUTEMENT',
+    membres: [createur],
+    membres_uids: [a.c.uid],
+    demandes: [],
+    demandes_uids: [],
+  };
+  try {
+    await ref.create({ ...t, created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp() });
+    await journalArgent(a, 'CLIENT_TONTINE_CREEE', id, { nom: v.nom, cotisation: v.montant_cotisation, frequence: v.frequence, nb_membres: v.nb_membres, mode_ordre: v.mode_ordre }, 'TONTINE');
+  } catch (e) {
+    if ((e as { code?: number }).code !== 6) throw e;
+  }
+  return vuePour(id, a.c.uid);
+});
+
+/** Tontine en recrutement à partir de son code, dans l'EMF du client. */
+async function tontineParCode(code: string, emfId: string): Promise<{ id: string; t: TontineDoc }> {
+  const r = await getFirestore().collection('tontines').where('code_invitation', '==', code).limit(1).get();
+  const d = r.docs[0];
+  const t = d?.data() as TontineDoc | undefined;
+  if (!d || !t || t.emf_id !== emfId) throw new HttpsError('not-found', 'Aucune tontine avec ce code dans votre établissement.');
+  return { id: d.id, t };
+}
+
+export const clientApercuTontine = appel(async (req) => {
+  const code = normaliserCode(req.data?.code);
+  const a = await lireClientActif(req);
+  const { id, t } = await tontineParCode(code, a.emfId);
+  return {
+    id,
+    nom: t.nom,
+    description: t.description,
+    createur_nom: t.createur_nom,
+    statut: t.statut,
+    montant_cotisation: t.montant_cotisation,
+    frequence: t.frequence,
+    nb_membres: t.nb_membres,
+    nb_inscrits: t.membres.length,
+    mode_ordre: t.mode_ordre,
+    montant_garantie: t.montant_garantie,
+    taux_commission: t.taux_commission,
+    penalite_retard: t.penalite_retard,
+    delai_grace_jours: t.delai_grace_jours,
+    deja_membre: t.membres_uids.includes(a.c.uid),
+    demande_en_attente: (t.demandes_uids ?? []).includes(a.c.uid),
+  };
+});
+
+export const clientRejoindreTontine = appel(async (req) => {
+  const code = normaliserCode(req.data?.code);
+  if (req.data?.accepte_reglement !== true) throw new HttpsError('invalid-argument', 'Lisez et acceptez le règlement de la tontine.');
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  const { id } = await tontineParCode(code, a.emfId);
+  const ref = getFirestore().doc(`tontines/${id}`);
+  await getFirestore().runTransaction(async (tx) => {
+    const t = (await tx.get(ref)).data() as TontineDoc;
+    if (t.membres_uids.includes(a.c.uid) || t.demandes_uids.includes(a.c.uid)) return;
+    if (t.statut !== 'RECRUTEMENT') throw new HttpsError('failed-precondition', 'Cette tontine n’accepte plus de nouveaux membres.');
+    if (t.membres.length >= t.nb_membres) throw new HttpsError('failed-precondition', 'Cette tontine est complète.');
+    const d: DemandeDoc = { uid: a.c.uid, nom: nomFiche(a.fiche), telephone: telephoneLisible(a.c.telephone), accepte_le: aujourdhuiBrazzaville() };
+    tx.update(ref, { demandes: [...t.demandes, d], demandes_uids: [...t.demandes_uids, a.c.uid], updated_at: FieldValue.serverTimestamp() });
+  });
+  await journalArgent(a, 'CLIENT_TONTINE_DEMANDE', id, { code }, 'TONTINE');
+  return vuePour(id, a.c.uid);
+});
+
+export const clientDeciderMembre = appel(async (req) => {
+  const id = exigerTontineId(req.data?.tontine_id);
+  const uid = texte(req.data?.uid, 128);
+  if (!uid) throw new HttpsError('invalid-argument', 'Personne manquante.');
+  const accepter = req.data?.accepter === true;
+  const a = await lireClientActif(req);
+  const ref = getFirestore().doc(`tontines/${id}`);
+  await getFirestore().runTransaction(async (tx) => {
+    const t = (await tx.get(ref)).data() as TontineDoc | undefined;
+    if (!t || t.emf_id !== a.emfId || t.createur_uid !== a.c.uid) throw new HttpsError('permission-denied', 'Seul le créateur de la tontine décide des membres.');
+    const d = t.demandes.find((x) => x.uid === uid);
+    if (!d) return;
+    const demandes = t.demandes.filter((x) => x.uid !== uid);
+    const maj: Record<string, unknown> = { demandes, demandes_uids: demandes.map((x) => x.uid), updated_at: FieldValue.serverTimestamp() };
+    if (accepter) {
+      if (t.statut !== 'RECRUTEMENT') throw new HttpsError('failed-precondition', 'La tontine a déjà commencé.');
+      if (t.membres.length >= t.nb_membres) throw new HttpsError('failed-precondition', 'La tontine est complète.');
+      const m: MembreDoc = { uid: d.uid, nom: d.nom, telephone: d.telephone, rang: t.membres.length + 1, statut: 'ACTIF', accepte_le: d.accepte_le };
+      maj.membres = [...t.membres, m];
+      maj.membres_uids = [...t.membres_uids, d.uid];
+    }
+    tx.update(ref, maj);
+  });
+  await journalArgent(a, accepter ? 'CLIENT_TONTINE_MEMBRE_ACCEPTE' : 'CLIENT_TONTINE_MEMBRE_REFUSE', id, { membre_uid: uid }, 'TONTINE');
+  return vuePour(id, a.c.uid);
+});
+
+export const clientVerserGarantie = appel(async (req) => {
+  const id = exigerTontineId(req.data?.tontine_id);
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  const t = await tontineDuClient(id, a);
+  if (!t.membres_uids.includes(a.c.uid)) throw new HttpsError('failed-precondition', 'Le créateur doit d’abord accepter votre demande.');
+  if (t.statut !== 'RECRUTEMENT' && t.statut !== 'EN_COURS') throw new HttpsError('failed-precondition', 'Cette tontine est terminée.');
+  const pool = await registre();
+  const paiements = await paiementsTontine(pool, id);
+  const montant = t.montant_garantie - (garantiesParMembre(paiements).get(a.c.uid) ?? 0);
+  if (montant <= 0) throw new HttpsError('failed-precondition', 'Votre garantie est déjà versée.');
+  const n = paiements.filter((p) => p.type === 'GARANTIE_DEPOT' && p.membre_uid === a.c.uid).length + 1;
+  const { operation } = await mouvementTontine(pool, {
+    reference: `${id}-gar-${a.c.uid}-${n}`, emfId: a.emfId, tontineId: id, type: 'GARANTIE_DEPOT', tour: null, membreUid: a.c.uid, montant,
+    initiateur: { type: 'UTILISATEUR', id: a.c.uid },
+  });
+  await journalArgent(a, 'CLIENT_TONTINE_GARANTIE', operation.id, { tontine_id: id, montant });
+  return vuePour(id, a.c.uid);
+});
+
+export const clientQuitterTontine = appel(async (req) => {
+  const id = exigerTontineId(req.data?.tontine_id);
+  const a = await lireClientActif(req);
+  const t = await tontineDuClient(id, a);
+  if (t.statut !== 'RECRUTEMENT') throw new HttpsError('failed-precondition', 'Une tontine commencée ne se quitte pas : parlez-en au créateur et à votre établissement.');
+  const ref = getFirestore().doc(`tontines/${id}`);
+  const createur = t.createur_uid === a.c.uid;
+  let partants: string[] = [];
+  await getFirestore().runTransaction(async (tx) => {
+    const x = (await tx.get(ref)).data() as TontineDoc;
+    if (x.statut !== 'RECRUTEMENT') throw new HttpsError('failed-precondition', 'La tontine vient de commencer.');
+    if (createur) {
+      partants = x.membres_uids;
+      tx.update(ref, { statut: 'ANNULEE', demandes: [], demandes_uids: [], updated_at: FieldValue.serverTimestamp() });
+      return;
+    }
+    const demandes = x.demandes.filter((d) => d.uid !== a.c.uid);
+    const membres = x.membres.filter((m) => m.uid !== a.c.uid).map((m, i) => ({ ...m, rang: i + 1 }));
+    partants = x.membres_uids.includes(a.c.uid) ? [a.c.uid] : [];
+    tx.update(ref, { membres, membres_uids: membres.map((m) => m.uid), demandes, demandes_uids: demandes.map((d) => d.uid), updated_at: FieldValue.serverTimestamp() });
+  });
+  // Les garanties versées reviennent sur l'épargne.
+  const pool = await registre();
+  const paiements = await paiementsTontine(pool, id);
+  const garanties = garantiesParMembre(paiements);
+  for (const uid of partants) {
+    const montant = garanties.get(uid) ?? 0;
+    if (montant <= 0) continue;
+    const n = paiements.filter((p) => p.type === 'RESTITUTION_GARANTIE' && p.membre_uid === uid).length + 1;
+    await mouvementTontine(pool, { reference: `${id}-depart-${uid}-${n}`, emfId: a.emfId, tontineId: id, type: 'RESTITUTION_GARANTIE', tour: null, membreUid: uid, montant });
+  }
+  await journalArgent(a, createur ? 'CLIENT_TONTINE_ANNULEE' : 'CLIENT_TONTINE_QUITTEE', id, null, 'TONTINE');
+  await refleterPaiements(id, await paiementsTontine(pool, id));
+  return { statut: createur ? 'ANNULEE' : 'QUITTEE' };
+});
+
+export const clientDemarrerTontine = appel(async (req) => {
+  const id = exigerTontineId(req.data?.tontine_id);
+  const debut = texte(req.data?.date_debut, 10);
+  const a = await lireClientActif(req);
+  const jour = aujourdhuiBrazzaville();
+  const limite = dateBrazzaville(new Date(Date.now() + 60 * 86_400_000));
+  if (!debut || !/^\d{4}-\d{2}-\d{2}$/.test(debut) || debut < jour || debut > limite) {
+    throw new HttpsError('invalid-argument', 'Choisissez la date du premier tour : à partir d’aujourd’hui, dans les 60 jours.');
+  }
+  const t = await tontineDuClient(id, a);
+  if (t.createur_uid !== a.c.uid) throw new HttpsError('permission-denied', 'Seul le créateur démarre la tontine.');
+  const garanties = garantiesParMembre(await paiementsTontine(await registre(), id));
+  const ref = getFirestore().doc(`tontines/${id}`);
+  await getFirestore().runTransaction(async (tx) => {
+    const x = (await tx.get(ref)).data() as TontineDoc;
+    if (x.statut !== 'RECRUTEMENT') throw new HttpsError('failed-precondition', 'Cette tontine a déjà commencé.');
+    if (x.membres.length < 3) throw new HttpsError('failed-precondition', 'Il faut au moins 3 membres pour démarrer.');
+    const sansGarantie = x.membres.filter((m) => (garanties.get(m.uid) ?? 0) < x.montant_garantie).map((m) => m.nom);
+    if (sansGarantie.length) throw new HttpsError('failed-precondition', `Garantie pas encore versée : ${sansGarantie.join(', ')}.`);
+    // Ordre de passage : ordre d'arrivée, ou tirage au sort vérifiable dont la graine est publiée [TON-02].
+    let membres = x.membres;
+    let graine: string | null = null;
+    if (x.mode_ordre === 'TIRAGE') {
+      graine = randomBytes(8).toString('hex');
+      const ordre = tirageAuSort(x.membres_uids, graine);
+      membres = ordre.map((uid, i) => ({ ...x.membres.find((m) => m.uid === uid)!, rang: i + 1 }));
+    }
+    tx.update(ref, {
+      statut: 'EN_COURS', date_debut: debut, graine_tirage: graine, membres, membres_uids: membres.map((m) => m.uid),
+      nb_membres: membres.length, demandes: [], demandes_uids: [], updated_at: FieldValue.serverTimestamp(),
+    });
+  });
+  await journalArgent(a, 'CLIENT_TONTINE_DEMARREE', id, { date_debut: debut }, 'TONTINE');
+  return vuePour(id, a.c.uid);
+});
+
+export const clientCotiser = appel(async (req) => {
+  const id = exigerTontineId(req.data?.tontine_id);
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  await tontineDuClient(id, a);
+  const { t, paiements } = await avancerTontine(id);
+  if (t.statut !== 'EN_COURS') throw new HttpsError('failed-precondition', 'Cette tontine n’est pas en cours.');
+  if (!t.membres_uids.includes(a.c.uid)) throw new HttpsError('permission-denied', 'Vous n’êtes pas membre de cette tontine.');
+  const prochaine = prochaineCotisation(etatCycle(parametresMoteur(t), paiements, aujourdhuiBrazzaville()), a.c.uid, aujourdhuiBrazzaville());
+  if (!prochaine) throw new HttpsError('failed-precondition', 'Vous êtes à jour de vos cotisations.');
+  if (!prochaine.payable) throw new HttpsError('failed-precondition', `La prochaine cotisation (tour ${prochaine.tour}) pourra être payée 7 jours avant le ${prochaine.date.split('-').reverse().join('/')}.`);
+  const { operation, deja } = await mouvementTontine(await registre(), {
+    reference: `${id}-cot-${prochaine.tour}-${a.c.uid}`, emfId: a.emfId, tontineId: id, type: 'COTISATION', tour: prochaine.tour, membreUid: a.c.uid,
+    montant: t.montant_cotisation, initiateur: { type: 'UTILISATEUR', id: a.c.uid },
+  });
+  if (!deja) await journalArgent(a, 'CLIENT_TONTINE_COTISATION', operation.id, { tontine_id: id, tour: prochaine.tour, montant: t.montant_cotisation });
+  return vuePour(id, a.c.uid);
+});
+
 export const onDossierKycValide = onDocumentUpdated('dossiers_kyc/{dossierId}', async (event) => {
   const avant = event.data?.before.data();
   const apres = event.data?.after.data();
@@ -1548,6 +2021,19 @@ export const lbcAnalyserNuit = onMessagePublished(SUJET_LBC_NUIT, async () => {
  * Déblocages anticipés de coffres arrivés à échéance [RG-08], exécutés chaque nuit au même signal
  * que l'analyse LBC (en plus de l'exécution à la prochaine ouverture de l'application par le client).
  */
+/** Tontines en cours : retards couverts, tours versés, fins de cycle, chaque nuit [TON-04, RG-06]. */
+export const tontinesNuit = onMessagePublished(SUJET_LBC_NUIT, async () => {
+  if (!registreConfigure()) return;
+  const enCours = await getFirestore().collection('tontines').where('statut', '==', 'EN_COURS').get();
+  for (const d of enCours.docs) {
+    try {
+      await avancerTontine(d.id);
+    } catch (e) {
+      console.error('Tontine non avancée', d.id, e);
+    }
+  }
+});
+
 export const coffresDeblocagesNuit = onMessagePublished(SUJET_LBC_NUIT, async () => {
   if (!registreConfigure()) return;
   const n = await executerDeblocagesEchus(await registre(), { maintenant: new Date() });

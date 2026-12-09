@@ -1,0 +1,386 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/app_theme.dart';
+import '../../core/widgets/app_widgets.dart';
+import '../../models/tontine.dart';
+import '../../services/argent_client.dart';
+import '../../services/client_service.dart';
+import '../../services/regles.dart';
+import '../../services/tontines_suivi.dart';
+
+const _rouge = Color(0xFFB42318);
+const _orange = Color(0xFFB54708);
+
+/// Une tontine : code à partager, membres et demandes, garantie, démarrage, cotisations et tours.
+class TontineDetailScreen extends StatefulWidget {
+  final String tontineId;
+  const TontineDetailScreen({super.key, required this.tontineId});
+  @override
+  State<TontineDetailScreen> createState() => _TontineDetailScreenState();
+}
+
+class _TontineDetailScreenState extends State<TontineDetailScreen> {
+  bool _occupe = false;
+  String? _erreur;
+  String? _succes;
+
+  /// Lance une action du client ; la tontine renvoyée remplace l'ancienne, le solde est relu.
+  Future<void> _agir(Future<Tontine?> Function() action, {String? succes, bool fermer = false}) async {
+    setState(() {
+      _occupe = true;
+      _erreur = null;
+      _succes = null;
+    });
+    final suivi = TontinesPortee.of(context);
+    final argent = ArgentPortee.of(context);
+    final nav = Navigator.of(context);
+    try {
+      final t = await action();
+      if (t != null) suivi.remplacer(t);
+      argent.rafraichir();
+      if (fermer) {
+        await suivi.rafraichir();
+        nav.pop();
+        return;
+      }
+      if (mounted) setState(() => _succes = succes);
+    } on ErreurApp catch (e) {
+      if (mounted) setState(() => _erreur = e.message);
+    } finally {
+      if (mounted) setState(() => _occupe = false);
+    }
+  }
+
+  Future<bool> _confirmer(String titre, String texte, String bouton) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(titre),
+          content: Text(texte),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(bouton)),
+          ],
+        ),
+      ) ==
+      true;
+
+  Future<void> _verserGarantie(Tontine t) async {
+    final m = t.moi!.garantieAVerser;
+    if (!await _confirmer('Verser la garantie ?', '${fcfa(m)} passent de votre épargne à la garantie de « ${t.nom} ». '
+        'Elle vous sera rendue en fin de cycle, moins les pénalités éventuelles.', 'Verser')) {
+      return;
+    }
+    await _agir(() => ClientService.instance.verserGarantie(t.id), succes: 'Garantie versée.');
+  }
+
+  Future<void> _cotiser(Tontine t) async {
+    final c = t.moi!.prochaineCotisation!;
+    if (!await _confirmer('Payer la cotisation ?', '${fcfa(t.cotisation)} passent de votre épargne à la tontine « ${t.nom} » '
+        'pour le tour ${c.tour} (${jourLisible(c.jour)}).', 'Payer')) {
+      return;
+    }
+    await _agir(() => ClientService.instance.cotiser(t.id), succes: 'Cotisation du tour ${c.tour} payée. Merci !');
+  }
+
+  Future<void> _demarrer(Tontine t) async {
+    final aujourdhui = DateTime.now();
+    final debut = DateTime(aujourdhui.year, aujourdhui.month, aujourdhui.day);
+    final d = await showDatePicker(
+      context: context,
+      locale: const Locale('fr'),
+      initialDate: debut.add(const Duration(days: 7)),
+      firstDate: debut,
+      lastDate: debut.add(const Duration(days: 60)),
+      helpText: 'Date du premier tour',
+    );
+    if (d == null || !mounted) return;
+    final tirage = t.modeOrdre == 'TIRAGE' ? ' L’ordre de passage sera tiré au sort maintenant.' : '';
+    if (!await _confirmer('Démarrer la tontine ?', 'Premier tour le ${jourLisible(d)}, avec ${t.membres.length} membres.$tirage '
+        'Les demandes en attente seront refusées et plus personne ne pourra rejoindre.', 'Démarrer')) {
+      return;
+    }
+    await _agir(() => ClientService.instance.demarrerTontine(tontineId: t.id, dateDebut: d), succes: 'La tontine a démarré.');
+  }
+
+  Future<void> _quitter(Tontine t) async {
+    final (titre, texte, bouton) = t.estCreateur
+        ? ('Annuler la tontine ?', 'La tontine sera annulée pour tous les membres et les garanties versées leur seront rendues.', 'Annuler la tontine')
+        : t.estMembre
+            ? ('Quitter la tontine ?', 'Votre garantie vous sera rendue sur votre épargne.', 'Quitter')
+            : ('Retirer votre demande ?', 'Vous pourrez refaire une demande avec le code tant que la tontine n’a pas démarré.', 'Retirer');
+    if (!await _confirmer(titre, texte, bouton)) return;
+    await _agir(() async {
+      await ClientService.instance.quitterTontine(t.id);
+      return null;
+    }, fermer: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final suivi = TontinesPortee.of(context);
+    final t = suivi.donnees?.tontine(widget.tontineId);
+    if (t == null) {
+      return AppPage(
+        title: 'Tontine',
+        child: Center(child: suivi.chargement ? const CircularProgressIndicator() : const Text('Tontine introuvable.')),
+      );
+    }
+    final moi = t.moi;
+    final c = moi?.prochaineCotisation;
+
+    Widget? bas;
+    if (t.enCours && c != null && c.payable) {
+      bas = appButton(_occupe ? 'Paiement…' : 'Payer ma cotisation (${fcfa(t.cotisation)})', onPressed: _occupe ? null : () => _cotiser(t));
+    } else if (moi != null && moi.garantieAVerser > 0 && (t.enRecrutement || t.enCours)) {
+      bas = appButton(_occupe ? 'Versement…' : 'Verser ma garantie (${fcfa(moi.garantieAVerser)})', onPressed: _occupe ? null : () => _verserGarantie(t));
+    } else if (t.estCreateur && t.enRecrutement) {
+      bas = appButton(_occupe ? 'Démarrage…' : 'Démarrer la tontine', onPressed: _occupe || !t.peutDemarrer ? null : () => _demarrer(t));
+    }
+
+    return AppScrollPage(
+      title: t.nom,
+      onRefresh: suivi.rafraichir,
+      bottom: bas,
+      children: [
+        _entete(t),
+        if (_succes != null) ...[vGap(10), _bandeau(_succes!, AppColors.green, Icons.check_circle_outline)],
+        if (_erreur != null) ...[vGap(10), appErreur(_erreur)],
+        if (t.demandeEnAttente) ...[
+          vGap(10),
+          _bandeau('Demande envoyée. ${t.createurNom} doit l’accepter ; vous pourrez ensuite verser votre garantie.', AppColors.blue, Icons.hourglass_top),
+        ],
+        if (t.enCours && moi != null) ...[vGap(10), _maSituation(t, moi)],
+        if (t.enRecrutement && t.estMembre) ...[vGap(10), _preparation(t)],
+        if (t.demandes.isNotEmpty) ...[
+          sectionTitle('Demandes à valider (${t.demandes.length})'),
+          appCard(Column(children: [
+            for (final (i, d) in t.demandes.indexed) ...[
+              if (i > 0) const Divider(height: 1, color: AppColors.line),
+              _demande(t, d),
+            ],
+          ])),
+        ],
+        sectionTitle(t.enRecrutement ? 'Membres (${t.membres.length} sur ${t.nbMembres})' : 'Membres et ordre de passage'),
+        appCard(Column(children: [
+          for (final (i, m) in t.membres.indexed) ...[
+            if (i > 0) const Divider(height: 1, color: AppColors.line),
+            _membre(t, m),
+          ],
+        ])),
+        if (t.graineTirage != null) ...[
+          vGap(4),
+          Text('Ordre tiré au sort au démarrage (tirage n° ${t.graineTirage}).', style: const TextStyle(fontSize: 10, color: AppColors.muted)),
+        ],
+        if (t.tours.isNotEmpty) ...[
+          sectionTitle('Calendrier des tours'),
+          appCard(Column(children: [
+            for (final (i, x) in t.tours.indexed) ...[
+              if (i > 0) const Divider(height: 1, color: AppColors.line),
+              _tour(t, x),
+            ],
+          ])),
+        ],
+        sectionTitle('Règlement'),
+        appCard(Column(children: [
+          infoRow('Garantie', fcfa(t.garantie)),
+          infoRow('Délai de grâce', '${t.delaiGraceJours} jour${t.delaiGraceJours > 1 ? 's' : ''}'),
+          infoRow('Pénalité par retard', fcfa(t.penaliteRetard)),
+          infoRow('Commission de l’établissement', pourcentage(t.tauxCommission)),
+          infoRow('Organisée par', t.createurNom),
+        ])),
+        if (t.enRecrutement) ...[
+          vGap(12),
+          Center(
+            child: TextButton(
+              onPressed: _occupe ? null : () => _quitter(t),
+              style: TextButton.styleFrom(foregroundColor: _rouge),
+              child: Text(t.estCreateur ? 'Annuler la tontine' : t.estMembre ? 'Quitter la tontine' : 'Retirer ma demande'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _entete(Tontine t) => appCard(
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(t.nom, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800))),
+            appPill(statutsTontine[t.statut] ?? t.statut, color: Colors.white, background: Colors.white24),
+          ]),
+          if (t.description != null) Text(t.description!, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+          vGap(10),
+          Text(fcfa(t.netParTour), style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
+          Text('reçus par le bénéficiaire de chaque tour (cagnotte de ${fcfa(t.cagnotte)}, moins la commission)',
+              style: const TextStyle(color: Colors.white70, fontSize: 11)),
+          vGap(8),
+          Text(
+            '${fcfa(t.cotisation)} · ${frequencesTontine[t.frequence]?.toLowerCase() ?? ''} · ${t.nbMembres} membres'
+            '${t.enCours && t.tourCourant != null ? ' · tour ${t.tourCourant} sur ${t.nbMembres}' : ''}',
+            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+        ]),
+        color: AppColors.navy,
+      );
+
+  Widget _bandeau(String texte, Color couleur, IconData icone) => Semantics(
+        liveRegion: true,
+        child: appCard(
+          Row(children: [
+            Icon(icone, color: couleur, size: 20),
+            const SizedBox(width: 10),
+            Expanded(child: Text(texte, style: TextStyle(fontSize: 12, color: couleur, fontWeight: FontWeight.w700))),
+          ]),
+          color: couleur.withValues(alpha: .08),
+        ),
+      );
+
+  /// Ce que le membre doit savoir pendant le cycle : prochaine cotisation, son tour, ses retards.
+  Widget _maSituation(Tontine t, MaPlace moi) {
+    final c = moi.prochaineCotisation;
+    final tour = moi.monTour;
+    return appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Ma situation', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+      vGap(4),
+      if (c == null)
+        infoRow('Cotisations', 'À jour pour tout le cycle', valueColor: AppColors.green)
+      else ...[
+        infoRow('Prochaine cotisation', 'Tour ${c.tour} · ${jourLisible(c.jour)}',
+            valueColor: c.statut == 'EN_RETARD' ? _rouge : AppColors.ink),
+        if (c.statut == 'EN_RETARD')
+          Text('En retard depuis le ${jourLisible(c.limite)} : payez vite pour éviter que votre garantie soit utilisée.',
+              style: const TextStyle(fontSize: 11, color: _rouge))
+        else if (!c.payable)
+          Text('Paiement possible à partir de 7 jours avant la date du tour.', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+      ],
+      if (tour != null)
+        infoRow('Mon tour', tour.statut == 'VERSE' ? 'Reçu : ${fcfa(tour.net)}' : 'Tour ${tour.numero} · ${jourLisible(tour.date)}',
+            valueColor: tour.statut == 'VERSE' ? AppColors.green : AppColors.ink),
+      infoRow('Ma garantie', fcfa(moi.garantie)),
+      if (moi.garantieAVerser > 0)
+        Text('Votre garantie a couvert un retard : reconstituez-la (${fcfa(moi.garantieAVerser)}).',
+            style: const TextStyle(fontSize: 11, color: _orange)),
+      if (moi.retards > 0 || moi.penalitesDues > 0)
+        infoRow('Retards', '${moi.retards} · pénalités ${fcfa(moi.penalitesDues)}', valueColor: _orange),
+    ]));
+  }
+
+  /// Avant le démarrage : code à partager, garantie, ce qui manque pour démarrer.
+  Widget _preparation(Tontine t) {
+    final moi = t.moi!;
+    final manque = <String>[
+      if (t.membres.length < 3) 'au moins 3 membres (${t.membres.length} pour l’instant)',
+      if (!t.toutesGarantiesVersees) 'la garantie de chaque membre',
+    ];
+    return appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (t.codeInvitation != null) ...[
+        const Text('Code d’invitation', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+        Row(children: [
+          Expanded(
+            child: SelectableText(t.codeInvitation!,
+                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: 4, color: AppColors.navy)),
+          ),
+          IconButton(
+            tooltip: 'Copier le code',
+            icon: const Icon(Icons.copy_outlined),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: 'Rejoins ma tontine « ${t.nom} » sur NTÊMO avec le code ${t.codeInvitation}'));
+              if (mounted) setState(() => _succes = 'Invitation copiée : collez-la dans un SMS ou WhatsApp.');
+            },
+          ),
+        ]),
+        const Text('Partagez ce code avec les personnes que vous voulez inviter. Le créateur accepte chaque demande.',
+            style: TextStyle(fontSize: 11, color: AppColors.muted)),
+        const Divider(height: 22),
+      ],
+      infoRow('Ma garantie', moi.garantieAVerser > 0 ? 'À verser : ${fcfa(moi.garantieAVerser)}' : 'Versée (${fcfa(moi.garantie)})',
+          valueColor: moi.garantieAVerser > 0 ? _orange : AppColors.green),
+      if (manque.isNotEmpty)
+        Text('Pour démarrer, il faut ${manque.join(' et ')}.', style: const TextStyle(fontSize: 11, color: AppColors.muted))
+      else if (t.estCreateur)
+        const Text('Tout est prêt : choisissez la date du premier tour pour démarrer.', style: TextStyle(fontSize: 11, color: AppColors.green))
+      else
+        Text('Tout est prêt : ${t.createurNom} peut démarrer la tontine.', style: const TextStyle(fontSize: 11, color: AppColors.green)),
+    ]));
+  }
+
+  Widget _demande(Tontine t, DemandeTontine d) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(d.nom, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+              Text(d.telephone, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+            ]),
+          ),
+          TextButton(
+            onPressed: _occupe ? null : () => _agir(() => ClientService.instance.deciderMembre(tontineId: t.id, uid: d.uid, accepter: false), succes: 'Demande de ${d.nom} refusée.'),
+            style: TextButton.styleFrom(foregroundColor: _rouge),
+            child: Text('Refuser', semanticsLabel: 'Refuser ${d.nom}'),
+          ),
+          FilledButton(
+            onPressed: _occupe || t.membres.length >= t.nbMembres
+                ? null
+                : () => _agir(() => ClientService.instance.deciderMembre(tontineId: t.id, uid: d.uid, accepter: true), succes: '${d.nom} fait partie de la tontine.'),
+            child: Text('Accepter', semanticsLabel: 'Accepter ${d.nom}'),
+          ),
+        ]),
+      );
+
+  Widget _membre(Tontine t, MembreTontine m) {
+    final (etat, couleur) = t.enRecrutement
+        ? (m.garantieVersee ? ('Garantie versée', AppColors.green) : ('Garantie attendue', _orange))
+        : switch (m.cotisationTourCourant) {
+            'PAYEE' || 'PAYEE_EN_RETARD' => ('A cotisé', AppColors.green),
+            'COUVERTE_GARANTIE' => ('Couvert par la garantie', _orange),
+            'EN_RETARD' => ('En retard', _rouge),
+            'A_PAYER' => ('À payer', AppColors.blue),
+            _ => ('', AppColors.muted),
+          };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(children: [
+        CircleAvatar(
+          radius: 15,
+          backgroundColor: m.estMoi ? AppColors.navy : const Color(0xFFEAF0F8),
+          child: Text('${m.rang}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: m.estMoi ? Colors.white : AppColors.navy)),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text('${m.nom}${m.estMoi ? ' (moi)' : ''}${m.estCreateur ? ' · créateur' : ''}',
+              style: TextStyle(fontSize: 13, fontWeight: m.estMoi ? FontWeight.w800 : FontWeight.w600)),
+        ),
+        if (etat.isNotEmpty) appPill(etat, color: couleur),
+      ]),
+    );
+  }
+
+  Widget _tour(Tontine t, TourTontine x) {
+    final (etat, couleur) = switch (x.statut) {
+      'VERSE' => ('Versé', AppColors.green),
+      'COMPLET' => ('Complet', AppColors.green),
+      'EN_COLLECTE' => ('${fcfa(x.collecte)} réunis', AppColors.blue),
+      'EN_DEFAUT' => ('Cotisations manquantes', _rouge),
+      _ => ('À venir', AppColors.muted),
+    };
+    final courant = x.numero == t.tourCourant;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(children: [
+        SizedBox(
+          width: 52,
+          child: Text('Tour ${x.numero}', style: TextStyle(fontSize: 12, fontWeight: courant ? FontWeight.w800 : FontWeight.w600, color: AppColors.navy)),
+        ),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${x.beneficiaire}${x.estMoi ? ' (moi)' : ''}', style: TextStyle(fontSize: 13, fontWeight: x.estMoi ? FontWeight.w800 : FontWeight.w600)),
+            Text(jourLisible(x.date), style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+          ]),
+        ),
+        appPill(etat, color: couleur),
+      ]),
+    );
+  }
+}

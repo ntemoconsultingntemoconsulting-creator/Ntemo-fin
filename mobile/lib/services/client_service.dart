@@ -8,6 +8,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 
 import '../models/argent.dart';
 import '../models/client.dart';
+import '../models/tontine.dart';
 import 'environnement.dart';
 import 'regles.dart';
 
@@ -170,6 +171,47 @@ class ClientService {
   Future<void> annulerDeblocage(String coffreId) => _appeler('clientAnnulerDeblocage', {'coffre_id': coffreId});
 
   Future<void> cloturerCoffre(String coffreId) => _appeler('clientCloturerCoffre', {'coffre_id': coffreId});
+
+  // ---------- Tontines ----------
+
+  Future<TontinesClient> tontines() async => TontinesClient.depuis(await _appeler('clientTontines'));
+
+  Future<Tontine> _tontine(String nom, Map<String, dynamic> donnees) async => Tontine.depuis(await _appeler(nom, donnees));
+
+  Future<Tontine> creerTontine({
+    required String reference,
+    required String nom,
+    String? description,
+    required int cotisation,
+    required String frequence,
+    required int nbMembres,
+    required String modeOrdre,
+  }) =>
+      _tontine('clientCreerTontine', {
+        'reference': reference,
+        'nom': nom,
+        'description': description,
+        'montant_cotisation': cotisation,
+        'frequence': frequence,
+        'nb_membres': nbMembres,
+        'mode_ordre': modeOrdre,
+      });
+
+  Future<ApercuTontine> apercuTontine(String code) async => ApercuTontine.depuis(await _appeler('clientApercuTontine', {'code': code}));
+
+  Future<Tontine> rejoindreTontine(String code) => _tontine('clientRejoindreTontine', {'code': code, 'accepte_reglement': true});
+
+  Future<Tontine> deciderMembre({required String tontineId, required String uid, required bool accepter}) =>
+      _tontine('clientDeciderMembre', {'tontine_id': tontineId, 'uid': uid, 'accepter': accepter});
+
+  Future<Tontine> verserGarantie(String tontineId) => _tontine('clientVerserGarantie', {'tontine_id': tontineId});
+
+  Future<Tontine> demarrerTontine({required String tontineId, required DateTime dateDebut}) =>
+      _tontine('clientDemarrerTontine', {'tontine_id': tontineId, 'date_debut': jourIso(dateDebut)});
+
+  Future<Tontine> cotiser(String tontineId) => _tontine('clientCotiser', {'tontine_id': tontineId});
+
+  Future<void> quitterTontine(String tontineId) => _appeler('clientQuitterTontine', {'tontine_id': tontineId});
 
   Future<void> deconnecter() => FirebaseAuth.instance.signOut();
 }

@@ -132,7 +132,7 @@ export interface EtatGarantie {
   deposee: number;
   mobilisee: number;
   restituee: number;
-  /** Ce qui reste bloqué (à restituer en fin de cycle). */
+  /** Ce qui reste bloqué : déposé, moins mobilisé, restitué et retenu en pénalités. */
   solde: number;
 }
 
@@ -250,7 +250,8 @@ export function etatCycle(t: ParametresTontine, paiements: readonly Paiement[], 
       risque_eleve: recu && retards > 0,
       fiabilite: echues.length ? Math.round((aTemps / echues.length) * 100) : null,
       penalites_dues: penalitesDues,
-      garantie: { membre_uid: m.uid, deposee, mobilisee, restituee, solde: deposee - mobilisee - restituee },
+      // Les pénalités sont retenues sur la garantie (décision du 09/12/2026) : elles en diminuent le solde.
+      garantie: { membre_uid: m.uid, deposee, mobilisee, restituee, solde: deposee - mobilisee - restituee - penalitesPayees },
     };
   });
 
