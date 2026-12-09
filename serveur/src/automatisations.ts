@@ -3,6 +3,7 @@
  * - ouverture automatique du compte d'épargne client lors de la validation du KYC ;
  * - exécution dans le registre des demandes approuvées par double validation.
  */
+import { retirerCollecteVersEpargne } from './collectes.ts';
 import { enTransaction, type Pool } from './base.ts';
 import {
   comptabiliser,
@@ -61,6 +62,10 @@ export interface DemandeValidationEntree {
     numero_mobile_money?: string;
     collecte_id?: string;
     compte?: Operateur;
+    /** Retrait de collecte demandé depuis l'application : payé sur l'épargne du trésorier. */
+    beneficiaire_uid?: string;
+    commission?: number;
+    reference?: string;
   };
 }
 
@@ -139,11 +144,26 @@ export async function executerValidationApprouvee(
     return { statut: 'EN_ATTENTE_OPERATEUR', operation_id: r.operation.id, deja: r.deja };
   }
 
-  // RETRAIT_COLLECTE : bloque/débite le compte de groupe vers le compte d'attente.
+  // RETRAIT_COLLECTE
   const collecteId = v.objet.collecte_id;
   if (!collecteId) {
     throw new ErreurRegistre('COMPTE_INTROUVABLE', 'Identifiant de collecte manquant.');
   }
+  // Demandé depuis l'application (trésorier + validateur, puis l'EMF au-delà de son seuil) : payé
+  // sur l'épargne du trésorier, avec la référence du retrait (pas de double paiement possible).
+  if (v.objet.beneficiaire_uid && v.objet.reference) {
+    const r = await retirerCollecteVersEpargne(pool, {
+      reference: v.objet.reference,
+      emfId: v.emf_id,
+      collecteId,
+      beneficiaireUid: v.objet.beneficiaire_uid,
+      montant: v.montant,
+      commission: Number(v.objet.commission ?? 0),
+      initiateur: { type: 'SYSTEME', id: 'double-validation' },
+    });
+    return { statut: 'EXECUTE', operation_id: r.operation.id, deja: r.deja };
+  }
+  // Sinon (demande ancienne) : le compte de groupe est débité vers le compte d'attente.
   return enTransaction(pool, async (c) => {
     const g = await c.query<Compte>(
       `SELECT * FROM comptes WHERE emf_id = $1 AND type = 'GROUPE_COLLECTE' AND titulaire_id = $2 FOR UPDATE`,

@@ -3,7 +3,7 @@ import '../core/app_theme.dart';
 import '../screens/home/home_screen.dart';
 import '../screens/vaults/vaults_screen.dart';
 import '../screens/tontines/tontine_screen.dart';
-import '../screens/contributions/contributions_screen.dart';
+import '../screens/collectes/collectes_screen.dart';
 import '../screens/savings/save_screen.dart';
 import '../screens/withdrawals/withdraw_screen.dart';
 import '../screens/identity/identity_screen.dart';
@@ -20,12 +20,14 @@ class MainNavigation extends StatefulWidget {
 
 class _MainNavigationState extends State<MainNavigation> {
   int selectedIndex = 0;
+  // Un onglet n'est construit qu'à sa première visite (pas d'appel au serveur pour un onglet jamais ouvert).
+  final _visites = <int>{0};
 
   final pages = const [
     HomeScreen(),
     VaultsScreen(),
     TontineScreen(),
-    ContributionsScreen(),
+    CollectesScreen(),
   ];
 
   void _open(Widget page) {
@@ -81,17 +83,25 @@ class _MainNavigationState extends State<MainNavigation> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(child: IndexedStack(index: selectedIndex, children: pages)),
+    body: SafeArea(
+      child: IndexedStack(
+        index: selectedIndex,
+        children: [for (final (i, p) in pages.indexed) _visites.contains(i) ? p : const SizedBox.shrink()],
+      ),
+    ),
     bottomNavigationBar: NavigationBar(
       selectedIndex: selectedIndex,
-      onDestinationSelected: (value) => setState(() => selectedIndex = value),
+      onDestinationSelected: (value) => setState(() {
+        selectedIndex = value;
+        _visites.add(value);
+      }),
       backgroundColor: Colors.white,
       indicatorColor: const Color(0xFFE5F5EC),
       destinations: const [
         NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Accueil'),
         NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), label: 'Coffres'),
         NavigationDestination(icon: Icon(Icons.groups_outlined), label: 'Tontines'),
-        NavigationDestination(icon: Icon(Icons.volunteer_activism_outlined), label: 'Cotisations'),
+        NavigationDestination(icon: Icon(Icons.volunteer_activism_outlined), label: 'Collectes'),
       ],
     ),
     floatingActionButton: FloatingActionButton.small(

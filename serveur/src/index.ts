@@ -79,6 +79,7 @@ import {
 import { calculerFrais, type LigneFrais } from './frais.ts';
 import {
   demanderDepotMobileMoney,
+  contribuerCollecteDepuisEpargne,
   demanderRetraitMobileMoney,
   deposerEspecesGuichet,
   ErreurRegistre,
@@ -133,6 +134,20 @@ import {
   validerPin,
 } from './securiteClient.ts';
 import { mouvementTontine, paiementsTontine, type PaiementTontine } from './tontines.ts';
+import { retirerCollecteVersEpargne, soldeCollecte } from './collectes.ts';
+import {
+  collecteOuverte,
+  commissionRetrait,
+  ErreurCollecte,
+  exigerMontantContribution,
+  idCollecte,
+  idRetrait,
+  retraitEnCours,
+  validerNouvelleCollecte,
+  type CollecteDoc,
+  type RetraitDoc,
+  type ValidationRetrait,
+} from './collecteClient.ts';
 import {
   actionsAutomatiques,
   idTontine,
@@ -2213,6 +2228,415 @@ export const onDossierKycValide = onDocumentUpdated('dossiers_kyc/{dossierId}', 
   }
 });
 
+// ---------------------------------------------------------------- Collectes du client
+// [COT-01..06, RG-05, RG-07] Un client vérifié crée une collecte (mariage, deuil, église…) : il en
+// est le trésorier et désigne un validateur, client vérifié du même EMF. Les proches contribuent
+// depuis leur épargne avec le code d'invitation. Un retrait est demandé par le trésorier et approuvé
+// par le validateur ; au-delà du seuil de double validation de l'EMF, l'EMF approuve aussi (même
+// circuit que les retraits mobile money). L'argent va sur l'épargne du trésorier, moins la commission.
+
+/** Participer aux collectes : droit de l'offre Gratuit (refusé seulement s'il est explicitement retiré). */
+async function exigerDroitCollecte(): Promise<void> {
+  const offre = await getFirestore().collection('offres').where('code', '==', 'GRATUIT').limit(1).get();
+  if (offre.docs[0]?.data().droits?.PARTICIPER_COLLECTE === false) {
+    throw new HttpsError('failed-precondition', 'Votre offre ne permet pas de participer aux collectes.');
+  }
+}
+
+async function tauxCommissionCollecte(emfId: string, aujourdhui: string): Promise<number> {
+  const r = await getFirestore().collection('regles_commission').where('type', '==', 'RETRAIT_COLLECTE').get();
+  return tauxCommission(r.docs.map((d) => d.data() as RegleCommission), emfId, aujourdhui, 'RETRAIT_COLLECTE');
+}
+
+function exigerCollecteId(v: unknown): string {
+  if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{3,64}$/.test(v)) throw new HttpsError('invalid-argument', 'Collecte manquante.');
+  return v;
+}
+
+/** Collecte dont ce client est membre (trésorier, validateur ou contributeur), dans son EMF. */
+async function collecteDuClient(id: string, a: ClientActif): Promise<CollecteDoc> {
+  const c = (await getFirestore().doc(`collectes/${id}`).get()).data() as CollecteDoc | undefined;
+  if (!c || c.emf_id !== a.emfId || !c.membres_uids.includes(a.c.uid)) throw new HttpsError('not-found', 'Collecte introuvable.');
+  return c;
+}
+
+async function collecteParCode(code: string, emfId: string): Promise<{ id: string; c: CollecteDoc }> {
+  const r = await getFirestore().collection('collectes').where('code_invitation', '==', code).limit(1).get();
+  const d = r.docs[0];
+  const c = d?.data() as CollecteDoc | undefined;
+  if (!d || !c || c.emf_id !== emfId) throw new HttpsError('not-found', 'Aucune collecte avec ce code dans votre établissement.');
+  return { id: d.id, c };
+}
+
+const maintenantIso = () => new Date().toISOString();
+
+/**
+ * Retrait transmis à l'EMF : recopie la décision de l'établissement (payé, refusé, demande expirée)
+ * sur le retrait, lu par les membres et par le portail.
+ */
+async function suivreRetrait(collecteId: string, id: string, r: RetraitDoc): Promise<RetraitDoc> {
+  if (r.statut !== 'VALIDE' || !r.validation_emf_id) return r;
+  const v = (await getFirestore().doc(`validations/${r.validation_emf_id}`).get()).data();
+  if (!v) return r;
+  let maj: Partial<RetraitDoc> | null = null;
+  if (v.execution?.statut === 'EXECUTE') maj = { statut: 'EXECUTE', operation_id: v.execution.operation_id ?? null };
+  else if (v.execution?.statut === 'ECHEC') maj = { statut: 'REJETE', motif_rejet: `Paiement impossible : ${v.execution.message ?? 'erreur du registre'}` };
+  else if (v.statut === 'REJETEE') maj = { statut: 'REJETE', motif_rejet: `Refusé par l’établissement${v.motif_rejet ? ` : ${v.motif_rejet}` : '.'}` };
+  else if (v.statut === 'EN_ATTENTE' && v.expire_le instanceof Timestamp && v.expire_le.toMillis() <= Date.now()) {
+    maj = { statut: 'REJETE', motif_rejet: 'L’établissement n’a pas répondu dans les 48 heures : demandez un nouveau retrait.' };
+  }
+  if (!maj) return r;
+  await getFirestore().doc(`collectes/${collecteId}/retraits/${id}`).update({ ...maj, maj_le: FieldValue.serverTimestamp() });
+  return { ...r, ...maj };
+}
+
+type RoleCollecte = 'TRESORIER' | 'VALIDATEUR' | 'CONTRIBUTEUR';
+
+/** Ce que l'application montre d'une collecte à ce client. */
+async function vueCollecte(id: string, c: CollecteDoc, uid: string) {
+  const ref = getFirestore().doc(`collectes/${id}`);
+  const [contribs, retraitsSnap] = await Promise.all([
+    ref.collection('contributions').orderBy('date', 'desc').get(),
+    ref.collection('retraits').orderBy('date', 'desc').get(),
+  ]);
+  const retraits = await Promise.all(retraitsSnap.docs.map(async (d) => ({ id: d.id, r: await suivreRetrait(id, d.id, d.data() as RetraitDoc) })));
+  const solde = registreConfigure() ? await soldeCollecte(await registre(), c.emf_id, id) : 0;
+  const enCours = retraits.some((x) => retraitEnCours(x.r));
+  // Collecte clôturée dont le dernier retrait a vidé le compte : soldée.
+  if (c.statut === 'CLOTUREE' && solde === 0 && !enCours) {
+    await ref.update({ statut: 'SOLDEE', updated_at: FieldValue.serverTimestamp() });
+    c = { ...c, statut: 'SOLDEE' };
+  }
+  const role: RoleCollecte = c.tresorier.uid === uid ? 'TRESORIER' : c.validateur.uid === uid ? 'VALIDATEUR' : 'CONTRIBUTEUR';
+  const responsable = role !== 'CONTRIBUTEUR';
+  // Les responsables voient toujours tout ; les contributeurs, selon le choix du créateur [COT-03].
+  const voitMontants = responsable || c.afficher_montants;
+  const liste = contribs.docs.map((d) => d.data() as { contributeur_uid: string | null; nom: string; montant: number; date: string; anonyme: boolean });
+  const total = liste.reduce((s, x) => s + x.montant, 0);
+  const jour = aujourdhuiBrazzaville();
+  return {
+    id,
+    titre: c.titre,
+    description: c.description,
+    categorie: c.categorie,
+    statut: c.statut,
+    ouverte: collecteOuverte(c, jour),
+    createur_nom: c.createur_nom,
+    tresorier: c.tresorier.nom,
+    validateur: c.validateur.nom,
+    role,
+    montant_objectif: c.montant_objectif,
+    date_cloture: c.date_cloture,
+    afficher_montants: c.afficher_montants,
+    code_invitation: c.code_invitation,
+    taux_commission: c.taux_commission,
+    total: voitMontants ? total : null,
+    progression: voitMontants && c.montant_objectif ? Math.min(100, Math.round((total / c.montant_objectif) * 100)) : null,
+    solde: responsable ? solde : null,
+    nb_contributeurs: new Set(liste.map((x) => x.contributeur_uid ?? x.nom)).size,
+    mes_contributions: liste.filter((x) => x.contributeur_uid === uid).reduce((s, x) => s + x.montant, 0),
+    contributions: (voitMontants ? liste : liste.filter((x) => x.contributeur_uid === uid)).slice(0, 100).map((x) => ({
+      // Contribution anonyme : le nom n'est montré qu'à son auteur (l'EMF le voit dans le portail).
+      nom: x.anonyme && x.contributeur_uid !== uid ? 'Anonyme' : x.nom,
+      montant: x.montant,
+      date: x.date,
+      moi: x.contributeur_uid === uid,
+      anonyme: x.anonyme,
+    })),
+    retraits: retraits.map(({ id: rid, r }) => ({
+      id: rid,
+      montant: r.montant,
+      commission: r.commission,
+      motif: r.motif,
+      beneficiaire: r.beneficiaire,
+      statut: r.statut,
+      date: r.date,
+      motif_rejet: r.motif_rejet ?? null,
+      validations: r.validations.map((v) => ({ nom: v.nom, role: v.role, date: v.date })),
+      attente_emf: r.statut === 'VALIDE',
+      a_decider: role === 'VALIDATEUR' && r.statut === 'VALIDE_TRESORIER',
+    })),
+    peut_retirer: role === 'TRESORIER' && (c.statut === 'OUVERTE' || c.statut === 'CLOTUREE') && solde > 0 && !enCours,
+    peut_cloturer: role === 'TRESORIER' && c.statut === 'OUVERTE' && !enCours,
+  };
+}
+
+async function vueCollectePour(id: string, uid: string) {
+  const c = (await getFirestore().doc(`collectes/${id}`).get()).data() as CollecteDoc;
+  return vueCollecte(id, c, uid);
+}
+
+export const clientCollectes = appel(async (req) => {
+  const a = await lireClientActif(req);
+  const snap = await getFirestore().collection('collectes').where('membres_uids', 'array-contains', a.c.uid).get();
+  const vues = await Promise.all(snap.docs.filter((d) => d.data().emf_id === a.emfId).map((d) => vueCollecte(d.id, d.data() as CollecteDoc, a.c.uid)));
+  const ordre = { OUVERTE: 0, CLOTUREE: 1, SOLDEE: 2, ANNULEE: 3 } as const;
+  vues.sort((x, y) => ordre[x.statut] - ordre[y.statut] || x.titre.localeCompare(y.titre, 'fr'));
+  return { collectes: vues };
+});
+
+export const clientCreerCollecte = appel(async (req) => {
+  const jour = aujourdhuiBrazzaville();
+  const v = validerNouvelleCollecte(req.data ?? {}, jour);
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  await exigerDroitCollecte();
+  const id = idCollecte(a.c.uid, v.reference);
+  const db = getFirestore();
+  const ref = db.doc(`collectes/${id}`);
+  if ((await ref.get()).exists) return vueCollectePour(id, a.c.uid);
+  if (v.validateur_telephone === a.c.telephone) throw new ErreurCollecte('Le validateur doit être une autre personne que vous : chaque retrait est approuvé par deux personnes.');
+  const trouve = await db.collection('utilisateurs').where('telephone', '==', telephoneLisible(v.validateur_telephone)).limit(5).get();
+  const val = trouve.docs.find((d) => d.data().emf_id === a.emfId);
+  if (!val) throw new ErreurCollecte('Aucun client de votre établissement avec ce numéro. Le validateur doit avoir un compte NTÊMO Fin.');
+  const fv = val.data();
+  if (Number(fv.niveau_kyc ?? 0) < 2 || ['BLOQUE', 'SUSPENDU', 'CLOTURE'].includes(fv.statut)) {
+    throw new ErreurCollecte('Le validateur doit avoir fait vérifier son identité par l’établissement.');
+  }
+  const nom = nomFiche(a.fiche);
+  let code = nouveauCode();
+  for (let i = 0; i < 5 && !(await db.collection('collectes').where('code_invitation', '==', code).limit(1).get()).empty; i++) code = nouveauCode();
+  const c: CollecteDoc = {
+    emf_id: a.emfId,
+    titre: v.titre,
+    description: v.description,
+    categorie: v.categorie,
+    createur_uid: a.c.uid,
+    createur_nom: nom,
+    montant_objectif: v.montant_objectif,
+    date_cloture: v.date_cloture,
+    afficher_montants: v.afficher_montants,
+    taux_commission: await tauxCommissionCollecte(a.emfId, jour),
+    code_invitation: code,
+    reference_creation: v.reference,
+    statut: 'OUVERTE',
+    tresorier: { uid: a.c.uid, nom },
+    validateur: { uid: val.id, nom: nomFiche(fv) },
+    membres_uids: [a.c.uid, val.id],
+  };
+  try {
+    await ref.create({ ...c, created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp() });
+    await journalArgent(a, 'CLIENT_COLLECTE_CREEE', id, { titre: v.titre, categorie: v.categorie, objectif: v.montant_objectif, validateur: val.id }, 'COLLECTE');
+  } catch (e) {
+    if ((e as { code?: number }).code !== 6) throw e;
+  }
+  return vueCollectePour(id, a.c.uid);
+});
+
+/** Collecte à partir de son code, avant de contribuer. */
+export const clientApercuCollecte = appel(async (req) => {
+  const code = normaliserCode(req.data?.code);
+  const a = await lireClientActif(req);
+  const { id, c } = await collecteParCode(code, a.emfId);
+  const total = c.afficher_montants
+    ? (await getFirestore().collection(`collectes/${id}/contributions`).get()).docs.reduce((s, d) => s + Number(d.data().montant ?? 0), 0)
+    : null;
+  return {
+    id,
+    titre: c.titre,
+    description: c.description,
+    categorie: c.categorie,
+    createur_nom: c.createur_nom,
+    tresorier: c.tresorier.nom,
+    statut: c.statut,
+    ouverte: collecteOuverte(c, aujourdhuiBrazzaville()),
+    montant_objectif: c.montant_objectif,
+    date_cloture: c.date_cloture,
+    total,
+    progression: total !== null && c.montant_objectif ? Math.min(100, Math.round((total / c.montant_objectif) * 100)) : null,
+    deja_membre: c.membres_uids.includes(a.c.uid),
+  };
+});
+
+/** Contribution depuis l'épargne [COT-02] : avec le code (première fois) ou depuis la collecte. */
+export const clientContribuer = appel(async (req) => {
+  const reference = exigerReference(req.data?.reference);
+  const montant = exigerMontantContribution(req.data?.montant);
+  const a = await lireClientActif(req);
+  const compte = exigerCompteUtilisable(a);
+  await exigerDroitCollecte();
+  const { id, c } = req.data?.code !== undefined
+    ? await collecteParCode(normaliserCode(req.data.code), a.emfId)
+    : await (async () => {
+        const id = exigerCollecteId(req.data?.collecte_id);
+        return { id, c: await collecteDuClient(id, a) };
+      })();
+  if (!collecteOuverte(c, aujourdhuiBrazzaville())) throw new ErreurCollecte('Cette collecte ne reçoit plus de contributions.');
+  await exigerPin(a, req.data);
+  const { operation, deja } = await contribuerCollecteDepuisEpargne(await registre(), {
+    reference: `app-col-${a.c.uid}-${reference}`,
+    emfId: a.emfId,
+    collecteId: id,
+    compteClientId: compte.id,
+    montant,
+    initiateur: { type: 'UTILISATEUR', id: a.c.uid },
+    canal: 'APP',
+  });
+  const db = getFirestore();
+  // Reflet lu par les membres et par le portail (l'identifiant est celui de l'opération : pas de doublon).
+  await db.doc(`collectes/${id}/contributions/${operation.id}`).set(
+    { contributeur_uid: a.c.uid, nom: nomFiche(a.fiche), montant, date: maintenantIso(), anonyme: req.data?.anonyme === true, operation_id: operation.id },
+    { merge: true },
+  );
+  if (!c.membres_uids.includes(a.c.uid)) await db.doc(`collectes/${id}`).update({ membres_uids: FieldValue.arrayUnion(a.c.uid), updated_at: FieldValue.serverTimestamp() });
+  if (!deja) await journalArgent(a, 'CLIENT_COLLECTE_CONTRIBUTION', operation.id, { collecte_id: id, montant }, 'OPERATION');
+  return vueCollectePour(id, a.c.uid);
+});
+
+/** Le trésorier demande un retrait vers son épargne [COT-04, RG-07]. */
+export const clientDemanderRetrait = appel(async (req) => {
+  const id = exigerCollecteId(req.data?.collecte_id);
+  const reference = exigerReference(req.data?.reference);
+  const montant = exigerMontantContribution(req.data?.montant);
+  const motif = texte(req.data?.motif, 120);
+  if (!motif || motif.length < 3) throw new ErreurCollecte('Indiquez le motif du retrait (3 caractères au moins).');
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  const c = await collecteDuClient(id, a);
+  if (c.tresorier.uid !== a.c.uid) throw new HttpsError('permission-denied', 'Seul le trésorier de la collecte demande un retrait.');
+  if (c.statut !== 'OUVERTE' && c.statut !== 'CLOTUREE') throw new ErreurCollecte('Cette collecte est terminée.');
+  const db = getFirestore();
+  const rid = idRetrait(id, reference);
+  const ref = db.doc(`collectes/${id}/retraits/${rid}`);
+  if ((await ref.get()).exists) return vueCollectePour(id, a.c.uid);
+  const enCours = (await db.collection(`collectes/${id}/retraits`).where('statut', 'in', ['DEMANDE', 'VALIDE_TRESORIER', 'VALIDE']).limit(1).get());
+  if (!enCours.empty) throw new ErreurCollecte('Un retrait attend déjà sa validation : attendez la décision avant d’en demander un autre.');
+  const commission = commissionRetrait(montant, c.taux_commission);
+  const solde = await soldeCollecte(await registre(), a.emfId, id);
+  if (montant + commission > solde) {
+    throw new ErreurCollecte(`La collecte a ${solde.toLocaleString('fr-FR')} FCFA : avec la commission de ${c.taux_commission} %, ce retrait demande ${(montant + commission).toLocaleString('fr-FR')} FCFA.`);
+  }
+  await exigerPin(a, req.data);
+  const date = maintenantIso();
+  const r: RetraitDoc = {
+    montant,
+    commission,
+    montant_brut: montant + commission,
+    motif,
+    beneficiaire: c.tresorier.nom,
+    beneficiaire_uid: a.c.uid,
+    statut: 'VALIDE_TRESORIER',
+    validations: [{ uid: a.c.uid, nom: c.tresorier.nom, role: 'TRESORIER', date }],
+    date,
+    reference: `app-colret-${rid}`,
+    validation_emf_id: null,
+    operation_id: null,
+    motif_rejet: null,
+  };
+  try {
+    await ref.create({ ...r, cree_le: FieldValue.serverTimestamp() });
+    await journalArgent(a, 'CLIENT_COLLECTE_RETRAIT_DEMANDE', rid, { collecte_id: id, montant, commission, motif }, 'COLLECTE');
+  } catch (e) {
+    if ((e as { code?: number }).code !== 6) throw e;
+  }
+  return vueCollectePour(id, a.c.uid);
+});
+
+/**
+ * Le validateur approuve (code PIN) ou refuse le retrait demandé par le trésorier. Approuvé : payé
+ * tout de suite, ou transmis à l'EMF au-delà de son seuil de double validation.
+ */
+export const clientDeciderRetrait = appel(async (req) => {
+  const id = exigerCollecteId(req.data?.collecte_id);
+  const rid = texte(req.data?.retrait_id, 40);
+  if (!rid || !/^ret-[0-9a-f]{16}$/.test(rid)) throw new HttpsError('invalid-argument', 'Retrait manquant.');
+  const approuver = req.data?.approuver === true;
+  const a = await lireClientActif(req);
+  const c = await collecteDuClient(id, a);
+  if (c.validateur.uid !== a.c.uid) throw new HttpsError('permission-denied', 'Seul le validateur de la collecte décide des retraits.');
+  const db = getFirestore();
+  const ref = db.doc(`collectes/${id}/retraits/${rid}`);
+  const r0 = (await ref.get()).data() as RetraitDoc | undefined;
+  if (!r0) throw new HttpsError('not-found', 'Retrait introuvable.');
+  if (r0.statut !== 'VALIDE_TRESORIER') throw new ErreurCollecte('Ce retrait a déjà été traité.');
+
+  if (!approuver) {
+    const motif = texte(req.data?.motif, 200);
+    if (!motif || motif.length < 3) throw new ErreurCollecte('Indiquez pourquoi vous refusez ce retrait.');
+    await db.runTransaction(async (t) => {
+      const x = (await t.get(ref)).data() as RetraitDoc;
+      if (x.statut !== 'VALIDE_TRESORIER') throw new ErreurCollecte('Ce retrait a déjà été traité.');
+      t.update(ref, { statut: 'REJETE', motif_rejet: `Refusé par ${c.validateur.nom} : ${motif}`, maj_le: FieldValue.serverTimestamp() });
+    });
+    await journalArgent(a, 'CLIENT_COLLECTE_RETRAIT_REFUSE', rid, { collecte_id: id, motif }, 'COLLECTE');
+    return vueCollectePour(id, a.c.uid);
+  }
+
+  await exigerPin(a, req.data);
+  const validation: ValidationRetrait = { uid: a.c.uid, nom: c.validateur.nom, role: 'VALIDATEUR', date: maintenantIso() };
+  const seuil = (await db.doc(`emf/${a.emfId}`).get()).data()?.parametres?.seuil_retrait_double_validation;
+  const versEmf = exigeDoubleValidation(r0.montant_brut, seuil);
+  const validationId = `colret-${rid}`;
+  // Deux personnes distinctes ont validé (RG-07) : on passe à « VALIDE » d'un seul coup (pas de double décision).
+  await db.runTransaction(async (t) => {
+    const x = (await t.get(ref)).data() as RetraitDoc;
+    if (x.statut !== 'VALIDE_TRESORIER') throw new ErreurCollecte('Ce retrait a déjà été traité.');
+    t.update(ref, { statut: 'VALIDE', validations: [...x.validations, validation], validation_emf_id: versEmf ? validationId : null, maj_le: FieldValue.serverTimestamp() });
+  });
+  if (versEmf) {
+    await db.doc(`validations/${validationId}`).set({
+      emf_id: a.emfId,
+      type: 'RETRAIT_COLLECTE',
+      statut: 'EN_ATTENTE',
+      montant: r0.montant_brut,
+      objet: {
+        collecte_id: id,
+        collecte_titre: c.titre,
+        retrait_id: rid,
+        beneficiaire: c.tresorier.nom,
+        beneficiaire_uid: r0.beneficiaire_uid,
+        commission: r0.commission,
+        reference: r0.reference,
+        validations_groupe: [`${c.tresorier.nom} (trésorier)`, `${c.validateur.nom} (validateur)`],
+        motif: r0.motif,
+      },
+      demandeur: { type: 'CLIENT', uid: c.tresorier.uid, nom: c.tresorier.nom },
+      signatures_requises: 1,
+      approbateurs: [],
+      signatures: {},
+      created_at: FieldValue.serverTimestamp(),
+      expire_le: Timestamp.fromMillis(Date.now() + 48 * 3_600_000),
+    });
+    await journalArgent(a, 'CLIENT_COLLECTE_RETRAIT_A_VALIDER', rid, { collecte_id: id, montant: r0.montant_brut, seuil }, 'COLLECTE');
+    return vueCollectePour(id, a.c.uid);
+  }
+  try {
+    const { operation } = await retirerCollecteVersEpargne(await registre(), {
+      reference: r0.reference,
+      emfId: a.emfId,
+      collecteId: id,
+      beneficiaireUid: r0.beneficiaire_uid,
+      montant: r0.montant_brut,
+      commission: r0.commission,
+      initiateur: { type: 'UTILISATEUR', id: a.c.uid },
+    });
+    await ref.update({ statut: 'EXECUTE', operation_id: operation.id, maj_le: FieldValue.serverTimestamp() });
+    await journalArgent(a, 'CLIENT_COLLECTE_RETRAIT_PAYE', operation.id, { collecte_id: id, retrait_id: rid, montant: r0.montant, commission: r0.commission }, 'OPERATION');
+  } catch (e) {
+    const message = e instanceof ErreurRegistre ? e.message : 'erreur du registre';
+    await ref.update({ statut: 'REJETE', motif_rejet: `Paiement impossible : ${message}`, maj_le: FieldValue.serverTimestamp() });
+    throw e;
+  }
+  return vueCollectePour(id, a.c.uid);
+});
+
+/** Le trésorier clôt la collecte : plus de contributions ; les retraits restent possibles jusqu'à 0. */
+export const clientCloturerCollecte = appel(async (req) => {
+  const id = exigerCollecteId(req.data?.collecte_id);
+  const a = await lireClientActif(req);
+  const c = await collecteDuClient(id, a);
+  if (c.tresorier.uid !== a.c.uid) throw new HttpsError('permission-denied', 'Seul le trésorier clôt la collecte.');
+  if (c.statut !== 'OUVERTE') throw new ErreurCollecte('Cette collecte est déjà close.');
+  const db = getFirestore();
+  const enCours = await db.collection(`collectes/${id}/retraits`).where('statut', 'in', ['DEMANDE', 'VALIDE_TRESORIER', 'VALIDE']).limit(1).get();
+  if (!enCours.empty) throw new ErreurCollecte('Un retrait attend sa validation : attendez la décision avant de clore.');
+  const [solde, contribs] = await Promise.all([soldeCollecte(await registre(), a.emfId, id), db.collection(`collectes/${id}/contributions`).limit(1).get()]);
+  const statut = contribs.empty ? 'ANNULEE' : solde === 0 ? 'SOLDEE' : 'CLOTUREE';
+  await db.doc(`collectes/${id}`).update({ statut, cloturee_le: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp() });
+  await journalArgent(a, 'CLIENT_COLLECTE_CLOSE', id, { statut, solde }, 'COLLECTE');
+  return vueCollectePour(id, a.c.uid);
+});
+
 /** Exécute dans le registre financier une demande à double validation dès qu'elle est approuvée. */
 export const onValidationApprouvee = onDocumentUpdated('validations/{validationId}', async (event) => {
   const avant = event.data?.before.data();
@@ -2242,6 +2666,11 @@ export const onValidationApprouvee = onDocumentUpdated('validations/{validationI
         execute_le: FieldValue.serverTimestamp(),
       },
     });
+    // Retrait de collecte demandé depuis l'application : payé, visible aussitôt par les membres.
+    const objet = apres.objet as { collecte_id?: string; retrait_id?: string } | undefined;
+    if (type === 'RETRAIT_COLLECTE' && objet?.collecte_id && objet.retrait_id) {
+      await db.doc(`collectes/${objet.collecte_id}/retraits/${objet.retrait_id}`).update({ statut: 'EXECUTE', operation_id: res.operation_id, maj_le: FieldValue.serverTimestamp() });
+    }
     await db.collection('journal_audit').add({
       horodatage: FieldValue.serverTimestamp(),
       acteur_type: 'SYSTEME',

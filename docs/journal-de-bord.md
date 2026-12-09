@@ -1460,9 +1460,42 @@ Les fonctions exigent désormais le code PIN pour les retraits, cotisations et g
 2. **Puis l'application.** Sur Android, elle utilise maintenant le thème AppCompat et la permission d'empreinte ; sur iOS, le texte de Face ID est ajouté.
 
 ### Plus tard
-- Code PIN pour les contributions et les retraits de collectes (lot suivant).
+- ~~Code PIN pour les contributions et les retraits de collectes~~ : fait au lot 6.
 - Déblocage par l'agence depuis le portail EMF, après 5 erreurs d'identité.
 - Notification (SMS ou push) au client quand un nouvel appareil se connecte.
+
+---
+
+## L'application mobile, lot 6 : les collectes (09/12/2026)
+
+L'onglet « Collectes » remplace « Cotisations » (COT-01 à COT-06). Une collecte réunit de l'argent pour un événement (mariage, deuil, projet…) ; elle est tenue par un **trésorier** (son créateur) et un **validateur** qu'il choisit.
+
+### Ce qui change pour le client
+- **Créer une collecte** : tout client vérifié peut le faire, sauf si son offre l'interdit (droit « participer aux collectes » désactivé). Titre, catégorie, description, objectif et date de clôture facultatifs, et le **numéro du validateur** : un client vérifié du même établissement, autre que le trésorier. Le trésorier choisit aussi si le total est visible des contributeurs.
+- **Code à partager** (8 caractères) : les proches le saisissent dans « Contribuer avec un code », voient la collecte, puis versent depuis leur épargne avec leur **code PIN**. Ils peuvent rester anonymes pour les autres membres.
+- **Retrait** : le trésorier demande un montant (code PIN) ; il est versé sur **son épargne**, la commission de l'établissement est prélevée en plus sur la collecte. Le validateur voit « N retrait(s) à valider », puis approuve (code PIN) ou refuse avec un motif. Un seul retrait en cours à la fois.
+- **Au-delà du seuil de double validation de l'établissement**, l'approbation du validateur ne suffit pas : la demande part dans « Validations » du portail EMF (expire après 48 h). L'argent n'est versé qu'après la signature de l'EMF ; un refus ou une expiration annule le retrait.
+- **Clôture** par le trésorier : plus de contributions ; la collecte passe « Soldée » quand tout a été retiré.
+
+### Comment c'est protégé
+- L'argent ne quitte jamais le registre financier : chaque collecte a son compte de groupe, alimenté depuis l'épargne des contributeurs et vidé vers l'épargne du trésorier (opération `RETRAIT_COLLECTE`, commission en produits de l'établissement).
+- Le serveur vérifie les rôles, les soldes, le code PIN et l'unicité des opérations (référence de l'application). Un contributeur ne voit ni le solde ni les retraits ; il ne voit le total que si le trésorier l'a permis.
+- Journal d'audit pour la création, les contributions, les demandes et décisions de retrait, la clôture.
+- Les collectes créées dans l'application sont aussi celles du portail EMF (même modèle de données).
+
+### Tests
+- Serveur : règles de saisie, identifiants, commission, mouvements dans le registre (`collectes.test.ts`) ; 142 tests au total.
+- Application : 8 tests (fiche selon le rôle, retrait à valider, maximum avec la commission, solde insuffisant, formulaire de création).
+- Parcours `parcours-collectes-mobile.mjs` (appels de l'application) : création et refus, contributions avec code PIN, anonymat, refus et paiement d'un retrait, double validation par l'EMF (approbation et refus), clôture puis « Soldée », total masqué, journal d'audit.
+- Parcours `parcours-collectes-app.mjs` (vraie application) : Awa crée la collecte, Dan contribue avec le code, Awa demande un retrait, Ben l'approuve ; 24 800 FCFA restent dans la collecte.
+
+### Ce que le test a révélé
+- **Une fiche rouverte affichait d'anciens montants** si la liste n'avait pas fini de se recharger : la fiche se met maintenant à jour dès son ouverture.
+- **Le champ « Numéro du validateur » faisait échouer l'arbre d'accessibilité** (lecteur d'écran) à cause de son préfixe +242. Corrigé ; un test le vérifie.
+
+### Mise en ligne
+1. **Les fonctions** : les 7 nouvelles (`clientCollectes`, `clientCreerCollecte`, `clientApercuCollecte`, `clientContribuer`, `clientDemanderRetrait`, `clientDeciderRetrait`, `clientCloturerCollecte`) et `onValidationApprouvee` (modifiée).
+2. **Puis l'application.**
 
 ---
 
@@ -1546,6 +1579,8 @@ node parcours-coffres-mobile.mjs  # coffres : création, limite, blocage, déblo
 node parcours-tontines-mobile.mjs # tontines : offre, code, membres, garanties, cotisations, retards, fin de cycle
 node parcours-tontines-app.mjs    # tontines dans la vraie application : cotiser, rejoindre avec un code, accepter
 node parcours-securite-mobile.mjs # sécurité du compte : code PIN, empreinte, appareils, blocage, réinitialisation
+node parcours-collectes-mobile.mjs # collectes : création, code, contributions, retraits, double validation, clôture
+node parcours-collectes-app.mjs    # collectes dans la vraie application : créer, contribuer, demander et approuver un retrait
 # Enfin, après avoir rechargé les données (registre et émulateurs) : il attend les premiers numéros d'avoir
 node parcours-reglement-avoirs.mjs
 ```

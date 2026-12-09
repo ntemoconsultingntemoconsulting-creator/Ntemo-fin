@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/argent.dart';
 import '../models/client.dart';
+import '../models/collecte.dart';
 import '../models/securite.dart';
 import '../models/tontine.dart';
 import 'environnement.dart';
@@ -232,6 +233,58 @@ class ClientService {
   Future<Tontine> cotiser(String tontineId, PreuvePin preuve) => _tontine('clientCotiser', {'tontine_id': tontineId, ...preuve.donnees});
 
   Future<void> quitterTontine(String tontineId) => _appeler('clientQuitterTontine', {'tontine_id': tontineId});
+
+  // ---------- Collectes ----------
+
+  Future<List<Collecte>> collectes() async =>
+      ((await _appeler('clientCollectes'))['collectes'] as List).map((c) => Collecte.depuis(Map<String, dynamic>.from(c as Map))).toList();
+
+  Future<Collecte> _collecte(String nom, Map<String, dynamic> donnees) async => Collecte.depuis(await _appeler(nom, donnees));
+
+  Future<Collecte> creerCollecte({
+    required String reference,
+    required String titre,
+    String? description,
+    required String categorie,
+    int? objectif,
+    DateTime? dateCloture,
+    required bool afficherMontants,
+    required String validateurTelephone,
+  }) =>
+      _collecte('clientCreerCollecte', {
+        'reference': reference,
+        'titre': titre,
+        'description': description,
+        'categorie': categorie,
+        'montant_objectif': objectif,
+        'date_cloture': dateCloture == null ? null : jourIso(dateCloture),
+        'afficher_montants': afficherMontants,
+        'validateur_telephone': validateurTelephone,
+      });
+
+  Future<ApercuCollecte> apercuCollecte(String code) async => ApercuCollecte.depuis(await _appeler('clientApercuCollecte', {'code': code}));
+
+  /// Contribution depuis l'épargne : avec le [code] (première fois) ou depuis la collecte ([collecteId]).
+  Future<Collecte> contribuer({required String reference, String? code, String? collecteId, required int montant, required bool anonyme, required PreuvePin preuve}) =>
+      _collecte('clientContribuer', {
+        'reference': reference,
+        'code': ?code,
+        'collecte_id': ?collecteId,
+        'montant': montant,
+        'anonyme': anonyme,
+        ...preuve.donnees,
+      });
+
+  Future<Collecte> demanderRetraitCollecte({required String collecteId, required String reference, required int montant, required String motif, required PreuvePin preuve}) =>
+      _collecte('clientDemanderRetrait', {'collecte_id': collecteId, 'reference': reference, 'montant': montant, 'motif': motif, ...preuve.donnees});
+
+  Future<Collecte> approuverRetrait({required String collecteId, required String retraitId, required PreuvePin preuve}) =>
+      _collecte('clientDeciderRetrait', {'collecte_id': collecteId, 'retrait_id': retraitId, 'approuver': true, ...preuve.donnees});
+
+  Future<Collecte> refuserRetrait({required String collecteId, required String retraitId, required String motif}) =>
+      _collecte('clientDeciderRetrait', {'collecte_id': collecteId, 'retrait_id': retraitId, 'approuver': false, 'motif': motif});
+
+  Future<Collecte> cloturerCollecte(String collecteId) => _collecte('clientCloturerCollecte', {'collecte_id': collecteId});
 
   // ---------- Sécurité du compte : PIN, empreinte, appareils ----------
 

@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import { exigerEmulateurs } from './garde.mjs';
+import { ouvrirApp as ouvrirApp_ } from './outils-app.mjs';
 import { clientVerifie, FIRESTORE, jour, json, ok, owner, P, reference, reussir, verifier } from './outils-client.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
@@ -50,87 +51,7 @@ try {
   ok(`préparation : « Tontine des voisines » démarrée (Awa, Ben, Clé ; 1er tour dans 3 jours) ; « Tontine du quartier » créée par Ben (code ${quartier.code_invitation})`);
 
   // ---------- Pilotage de l'application ----------
-  async function ouvrirApp(client) {
-    const app = await (await browser.createBrowserContext()).newPage();
-    await app.setViewport({ width: 412, height: 860 });
-    const bruit = (t) => t.includes('WebGL') || t.includes('keyboard_binding') || t.includes('status of 501');
-    app.on('console', (m) => m.type() === 'error' && !bruit(m.text()) && erreurs.push(`${client.prenom} : ${m.text().slice(0, 300)}`));
-    app.on('pageerror', (e) => !bruit(String(e)) && erreurs.push(`${client.prenom} : ${String(e).slice(0, 300)}`));
-    const accessibilite = async () => {
-      await app.evaluate(() => document.querySelector('flt-semantics-placeholder')?.click());
-      await pause(500);
-    };
-    const visible = (t, timeout = 20000) =>
-      app.waitForFunction(
-        (x) => [...document.querySelectorAll('flt-semantics')].some((e) => (e.textContent || '').includes(x) || (e.getAttribute('aria-label') || '').includes(x)),
-        { timeout },
-        t,
-      );
-    const bouton = async (libelle, rang = 1) => {
-      let n = 0;
-      for (const h of await app.$$('flt-semantics[role=button], flt-semantics[role=checkbox], flt-semantics[role=tab], flt-semantics[flt-tappable]')) {
-        const t = await h.evaluate((e) => (e.getAttribute('aria-label') || e.textContent || '').trim());
-        if ((t === libelle || t.startsWith(libelle)) && ++n === rang) return h;
-      }
-      throw new Error(`bouton introuvable : ${libelle}`);
-    };
-    const clic = async (libelle, rang) => {
-      await (await bouton(libelle, rang)).evaluate((e) => { e.scrollIntoView({ block: 'center' }); e.click(); });
-      await pause(600);
-    };
-    const taper = async (texte) => {
-      for (const c of texte) {
-        await app.keyboard.sendCharacter(c);
-        await pause(10);
-      }
-    };
-    const saisir = async (libelle, valeur) => {
-      const h = await app.waitForSelector(`input[aria-label^="${libelle}"]`, { timeout: 10000 });
-      await h.evaluate((e) => e.scrollIntoView({ block: 'center' }));
-      await h.click();
-      await pause(150);
-      await taper(valeur);
-      await pause(200);
-    };
-    const capture = (nom) => app.screenshot({ path: `${OUT}tontines-app-${nom}.png` });
-    // Pavé du code PIN : chaque chiffre est un bouton (libellé exact).
-    const pin = async (code = client.preuve.pin) => {
-      for (const c of code) {
-        const h = await app.waitForSelector(`::-p-xpath(//flt-semantics[@role="button" and (normalize-space(.)="${c}" or @aria-label="${c}")])`, { timeout: 10000 });
-        await h.evaluate((e) => e.click());
-        await pause(150);
-      }
-      await pause(1200);
-    };
-    // Ouverture (ou retour après rechargement) : l'application demande le code PIN.
-    const deverrouiller = async () => {
-      await visible('Saisissez votre code PIN', 30000);
-      await accessibilite();
-      await pin();
-    };
-
-    await app.goto(APP, { waitUntil: 'networkidle0', timeout: 120000 });
-    await pause(2500);
-    await accessibilite();
-    await visible('Ouvrir votre compte en 3 étapes');
-    await clic('J’ai déjà un compte');
-    await accessibilite();
-    await visible('MODE TEST', 10000);
-    await saisir('Votre numéro', client.numero);
-    await clic('Recevoir le code');
-    await visible('Code envoyé');
-    const codes = await (await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${P}/verificationCodes`)).json();
-    const code = codes.verificationCodes.filter((c) => c.phoneNumber === `+242${client.numero}`).at(-1)?.code;
-    await (await app.waitForSelector('input:not([aria-label^="Votre"])')).click();
-    await taper(code);
-    await clic('Valider');
-    // Nouvel appareil (le navigateur) : le code PIN choisi à l'inscription est demandé.
-    await deverrouiller();
-    await visible(`Bonjour ${client.prenom}`);
-    await pause(1500);
-    await accessibilite();
-    return { app, visible, clic, saisir, capture, accessibilite, pin, deverrouiller };
-  }
+  const ouvrirApp = (client) => ouvrirApp_(browser, client, { app: APP, prefixe: 'tontines-app', erreurs });
 
   // ---------- Ben : accueil, tontine, cotisation ----------
   const b = await ouvrirApp(ben);

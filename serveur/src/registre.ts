@@ -718,6 +718,7 @@ export async function contribuerCollecteDepuisEpargne(
     compteClientId: string;
     montant: number;
     initiateur: Initiateur;
+    canal?: 'APP' | 'WEB';
   },
 ): Promise<{ operation: Operation; deja: boolean }> {
   if (!Number.isSafeInteger(p.montant) || p.montant <= 0) {
@@ -733,7 +734,7 @@ export async function contribuerCollecteDepuisEpargne(
         emfId: p.emfId,
         type: 'CONTRIBUTION_COLLECTE',
         montant: p.montant,
-        canal: 'WEB',
+        canal: p.canal ?? 'WEB',
         initiateur: p.initiateur,
         contexte: { type: 'COLLECTE', id: p.collecteId },
       },

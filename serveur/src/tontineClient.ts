@@ -128,10 +128,18 @@ export interface RegleCommission {
   actif: boolean;
 }
 
-/** Taux de commission d'un tour : la règle active de l'EMF, sinon la règle générale, sinon 1 %. */
-export function tauxCommission(regles: readonly RegleCommission[], emfId: string, aujourdhui: string): number {
+/**
+ * Taux de commission (tour de tontine ou retrait de collecte) : la règle active de l'EMF, sinon la
+ * règle générale, sinon 1 %.
+ */
+export function tauxCommission(
+  regles: readonly RegleCommission[],
+  emfId: string,
+  aujourdhui: string,
+  type: 'TOUR_TONTINE' | 'RETRAIT_COLLECTE' = 'TOUR_TONTINE',
+): number {
   const actives = regles.filter(
-    (r) => r.type === 'TOUR_TONTINE' && r.actif && r.date_effet <= aujourdhui && (r.date_fin === null || r.date_fin > aujourdhui),
+    (r) => r.type === type && r.actif && r.date_effet <= aujourdhui && (r.date_fin === null || r.date_fin > aujourdhui),
   );
   const recente = (l: RegleCommission[]) => [...l].sort((a, b) => b.date_effet.localeCompare(a.date_effet))[0];
   return (recente(actives.filter((r) => r.emf_id === emfId)) ?? recente(actives.filter((r) => r.emf_id === null)))?.taux ?? TAUX_COMMISSION_PAR_DEFAUT;

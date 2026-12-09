@@ -37,7 +37,7 @@ async function compteTontine(c: Client, emfId: string, tontineId: string, type: 
 }
 
 /** Compte d'épargne d'un membre, dans l'EMF de la tontine. */
-async function epargneDuMembre(c: Client, emfId: string, uid: string): Promise<Compte> {
+export async function epargneDuMembre(c: Client, emfId: string, uid: string): Promise<Compte> {
   const r = await c.query<Compte>(`SELECT * FROM comptes WHERE emf_id = $1 AND titulaire_id = $2 AND type = 'EPARGNE_CLIENT'`, [emfId, uid]);
   if (!r.rowCount) throw new ErreurRegistre('COMPTE_INTROUVABLE', 'Ce membre n’a pas de compte d’épargne dans l’établissement de la tontine.');
   if (r.rows[0].statut !== 'OUVERT') throw new ErreurRegistre('COMPTE_INVALIDE', 'Le compte d’épargne de ce membre est gelé.');

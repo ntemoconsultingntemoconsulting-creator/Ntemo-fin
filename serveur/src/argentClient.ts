@@ -85,6 +85,8 @@ export function libelleOperation(type: string, effet: number, coffre: string | n
       return 'Pénalité de retard';
     case 'CONTRIBUTION_COLLECTE':
       return 'Contribution à une collecte';
+    case 'RETRAIT_COLLECTE':
+      return 'Retrait d’une collecte';
     case 'PAIEMENT_ABONNEMENT':
       return 'Abonnement';
     default:
