@@ -93,7 +93,8 @@ export function validerMotDePasse(v: unknown): string {
 /** Nom en majuscules, prénoms avec une majuscule à chaque mot, comme sur les pièces congolaises. */
 const majusculeInitiale = (t: string) => t.toLocaleLowerCase('fr').replace(/(^|[\s'’-])(\p{L})/gu, (_, sep: string, l: string) => sep + l.toLocaleUpperCase('fr'));
 
-export interface InscriptionValidee {
+/** Identité complète et établissement : demandés avec le dossier de vérification d'identité. */
+export interface IdentiteValidee {
   emf_id: string;
   nom: string;
   prenoms: string;
@@ -102,27 +103,53 @@ export interface InscriptionValidee {
   ville: string;
   quartier: string | null;
   profession: string | null;
-  langue: (typeof LANGUES)[number];
-  code_parrainage: string | null;
-  /** Identifiants des versions publiées acceptées, par type. */
-  acceptations: Record<(typeof DOCUMENTS_INSCRIPTION)[number], string>;
 }
 
-/** Valide le formulaire d'inscription envoyé par l'application. `jour` : date du jour (AAAA-MM-JJ). */
-export function validerInscription(d: Record<string, unknown>, jour: string): InscriptionValidee {
-  const emf_id = texte(d.emf_id, 'EMF', 31, 2);
+/** Date de naissance AAAA-MM-JJ d'une personne majeure. */
+function validerNaissance(v: unknown, jour: string): string {
+  if (!jourValide(v)) throw new ErreurClient('Date de naissance invalide (AAAA-MM-JJ).');
+  if (v > jour) throw new ErreurClient('Date de naissance dans le futur.');
+  if (age(v, jour) < MAJORITE) throw new ErreurClient(`Il faut avoir au moins ${MAJORITE} ans pour ouvrir un compte.`);
+  if (age(v, jour) > 120) throw new ErreurClient('Date de naissance invalide.');
+  return v;
+}
+
+/** Valide l'identité envoyée avec le dossier KYC (ou, pour l'ancien formulaire, à l'inscription). */
+export function validerIdentite(d: Record<string, unknown>, jour: string): IdentiteValidee {
+  const emf_id = texte(d.emf_id, 'Établissement', 31, 2);
   const nom = texte(d.nom, 'Nom', 80).toLocaleUpperCase('fr');
   const prenoms = majusculeInitiale(texte(d.prenoms, 'Prénoms', 120));
-  if (!jourValide(d.date_naissance)) throw new ErreurClient('Date de naissance invalide (AAAA-MM-JJ).');
-  const date_naissance = d.date_naissance;
-  if (date_naissance > jour) throw new ErreurClient('Date de naissance dans le futur.');
-  if (age(date_naissance, jour) < MAJORITE) throw new ErreurClient(`Il faut avoir au moins ${MAJORITE} ans pour ouvrir un compte.`);
-  if (age(date_naissance, jour) > 120) throw new ErreurClient('Date de naissance invalide.');
+  const date_naissance = validerNaissance(d.date_naissance, jour);
   if (d.sexe != null && d.sexe !== '' && d.sexe !== 'M' && d.sexe !== 'F') throw new ErreurClient('Sexe invalide.');
   const sexe = d.sexe === 'M' || d.sexe === 'F' ? d.sexe : null;
   const ville = texte(d.ville, 'Ville', 80);
   const quartier = texteOptionnel(d.quartier, 'Quartier', 80);
   const profession = texteOptionnel(d.profession, 'Profession', 80);
+  return { emf_id, nom, prenoms, date_naissance, sexe, ville, quartier, profession };
+}
+
+export interface InscriptionValidee {
+  prenoms: string;
+  date_naissance: string;
+  langue: (typeof LANGUES)[number];
+  code_parrainage: string | null;
+  /** Identifiants des versions publiées acceptées, par type. */
+  acceptations: Record<(typeof DOCUMENTS_INSCRIPTION)[number], string>;
+  /**
+   * Identité complète et établissement, si l'application les envoie dès l'inscription (ancien
+   * formulaire). Sinon (depuis le 09/12/2026), ils arrivent avec le dossier d'identité.
+   */
+  identite: IdentiteValidee | null;
+}
+
+/**
+ * Valide l'inscription envoyée par l'application : prénom, date de naissance (majorité, et preuve
+ * pour « mot de passe oublié »), parrainage et conditions acceptées. `jour` : date du jour (AAAA-MM-JJ).
+ */
+export function validerInscription(d: Record<string, unknown>, jour: string): InscriptionValidee {
+  const identite = d.emf_id != null && d.emf_id !== '' ? validerIdentite(d, jour) : null;
+  const prenoms = identite?.prenoms ?? majusculeInitiale(texte(d.prenoms, 'Prénom', 120));
+  const date_naissance = identite?.date_naissance ?? validerNaissance(d.date_naissance, jour);
   const langue = (LANGUES as readonly unknown[]).includes(d.langue) ? (d.langue as InscriptionValidee['langue']) : 'fr';
   const code = texteOptionnel(d.code_parrainage, 'Code de parrainage', 20);
   if (code && !/^[A-Za-z0-9]{3,20}$/.test(code)) throw new ErreurClient('Code de parrainage invalide.');
@@ -135,7 +162,7 @@ export function validerInscription(d: Record<string, unknown>, jour: string): In
     if (typeof id !== 'string' || !id) throw new ErreurClient('Vous devez accepter les conditions générales et la politique de confidentialité.');
     acceptations[type] = id;
   }
-  return { emf_id, nom, prenoms, date_naissance, sexe, ville, quartier, profession, langue, code_parrainage: code ? code.toUpperCase() : null, acceptations };
+  return { prenoms, date_naissance, langue, code_parrainage: code ? code.toUpperCase() : null, acceptations, identite };
 }
 
 export interface DossierKycValide {

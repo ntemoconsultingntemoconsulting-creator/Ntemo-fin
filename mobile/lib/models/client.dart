@@ -17,6 +17,13 @@ class FicheClient {
   /// Numéro confirmé par l'EMF avec le client (les fiches d'avant 2026-12, vérifiées par SMS, le sont).
   final bool telephoneConfirme;
 
+  /// Identité déjà connue (AAAA-MM-JJ pour la date) : elle pré-remplit le dossier d'identité.
+  final String? dateNaissance;
+  final String? sexe;
+  final String? ville;
+  final String? quartier;
+  final String? profession;
+
   const FicheClient({
     required this.uid,
     required this.emfId,
@@ -28,6 +35,11 @@ class FicheClient {
     this.numeroCompte,
     this.google = false,
     this.telephoneConfirme = true,
+    this.dateNaissance,
+    this.sexe,
+    this.ville,
+    this.quartier,
+    this.profession,
   });
 
   factory FicheClient.depuis(DocumentSnapshot<Map<String, dynamic>> d) {
@@ -44,8 +56,16 @@ class FicheClient {
       numeroCompte: compte is Map ? compte['numero'] as String? : null,
       google: x['fournisseur_connexion'] == 'GOOGLE',
       telephoneConfirme: x['telephone_confirme'] as bool? ?? true,
+      dateNaissance: x['date_naissance'] as String?,
+      sexe: x['sexe'] as String?,
+      ville: x['ville'] as String?,
+      quartier: x['quartier'] as String?,
+      profession: x['profession'] as String?,
     );
   }
+
+  /// Établissement et identité complète déjà donnés (sinon : à fournir avec le dossier d'identité).
+  bool get identiteComplete => emfId.isNotEmpty && nom.isNotEmpty && (ville ?? '').isNotEmpty;
 
   bool get bloque => const ['BLOQUE', 'SUSPENDU', 'CLOTURE'].contains(statut);
 }

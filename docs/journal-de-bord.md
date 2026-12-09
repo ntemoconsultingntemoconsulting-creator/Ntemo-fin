@@ -1572,6 +1572,31 @@ Les formulaires reprennent le style des pages d'accueil. Rien ne change dans ce 
   Chaque étape est vérifiée avant de passer à la suivante (numéro et mot de passe, puis champs obligatoires, date de naissance et âge). « Retour » (et le bouton retour d'Android) ramène à l'étape précédente, en gardant ce qui a été saisi. Le test anti-robot n'apparaît qu'à la dernière étape.
 - Tests : le test de l'inscription suit les 3 étapes (erreurs à chaque étape, retour sans perte, conditions, robot). Le parcours de l'application remplit l'inscription étape par étape et prend une capture de chacune (`app-01a`, `app-01b`, `app-01`).
 
+> Le lendemain, l'inscription en 3 étapes a été remplacée par une inscription courte (section suivante).
+
+---
+
+## Inscription courte, puis ouverture du compte d'épargne (10/12/2026)
+
+Le détail et les raisons sont dans la [décision 003](decisions/003-inscription-progressive.md).
+
+- **« Commencer » mène à la création du compte**, qui tient en un écran : numéro, mot de passe (ou Google), prénom, date de naissance, code de parrainage (facultatif, affiché à la demande), conditions, test anti-robot.
+- **Le client relit son numéro** dans une fenêtre « Vérifiez votre numéro » avant l'envoi.
+- Il entre au **niveau 1, sans établissement**. L'accueil l'invite à « Ouvrir votre compte d'épargne ».
+- **Ouverture du compte d'épargne en 2 étapes** :
+  1. **Vos informations** : établissement, nom, prénoms, date de naissance (reprise de l'inscription), sexe, ville, quartier, profession ;
+  2. **Votre pièce et vos photos**, avec un rappel de l'identité saisie, modifiable.
+- **Serveur** :
+  - `clientCreerCompte` et `clientInscrire` acceptent le formulaire court. L'ancien formulaire complet reste accepté.
+  - `clientSoumettreKyc` reçoit `identite`, vérifie que l'établissement accepte de nouveaux clients, puis complète la fiche et crée le dossier dans la même transaction.
+  - L'identité n'est modifiable que tant que le compte d'épargne n'est pas ouvert.
+- **Tests** :
+  - serveur : 149 tests (inscription courte, ancien formulaire, validation de l'identité) ;
+  - application : 71 tests (inscription d'un écran, relecture du numéro, parrainage, inscriptions fermées sans conditions, identité en 2 étapes) ;
+  - parcours `app-mobile` : de « Commencer » à la validation par l'EMF ;
+  - `mobile-client` et `connexion-mobile`, qui utilisent l'ancien formulaire : toujours conformes.
+- **Déploiement** : les fonctions `clientCreerCompte`, `clientInscrire` et `clientSoumettreKyc` **avant** la nouvelle version de l'application.
+
 ---
 
 ## Outils pour l'équipe technique

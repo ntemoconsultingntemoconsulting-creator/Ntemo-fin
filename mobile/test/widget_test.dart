@@ -23,7 +23,14 @@ import 'package:ntemo_mobile/models/tontine.dart';
 const _fiche = FicheClient(
   uid: 'u1', emfId: 'emf-demo', nom: 'MOBILE', prenoms: 'Nadia Grâce',
   telephone: '+242 06 123 45 67', niveauKyc: 1, statut: 'EN_INSCRIPTION',
+  dateNaissance: '1994-03-08', ville: 'Brazzaville',
 );
+// Inscrit avec le formulaire court : ni établissement ni nom, seulement prénom et date de naissance.
+const _nouveau = FicheClient(uid: 'u2', emfId: '', nom: '', prenoms: 'Awa', telephone: '+242 06 765 43 21', niveauKyc: 1, statut: 'EN_INSCRIPTION', dateNaissance: '1990-05-12');
+const _emfDeTest = [
+  EmfPublic(id: 'emf-demo', sigle: 'EMFD', raisonSociale: 'EMF Démo'),
+  EmfPublic(id: 'emf-autre', sigle: 'EMFA', raisonSociale: 'EMF Autre'),
+];
 
 Widget _app(Widget ecran, {FicheClient fiche = _fiche, List<DossierKyc> dossiers = const [], CompteClient? compte}) {
   final argent = ArgentClient(source: () async => compte ?? const CompteClient(ouvert: false));
@@ -64,7 +71,7 @@ CompteClient _avecCoffres(List<CoffreClient> coffres, {int? limite = 3}) => Comp
     );
 
 void main() {
-  testWidgets('visiteur : Commencer mène à la connexion, puis mot de passe oublié et retours', (tester) async {
+  testWidgets('visiteur : Commencer mène à la création du compte, puis connexion, mot de passe oublié et retours', (tester) async {
     AntiRobot.remplacement = (_, surJeton) => const SizedBox();
     addTearDown(() => AntiRobot.remplacement = null);
     await tester.pumpWidget(_app(const AccueilVisiteur()));
@@ -73,6 +80,10 @@ void main() {
     expect(find.text('J’ai déjà un compte'), findsNothing);
     expect(find.text('Suivant'), findsNothing);
     await tester.tap(find.text('Commencer'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Créez votre', findRichText: true), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('J’ai déjà un compte : me connecter'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('J’ai déjà un compte : me connecter'));
     await tester.pumpAndSettle();
     expect(find.text('Se connecter'), findsWidgets);
     expect(find.text('Continuer avec Google'), findsOneWidget);
@@ -161,8 +172,8 @@ void main() {
   testWidgets('accueil : prénom et invitation à vérifier son identité', (tester) async {
     await tester.pumpWidget(_app(const MainNavigation()));
     expect(find.text('Bonjour Nadia'), findsOneWidget);
-    expect(find.text('Vérifiez votre identité'), findsOneWidget);
-    expect(find.text('Commencer'), findsOneWidget);
+    expect(find.text('Ouvrez votre compte d’épargne'), findsOneWidget);
+    expect(find.text('Ouvrir'), findsOneWidget);
   });
 
   testWidgets('accueil : dossier en examen, puis compte ouvert', (tester) async {
@@ -170,19 +181,71 @@ void main() {
     expect(find.text('Dossier en cours d’examen'), findsOneWidget);
 
     await tester.pumpWidget(_app(const MainNavigation(), fiche: _ouvert, compte: _compte));
-    expect(find.text('Vérifiez votre identité'), findsNothing);
+    expect(find.text('Ouvrez votre compte d’épargne'), findsNothing);
     expect(find.textContaining('EMFD-001'), findsOneWidget);
   });
 
   testWidgets('accueil → identité : l’écran ouvert par-dessus lit la session', (tester) async {
     await tester.pumpWidget(_app(const MainNavigation()));
-    await tester.tap(find.text('Commencer'));
+    await tester.tap(find.text('Ouvrir'));
     await tester.pumpAndSettle();
     expect(find.text('Vérifier mon identité (niveau 2)'), findsOneWidget);
   });
 
+  testWidgets('identité (niveau 2) : d’abord établissement et identité, puis pièce et photos', (tester) async {
+    IdentityScreen.emfDeTest = () async => _emfDeTest;
+    addTearDown(() => IdentityScreen.emfDeTest = null);
+    await tester.binding.setSurfaceSize(const Size(420, 3000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_app(const IdentityScreen(), fiche: _nouveau));
+    await tester.pumpAndSettle();
+    expect(find.text('Étape 1 sur 2 · Vos informations'), findsOneWidget);
+    expect(find.text('Votre établissement'), findsOneWidget);
+    for (final champ in ['Nom', 'Prénoms', 'Date de naissance', 'Ville', 'Quartier (facultatif)', 'Profession (facultatif)']) {
+      expect(find.text(champ), findsOneWidget, reason: champ);
+    }
+    expect(find.text('Recto de la pièce'), findsNothing);
+
+    // Prénom et date de naissance repris de l'inscription ; nom et établissement exigés.
+    expect(find.text('Awa'), findsOneWidget);
+    expect(find.text('12/05/1990'), findsOneWidget);
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Champ obligatoire'), findsOneWidget, reason: 'nom');
+    await tester.enterText(find.byType(TextFormField).first, 'koumba'); // Nom
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choisissez votre établissement.'), findsOneWidget);
+
+    await tester.tap(find.text('Choisir').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('EMFD · EMF Démo').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Étape 2 sur 2 · Votre pièce et vos photos'), findsOneWidget);
+    expect(find.textContaining('Awa KOUMBA'), findsOneWidget);
+    for (final photo in ['Recto de la pièce', 'Verso de la pièce', 'Selfie']) {
+      expect(find.text(photo), findsOneWidget);
+    }
+    expect(find.text('Justificatif de domicile'), findsNothing);
+
+    // « Modifier » revient aux informations, sans rien perdre.
+    await tester.tap(find.text('Modifier'));
+    await tester.pumpAndSettle();
+    expect(find.text('koumba'), findsOneWidget);
+  });
+
   testWidgets('identité : formulaire avec les photos de la CNI', (tester) async {
+    IdentityScreen.emfDeTest = () async => [_emfDeTest.first];
+    addTearDown(() => IdentityScreen.emfDeTest = null);
     await tester.pumpWidget(_app(const IdentityScreen()));
+    await tester.pumpAndSettle();
+    // Fiche déjà complète et un seul établissement : l'étape 1 est pré-remplie.
+    await tester.ensureVisible(find.text('Continuer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
     expect(find.text('Vérifier mon identité (niveau 2)'), findsOneWidget);
     final liste = find.byType(Scrollable).first;
     for (final photo in ['Recto de la pièce', 'Verso de la pièce', 'Selfie']) {

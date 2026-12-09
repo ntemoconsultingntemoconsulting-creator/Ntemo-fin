@@ -48,12 +48,11 @@ class _CaseRobotState extends State<_CaseRobot> {
   );
 }
 
-const _emf = EmfPublic(id: 'emf-demo', sigle: 'EMFD', raisonSociale: 'EMF Démo');
 const _documents = {
   'CGU': DocumentLegal(id: 'cgu-1', type: 'CGU', version: '1', titre: 'Conditions générales', contenu: 'Texte'),
   'CONFIDENTIALITE': DocumentLegal(id: 'conf-1', type: 'CONFIDENTIALITE', version: '1', titre: 'Confidentialité', contenu: 'Texte'),
 };
-Future<(List<EmfPublic>, Map<String, DocumentLegal>)> _charger() async => (const [_emf], _documents);
+Future<Map<String, DocumentLegal>> _charger() async => _documents;
 
 Future<void> _grand(WidgetTester tester) async {
   await tester.binding.setSurfaceSize(const Size(420, 3000));
@@ -100,47 +99,31 @@ void main() {
     expect(find.textContaining('Confirmez d’abord'), findsOneWidget);
   });
 
-  testWidgets('inscription par numéro : trois étapes, chacune vérifiée avant de passer à la suivante', (tester) async {
+  testWidgets('inscription courte : un écran, tout vérifié avant tout appel, numéro relu par le client', (tester) async {
     await _grand(tester);
     await tester.pumpWidget(_app(InscriptionScreen(charger: _charger, onRetour: () {})));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Étape 1 sur 3', findRichText: true), findsOneWidget);
     expect(find.text('Continuer avec Google'), findsOneWidget);
-    expect(find.textContaining('Je ne suis pas un robot'), findsNothing, reason: 'le robot est à la dernière étape');
+    expect(find.textContaining('Je ne suis pas un robot (inscription)'), findsOneWidget);
+    // Ni établissement ni identité complète : ils viennent avec le dossier d'identité.
+    expect(find.text('Choisir'), findsNothing);
+    expect(find.text('Nom'), findsNothing);
+    expect(find.text('Ville'), findsNothing);
 
-    // Étape 1 : numéro et mot de passe.
     await tester.enterText(_mdp('Mot de passe'), 'court');
     await tester.enterText(_mdp('Confirmez le mot de passe'), 'autre');
-    await tester.tap(find.widgetWithText(FilledButton, 'Continuer'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Créer mon compte'));
     await tester.pumpAndSettle();
     expect(find.text('Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).'), findsOneWidget);
     expect(find.text('Au moins 8 caractères.'), findsOneWidget);
     expect(find.text('Les deux mots de passe sont différents.'), findsOneWidget);
+    expect(find.text('Champ obligatoire'), findsOneWidget, reason: 'prénom');
 
     await tester.enterText(_champ('Numéro de téléphone'), '06 123 45 67');
     await tester.enterText(_mdp('Mot de passe'), 'Mangue2026');
     await tester.enterText(_mdp('Confirmez le mot de passe'), 'Mangue2026');
-    await tester.tap(find.widgetWithText(FilledButton, 'Continuer'));
-    await tester.pumpAndSettle();
-
-    // Étape 2 : identité ; la date de naissance est exigée.
-    expect(find.textContaining('Étape 2 sur 3', findRichText: true), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Continuer'));
-    await tester.pumpAndSettle();
-    expect(find.text('Champ obligatoire'), findsNWidgets(2));
-
-    // Retour : les valeurs de l'étape 1 sont gardées.
-    await tester.tap(find.byTooltip('Retour'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Étape 1 sur 3', findRichText: true), findsOneWidget);
-    final numero = find.descendant(of: _champ('Numéro de téléphone'), matching: find.byType(EditableText));
-    expect(tester.widget<EditableText>(numero).controller.text, '06 123 45 67');
-    await tester.tap(find.widgetWithText(FilledButton, 'Continuer'));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(_champ('Nom'), 'MAKOSSO');
-    await tester.enterText(_champ('Prénoms'), 'Awa');
-    await tester.tap(find.widgetWithText(FilledButton, 'Continuer'));
+    await tester.enterText(_champ('Prénom'), 'Awa');
+    await tester.tap(find.widgetWithText(FilledButton, 'Créer mon compte'));
     await tester.pumpAndSettle();
     expect(find.text('Indiquez votre date de naissance.'), findsOneWidget);
 
@@ -149,22 +132,36 @@ void main() {
     await tester.enterText(find.byType(TextField).last, '12/05/1990');
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Femme'));
-    await tester.tap(find.widgetWithText(FilledButton, 'Continuer'));
-    await tester.pumpAndSettle();
-
-    // Étape 3 : conditions et robot vérifiés avant tout appel.
-    expect(find.textContaining('Étape 3 sur 3', findRichText: true), findsOneWidget);
-    expect(find.textContaining('Je ne suis pas un robot (inscription)'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Ouvrir mon compte'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Créer mon compte'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Lisez et acceptez'), findsOneWidget);
 
     await tester.tap(find.descendant(of: find.byKey(const Key('accepter-CGU')), matching: find.byType(Checkbox)));
     await tester.tap(find.descendant(of: find.byKey(const Key('accepter-CONFIDENTIALITE')), matching: find.byType(Checkbox)));
-    await tester.tap(find.widgetWithText(FilledButton, 'Ouvrir mon compte'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Créer mon compte'));
     await tester.pumpAndSettle();
     expect(find.text('Confirmez que vous n’êtes pas un robot.'), findsOneWidget);
+
+    // Robot vérifié : le client relit son numéro ; « Modifier » ne crée rien.
+    await tester.tap(find.textContaining('Je ne suis pas un robot (inscription)'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Créer mon compte'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vérifiez votre numéro'), findsOneWidget);
+    expect(find.text('+242 06 123 45 67'), findsOneWidget);
+    await tester.tap(find.text('Modifier'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vérifiez votre numéro'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Créer mon compte'), findsOneWidget);
+  });
+
+  testWidgets('inscription : code de parrainage facultatif, affiché à la demande', (tester) async {
+    await _grand(tester);
+    await tester.pumpWidget(_app(InscriptionScreen(charger: _charger)));
+    await tester.pumpAndSettle();
+    expect(find.text('Code de parrainage'), findsNothing);
+    await tester.tap(find.text('J’ai un code de parrainage'));
+    await tester.pumpAndSettle();
+    expect(find.text('Code de parrainage'), findsOneWidget);
   });
 
   testWidgets('inscription après Google : pas de mot de passe, le numéro est demandé', (tester) async {
@@ -176,5 +173,12 @@ void main() {
     expect(find.text('Annuler'), findsOneWidget);
     expect(find.byType(ChampMotDePasse), findsNothing);
     expect(find.text('Continuer avec Google'), findsNothing);
+  });
+
+  testWidgets('sans conditions publiées : inscriptions fermées, pas de formulaire', (tester) async {
+    await tester.pumpWidget(_app(InscriptionScreen(charger: () async => const {})));
+    await tester.pumpAndSettle();
+    expect(find.text('Inscriptions bientôt ouvertes'), findsOneWidget);
+    expect(find.text('Créer mon compte'), findsNothing);
   });
 }

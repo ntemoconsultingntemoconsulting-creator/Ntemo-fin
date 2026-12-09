@@ -140,7 +140,7 @@ class HomeScreen extends StatelessWidget {
             ? ('Dossier à compléter', d.motif ?? 'Votre établissement demande un complément.', 'Compléter')
             : d != null && d.statut == 'REFUSE'
                 ? ('Dossier refusé', d.motif ?? 'Envoyez un nouveau dossier.', 'Recommencer')
-                : ('Vérifiez votre identité', 'Pièce d’identité et selfie : votre compte d’épargne sera ouvert par votre établissement.', 'Commencer');
+                : ('Ouvrez votre compte d’épargne', 'Choisissez votre établissement, puis envoyez votre pièce d’identité et un selfie.', 'Ouvrir');
     return appCard(Row(children: [
       const Icon(Icons.verified_user_outlined, color: AppColors.blue),
       const SizedBox(width: 10),

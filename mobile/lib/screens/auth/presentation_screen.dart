@@ -21,7 +21,7 @@ class _AccueilVisiteurState extends State<AccueilVisiteur> {
   @override
   Widget build(BuildContext context) {
     if (_vue == _Vue.presentation) {
-      return PresentationScreen(onCommencer: () => _aller(_Vue.connexion));
+      return PresentationScreen(onCommencer: () => _aller(_Vue.inscription));
     }
     final retour = _vue == _Vue.motDePasseOublie ? _Vue.connexion : _Vue.presentation;
     // Le bouton retour d'Android revient en arrière au lieu de fermer l'application.

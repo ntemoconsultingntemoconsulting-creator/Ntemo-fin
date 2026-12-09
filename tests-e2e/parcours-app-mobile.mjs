@@ -151,13 +151,12 @@ try {
   await app.waitForSelector('flt-semantics-placeholder', { timeout: 120000 });
   await pause(2500);
   await accessibilite();
-  // Pages d'accueil (après l'écran de lancement de 5 secondes), puis « Commencer » mène à la connexion,
-  // d'où un nouveau client choisit « Créer mon compte ». Le parcours lit l'écran en mode accessibilité :
-  // dans ce mode, les pages ne défilent pas seules (le défilement est vérifié par les tests Flutter).
+  // Pages d'accueil (après l'écran de lancement de 5 secondes), puis « Commencer » mène à la création
+  // du compte. Le parcours lit l'écran en mode accessibilité : dans ce mode, les pages ne défilent pas
+  // seules (le défilement est vérifié par les tests Flutter).
   await visible('Épargnez selon vos objectifs');
   await clic('Commencer');
-  await visible('Se connecter');
-  await clic('Pas encore de compte ? Créer mon compte');
+  await visible('Créez votre');
   await pause(1500);
   await accessibilite();
   await visible('Continuer avec Google', 30000);
@@ -172,28 +171,19 @@ try {
   await saisir('Numéro de téléphone', numero);
   await saisir('Mot de passe', 'Mangue2026');
   await saisir('Confirmez le mot de passe', 'Mangue2026');
-  await capture('app-01a-inscription-compte');
-  // Inscription en trois étapes : compte, identité, puis établissement et conditions.
-  await clic('Continuer', 1, true);
-  await visible('Étape 2 sur 3');
-  await saisir('Nom', NOM.toLowerCase());
-  await saisir('Prénoms', 'awa grâce');
+  // Inscription courte : l'établissement et l'identité complète viendront avec le dossier d'identité.
+  await saisir('Prénom', 'awa grâce');
   await clic('Choisir la date');
   await saisirDate('08/03/1994');
-  await clic('Femme');
-  await saisir('Quartier', 'Moungali');
-  await capture('app-01b-inscription-identite');
-  await clic('Continuer', 1, true);
-  await visible('Étape 3 sur 3');
-  await clic('Choisir');
-  await pause(600);
-  await clic('EMF Démo');
   await clic('J’accepte : Conditions');
   await clic('J’accepte : Politique');
   await capture('app-01-inscription');
   // Le test « je ne suis pas un robot » (clé de test Cloudflare) réussit seul en une ou deux secondes.
-  await apresRobot('Ouvrir mon compte', 'Choisissez votre code PIN');
-  ok(`compte créé dans l’application : +242 ${numero}, mot de passe, identité, EMF Démo, conditions acceptées, test anti-robot passé`);
+  // Sans SMS, le client relit son numéro avant l'envoi.
+  await apresRobot('Créer mon compte', 'Vérifiez votre numéro');
+  await capture('app-01a-numero-a-verifier');
+  await clic('Oui, c’est mon numéro');
+  ok(`compte créé dans l’application en un écran : +242 ${numero} relu par le client, mot de passe, prénom, date de naissance, conditions acceptées, test anti-robot passé`);
   // Premier passage : choix du code PIN (une suite est refusée), puis confirmation.
   await visible('Choisissez votre code PIN', 30000);
   await accessibilite();
@@ -205,16 +195,28 @@ try {
   await pin('7391');
   ok('premier passage : code PIN choisi (« 1234 » refusé : suite trop facile), puis confirmé');
   await visible('Bonjour Awa');
-  await visible('Vérifiez votre identité');
+  await visible('Ouvrez votre compte d’épargne');
   await pause(800);
   await capture('app-02-accueil-niveau-1');
-  ok(`accueil de ${NOM} Awa Grâce : il invite à vérifier son identité`);
+  ok('accueil d’Awa Grâce (niveau 1, sans établissement) : il invite à ouvrir son compte d’épargne');
 
   // ---------- Dossier d'identité ----------
   await accessibilite();
-  await clic('Commencer');
+  await clic('Ouvrir', 1, true);
   await visible('Vérifier mon identité (niveau 2)');
   await pause(500);
+  await accessibilite();
+  // Étape 1 : établissement et identité complète ; le prénom et la date de naissance sont repris.
+  await clic('Choisir');
+  await pause(600);
+  await clic('EMF Démo');
+  await saisir('Nom', NOM.toLowerCase());
+  await clic('Femme');
+  await saisir('Quartier', 'Moungali');
+  await capture('app-02b-identite-informations');
+  await clic('Continuer', 1, true);
+  // Étape 2 : la pièce et les photos.
+  await visible('Étape 2 sur 2');
   await accessibilite();
   await saisir('Numéro de la pièce', `cg-1994-${suffixe}`);
   await clic('Choisir', 2); // « Expire le » (le premier « Choisir » : délivrance, facultative)
@@ -237,7 +239,7 @@ try {
   await clic('Envoyer mon dossier');
   await visible('Dossier en cours d’examen', 30000);
   await capture('app-04-dossier-en-examen');
-  ok('dossier envoyé depuis l’application (CNI, recto, verso, selfie) : « Dossier en cours d’examen »');
+  ok('dossier envoyé depuis l’application (EMF Démo, identité complète, CNI, recto, verso, selfie) : « Dossier en cours d’examen »');
 
   // ---------- Portail EMF : le gestionnaire valide ----------
   const portail = await (await browser.createBrowserContext()).newPage();

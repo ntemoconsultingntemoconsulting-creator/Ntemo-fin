@@ -1,37 +1,63 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { age, ErreurClient, telephoneLisible, validerDossierKyc, validerInscription } from '../src/clients.ts';
+import { age, ErreurClient, telephoneLisible, validerDossierKyc, validerIdentite, validerInscription } from '../src/clients.ts';
 
 const JOUR = '2026-12-05';
+// Formulaire court (depuis le 09/12/2026) : l'établissement et l'identité viennent avec le dossier KYC.
 const inscription = (x: Record<string, unknown> = {}) => ({
+  prenoms: 'jean-paul  marie',
+  date_naissance: '1990-04-12',
+  acceptations: { CGU: 'cgu-v1', CONFIDENTIALITE: 'conf-v1' },
+  ...x,
+});
+const identite = (x: Record<string, unknown> = {}) => ({
   emf_id: 'emf-demo',
   nom: 'koumba',
   prenoms: 'jean-paul  marie',
   date_naissance: '1990-04-12',
   ville: 'Brazzaville',
-  acceptations: { CGU: 'cgu-v1', CONFIDENTIALITE: 'conf-v1' },
   ...x,
 });
 
-test('inscription : nom en majuscules, prénoms normalisés, niveau et champs facultatifs', () => {
-  const v = validerInscription(inscription({ quartier: ' ', sexe: 'F', code_parrainage: 'grac10' }), JOUR);
-  assert.equal(v.nom, 'KOUMBA');
+test('inscription courte : prénoms normalisés, parrainage, sans établissement ni identité complète', () => {
+  const v = validerInscription(inscription({ code_parrainage: 'grac10' }), JOUR);
   assert.equal(v.prenoms, 'Jean-Paul Marie');
-  assert.equal(v.quartier, null);
-  assert.equal(v.sexe, 'F');
+  assert.equal(v.date_naissance, '1990-04-12');
   assert.equal(v.langue, 'fr');
   assert.equal(v.code_parrainage, 'GRAC10');
+  assert.equal(v.identite, null);
 });
 
-test('inscription : majorité, dates, sexe et acceptations obligatoires', () => {
+test('inscription : majorité, dates, prénom et acceptations obligatoires', () => {
   assert.throws(() => validerInscription(inscription({ date_naissance: '2009-12-06' }), JOUR), /18 ans/);
   assert.doesNotThrow(() => validerInscription(inscription({ date_naissance: '2008-12-05' }), JOUR));
   assert.throws(() => validerInscription(inscription({ date_naissance: '1990-02-30' }), JOUR), ErreurClient);
   assert.throws(() => validerInscription(inscription({ date_naissance: '2027-01-01' }), JOUR), /futur/);
-  assert.throws(() => validerInscription(inscription({ sexe: 'X' }), JOUR), /Sexe/);
+  assert.throws(() => validerInscription(inscription({ date_naissance: undefined }), JOUR), /naissance/);
+  assert.throws(() => validerInscription(inscription({ prenoms: ' ' }), JOUR), /Prénom obligatoire/);
   assert.throws(() => validerInscription(inscription({ acceptations: { CGU: 'cgu-v1' } }), JOUR), /accepter/);
-  assert.throws(() => validerInscription(inscription({ nom: '  ' }), JOUR), /Nom obligatoire/);
   assert.throws(() => validerInscription(inscription({ code_parrainage: 'a b' }), JOUR), /parrainage/);
+});
+
+test('inscription : l’ancien formulaire complet reste accepté (identité et établissement dès le départ)', () => {
+  const v = validerInscription({ ...inscription(), ...identite({ quartier: ' ', sexe: 'F' }) }, JOUR);
+  assert.equal(v.identite?.emf_id, 'emf-demo');
+  assert.equal(v.identite?.nom, 'KOUMBA');
+  assert.equal(v.identite?.quartier, null);
+  assert.throws(() => validerInscription({ ...inscription(), ...identite({ nom: '  ' }) }, JOUR), /Nom obligatoire/);
+});
+
+test('identité du dossier KYC : nom en majuscules, champs facultatifs, contrôles', () => {
+  const i = validerIdentite(identite({ quartier: ' ', sexe: 'F', profession: 'Commerçante' }), JOUR);
+  assert.equal(i.nom, 'KOUMBA');
+  assert.equal(i.prenoms, 'Jean-Paul Marie');
+  assert.equal(i.quartier, null);
+  assert.equal(i.sexe, 'F');
+  assert.equal(i.profession, 'Commerçante');
+  assert.throws(() => validerIdentite(identite({ emf_id: '' }), JOUR), /Établissement obligatoire/);
+  assert.throws(() => validerIdentite(identite({ ville: '' }), JOUR), /Ville obligatoire/);
+  assert.throws(() => validerIdentite(identite({ sexe: 'X' }), JOUR), /Sexe/);
+  assert.throws(() => validerIdentite(identite({ date_naissance: '2009-12-06' }), JOUR), /18 ans/);
 });
 
 test('âge en années révolues et téléphone lisible', () => {

@@ -36,9 +36,11 @@ import {
   telephoneE164,
   telephoneLisible,
   validerDossierKyc,
+  validerIdentite,
   validerInscription,
   validerMotDePasse,
   validerTelephone,
+  type IdentiteValidee,
   type InscriptionValidee,
 } from './clients.ts';
 import { apresEchec, MESSAGE_IDENTIFIANTS, minutesDeBlocage, verifierTurnstile, type EtatMotDePasse } from './connexionClient.ts';
@@ -929,7 +931,7 @@ function journalClient(
   lot: FirebaseFirestore.Transaction,
   ref: FirebaseFirestore.DocumentReference,
   c: { uid: string },
-  emfId: string,
+  emfId: string | null,
   action: string,
   objetType: string,
   objetId: string,
@@ -961,11 +963,26 @@ export const clientEmfDisponibles = appel(async () => {
   };
 });
 
+/** L'établissement choisi par le client accepte-t-il de nouveaux clients ? */
+async function exigerEmfOuvert(emfId: string): Promise<void> {
+  const emf = await getFirestore().doc(`emf/${emfId}`).get();
+  if (!emf.exists || emf.data()?.statut !== 'ACTIF') throw new HttpsError('failed-precondition', 'Cet établissement n’accepte pas de nouveaux clients.');
+}
+
+/** Champs de la fiche remplis par l'identité complète (inscription ancienne formule, ou dossier KYC). */
+const champsIdentite = (i: IdentiteValidee | null) => ({
+  emf_id: i?.emf_id ?? null,
+  nom: i?.nom ?? null,
+  sexe: i?.sexe ?? null,
+  ville: i?.ville ?? null,
+  quartier: i?.quartier ?? null,
+  profession: i?.profession ?? null,
+});
+
 /** Contrôles de l'inscription qui lisent la base : EMF ouvert, conditions en vigueur, parrainage, numéro libre. */
 async function controlerInscription(v: InscriptionValidee, e164: string, uid: string | null): Promise<void> {
   const db = getFirestore();
-  const emf = await db.doc(`emf/${v.emf_id}`).get();
-  if (!emf.exists || emf.data()?.statut !== 'ACTIF') throw new HttpsError('failed-precondition', 'Cet EMF n’accepte pas d’inscriptions.');
+  if (v.identite) await exigerEmfOuvert(v.identite.emf_id);
   for (const [type, id] of Object.entries(v.acceptations)) {
     const d = await db.doc(`documents_legaux/${id}`).get();
     if (!d.exists || d.data()?.type !== type || d.data()?.statut !== 'PUBLIE') {
@@ -984,6 +1001,8 @@ async function controlerInscription(v: InscriptionValidee, e164: string, uid: st
 /**
  * Écrit l'inscription dans une transaction : numéro réservé, fiche (niveau 1 : inscrit, numéro à
  * confirmer par l'EMF), consentements, journal ; et l'empreinte du mot de passe s'il y en a un.
+ * Sans identité complète, l'établissement, le nom et l'adresse restent vides : le client les
+ * donne avec son dossier d'identité, quand il ouvre son compte d'épargne.
  */
 async function ecrireInscription(uid: string, e164: string, v: InscriptionValidee, x: { fournisseur: 'TELEPHONE' | 'GOOGLE'; email: string | null; mdp?: { sel: string; empreinte: string } }) {
   const db = getFirestore();
@@ -996,19 +1015,14 @@ async function ecrireInscription(uid: string, e164: string, v: InscriptionValide
     if (n.exists) throw new HttpsError('already-exists', 'Un compte existe déjà pour ce numéro. Connectez-vous, ou utilisez « Mot de passe oublié ».');
     t.create(numero, { uid, cree_le: FieldValue.serverTimestamp() });
     t.create(fiche, {
-      emf_id: v.emf_id,
+      ...champsIdentite(v.identite),
       telephone: telephoneLisible(e164),
       telephone_confirme: false,
       fournisseur_connexion: x.fournisseur,
       email: x.email,
-      nom: v.nom,
-      prenoms: v.prenoms,
+      prenoms: v.identite?.prenoms ?? v.prenoms,
       date_naissance: v.date_naissance,
-      sexe: v.sexe,
       adresse: null,
-      ville: v.ville,
-      quartier: v.quartier,
-      profession: v.profession,
       langue: v.langue,
       niveau_kyc: 1,
       statut: 'EN_INSCRIPTION',
@@ -1033,11 +1047,11 @@ async function ecrireInscription(uid: string, e164: string, v: InscriptionValide
         canal: 'APP',
       });
     }
-    journalClient(t, journal, { uid }, v.emf_id, 'CLIENT_INSCRIT', 'CLIENT', uid, {
-      emf_id: v.emf_id,
-      nom: v.nom,
+    journalClient(t, journal, { uid }, v.identite?.emf_id ?? null, 'CLIENT_INSCRIT', 'CLIENT', uid, {
+      emf_id: v.identite?.emf_id ?? null,
+      nom: v.identite?.nom ?? null,
       prenoms: v.prenoms,
-      ville: v.ville,
+      ville: v.identite?.ville ?? null,
       connexion: x.fournisseur,
       documents_acceptes: v.acceptations,
       parrainage: v.code_parrainage,
@@ -1049,7 +1063,7 @@ async function ecrireInscription(uid: string, e164: string, v: InscriptionValide
 const jetonConnexion = (uid: string) => getAuth().createCustomToken(uid);
 
 /**
- * Création d'un compte par numéro de téléphone et mot de passe [KYC-01] : formulaire complet, test
+ * Création d'un compte par numéro de téléphone et mot de passe [KYC-01] : formulaire court, test
  * « je ne suis pas un robot ». Le numéro n'est pas vérifié par SMS : l'EMF le confirme avec le client
  * avant d'ouvrir son compte d'épargne. Renvoie le jeton de connexion.
  */
@@ -1063,7 +1077,7 @@ export const clientCreerCompte = appel(async (req) => {
   await controlerInscription(v, e164, null);
   const empreinte = await empreintePin(mdp);
   const auth = getAuth();
-  const u = await auth.createUser({ displayName: `${v.prenoms} ${v.nom}` });
+  const u = await auth.createUser({ displayName: v.identite ? `${v.identite.prenoms} ${v.identite.nom}` : v.prenoms });
   try {
     await ecrireInscription(u.uid, e164, v, { fournisseur: 'TELEPHONE', email: null, mdp: empreinte });
   } catch (e) {
@@ -1074,7 +1088,7 @@ export const clientCreerCompte = appel(async (req) => {
 }, AVEC_TURNSTILE);
 
 /**
- * Inscription après une connexion Google : même formulaire, avec le numéro de téléphone, et le même
+ * Inscription après une connexion Google : même formulaire court, avec le numéro de téléphone, et le même
  * test « je ne suis pas un robot ».
  */
 export const clientInscrire = appel(async (req) => {
@@ -1208,6 +1222,8 @@ async function pieceConforme(fiche: FirebaseFirestore.DocumentData, numeroPiece:
 /**
  * Dépôt du dossier de vérification d'identité (niveau 2 ou 3). Les photos sont déjà dans Storage,
  * sous kyc/{emfId}/{uid}/{dossierId}/. Le dossier arrive dans la file « à traiter » du portail EMF.
+ * Pour le niveau 2, le client envoie aussi `identite` : établissement choisi, nom, prénoms, date de
+ * naissance, sexe, ville, quartier, profession. La fiche est complétée avec le dossier.
  */
 export const clientSoumettreKyc = appel(async (req) => {
   const c = lireClient(req.auth);
@@ -1216,7 +1232,17 @@ export const clientSoumettreKyc = appel(async (req) => {
   if (!fiche.exists) throw new HttpsError('failed-precondition', 'Terminez d’abord votre inscription.');
   const f = fiche.data()!;
   if (['BLOQUE', 'SUSPENDU', 'CLOTURE'].includes(f.statut)) throw new HttpsError('failed-precondition', 'Votre compte ne permet pas cette demande. Contactez le support.');
-  const v = validerDossierKyc(req.data ?? {}, { uid: c.uid, emfId: f.emf_id, niveauActuel: Number(f.niveau_kyc ?? 0), jour: aujourdhuiBrazzaville() });
+  const jour = aujourdhuiBrazzaville();
+  const niveauActuel = Number(f.niveau_kyc ?? 0);
+  // L'identité se complète ou se corrige tant que le compte d'épargne n'est pas ouvert.
+  const brut = (req.data ?? {}).identite;
+  const identite = brut && typeof brut === 'object' && niveauActuel < 2 ? validerIdentite(brut as Record<string, unknown>, jour) : null;
+  const emfId: string | null = identite?.emf_id ?? (typeof f.emf_id === 'string' && f.emf_id ? f.emf_id : null);
+  if (!emfId || (!identite && (!f.nom || !f.ville))) {
+    throw new HttpsError('invalid-argument', 'Choisissez votre établissement et complétez votre identité.');
+  }
+  if (identite) await exigerEmfOuvert(identite.emf_id);
+  const v = validerDossierKyc(req.data ?? {}, { uid: c.uid, emfId, niveauActuel, jour });
 
   const enCours = await db.collection('dossiers_kyc').where('utilisateur_id', '==', c.uid).where('statut', '==', 'SOUMIS').limit(1).get();
   if (!enCours.empty) throw new HttpsError('failed-precondition', 'Un dossier est déjà en cours d’examen par votre EMF.');
@@ -1230,10 +1256,21 @@ export const clientSoumettreKyc = appel(async (req) => {
   const dossier = db.doc(`dossiers_kyc/${v.dossier_id}`);
   const journal = db.collection('journal_audit').doc();
   await db.runTransaction(async (t) => {
-    if ((await t.get(dossier)).exists) throw new HttpsError('already-exists', 'Ce dossier a déjà été envoyé.');
+    const [existe, ficheActuelle] = await Promise.all([t.get(dossier), t.get(fiche.ref)]);
+    if (existe.exists) throw new HttpsError('already-exists', 'Ce dossier a déjà été envoyé.');
+    if (identite) {
+      if (Number(ficheActuelle.data()?.niveau_kyc ?? 0) >= 2) throw new HttpsError('failed-precondition', 'Votre identité est déjà vérifiée.');
+      t.update(fiche.ref, {
+        ...champsIdentite(identite),
+        prenoms: identite.prenoms,
+        date_naissance: identite.date_naissance,
+        updated_at: FieldValue.serverTimestamp(),
+        updated_by: c.uid,
+      });
+    }
     t.create(dossier, {
       utilisateur_id: c.uid,
-      emf_id: f.emf_id,
+      emf_id: emfId,
       niveau_demande: v.niveau_demande,
       type_piece: v.type_piece,
       numero_piece: v.numero_piece,
@@ -1249,8 +1286,9 @@ export const clientSoumettreKyc = appel(async (req) => {
       updated_by: c.uid,
       audit_id: journal.id,
     });
-    journalClient(t, journal, c, f.emf_id, 'CLIENT_KYC_SOUMIS', 'CLIENT_KYC', c.uid, {
+    journalClient(t, journal, c, emfId, 'CLIENT_KYC_SOUMIS', 'CLIENT_KYC', c.uid, {
       dossier_id: v.dossier_id,
+      identite: identite ? { emf_id: identite.emf_id, nom: identite.nom, prenoms: identite.prenoms, ville: identite.ville } : null,
       niveau_demande: v.niveau_demande,
       type_piece: v.type_piece,
       documents: v.documents.map((d) => d.type),
