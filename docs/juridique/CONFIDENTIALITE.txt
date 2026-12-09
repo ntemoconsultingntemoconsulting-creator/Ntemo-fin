@@ -2,31 +2,31 @@ POLITIQUE DE CONFIDENTIALITÉ DE NTÊMO FIN
 
 Version 1.0 – en vigueur le [À COMPLÉTER : date d'effet]
 
-Cette politique explique quelles données nous collectons quand vous utilisez l'application NTÊMO Fin, pourquoi, avec qui nous les partageons, combien de temps nous les gardons et quels sont vos droits. Elle s'applique conformément à la loi congolaise sur la protection des données à caractère personnel.
+Cette politique explique quelles données nous collectons quand vous utilisez l'application NTÊMO Fin, pourquoi, avec qui nous les partageons, combien de temps nous les gardons et quels sont vos droits. Elle s'applique conformément à la loi congolaise n° 29-2019 sur la protection des données à caractère personnel. [À COMPLÉTER : intitulé et date exacts de la loi, à confirmer par le juriste]
 
 
 1. QUI EST RESPONSABLE DE VOS DONNÉES ?
 
 1.1. Pour le fonctionnement de l'Application : [À COMPLÉTER : raison sociale de NTÊMO], [À COMPLÉTER : adresse], République du Congo (« NTÊMO »).
 
-1.2. Pour la tenue de votre compte, la vérification de votre identité et la lutte contre le blanchiment : l'établissement de microfinance qui tient votre compte (« l'EMF partenaire »), indiqué dans l'Application à la rubrique « Mon EMF ».
+1.2. Pour la tenue de votre compte d'épargne, la vérification de votre identité et la lutte contre le blanchiment : l'établissement de microfinance que vous choisissez en ouvrant votre compte d'épargne (« l'EMF partenaire »).
 
 1.3. Pour toute question sur vos données : [À COMPLÉTER : adresse e-mail dédiée aux données personnelles].
 
 
 2. QUELLES DONNÉES ?
 
-2.1. Votre identité : nom, prénoms, date et lieu de naissance, sexe, nationalité, profession, adresse.
+2.1. À la création de votre compte : votre numéro de téléphone (votre identifiant), votre prénom, votre date de naissance, le code de parrainage si vous en avez un, et la version des conditions que vous avez acceptées. Si vous utilisez votre compte Google : votre adresse e-mail Google.
 
-2.2. Vos coordonnées : numéro de téléphone (votre identifiant), adresse e-mail si vous la donnez, numéros de mobile money enregistrés.
+2.2. À l'ouverture de votre compte d'épargne : l'EMF que vous choisissez, vos nom et prénoms, votre sexe (si vous l'indiquez), votre ville, votre quartier et votre profession.
 
-2.3. Votre dossier de vérification d'identité : copie de votre pièce d'identité (recto et verso), photo de vous (selfie), justificatif de domicile selon le niveau demandé, et la décision de l'EMF.
+2.3. Votre dossier de vérification d'identité : type, numéro et dates de votre pièce d'identité, photos de la pièce (recto et verso), photo de vous (selfie), justificatif de domicile selon le niveau demandé, et la décision de l'EMF.
 
 2.4. Vos opérations : dépôts, retraits, coffres, cotisations de tontine, contributions aux collectes, avec leurs montants, dates, frais et références des opérateurs.
 
 2.5. Votre participation aux groupes : tontines et collectes rejointes, rôle, cotisations payées ou en retard.
 
-2.6. Les données de sécurité : appareils utilisés, historique des connexions (date, appareil, réussite ou échec), votre PIN sous une forme chiffrée que personne ne peut relire.
+2.6. Les données de sécurité : les appareils utilisés, l'historique des connexions (date, appareil, réussite ou échec), les erreurs de mot de passe ou de PIN. Votre mot de passe et votre PIN sont conservés sous une forme transformée (empreinte) que personne ne peut relire.
 
 2.7. Vos échanges avec le support : réclamations et messages.
 
@@ -35,30 +35,34 @@ Nous ne collectons pas votre position géographique, vos contacts ni vos photos,
 
 3. POURQUOI ?
 
-3.1. Ouvrir et gérer votre compte, exécuter vos opérations et vous délivrer reçus et relevés – nécessaire au contrat que vous avez accepté.
+3.1. Créer votre compte, ouvrir et gérer votre compte d'épargne, exécuter vos opérations et vous délivrer vos reçus – nécessaire au contrat que vous avez accepté.
 
-3.2. Vérifier votre identité, comparer votre nom aux listes officielles de sanctions et de personnes politiquement exposées, détecter les opérations inhabituelles et, le cas échéant, faire une déclaration à la cellule de renseignement financier – obligations légales de l'EMF au titre de la réglementation de la CEMAC sur la lutte contre le blanchiment des capitaux et le financement du terrorisme.
+3.2. Vérifier votre âge (18 ans au moins) et, si vous oubliez votre mot de passe ou votre PIN, vérifier que c'est bien vous (date de naissance, numéro de pièce) – nécessaire au contrat et à la sécurité de votre compte.
 
-3.3. Protéger votre compte contre la fraude – intérêt légitime et obligation de sécurité.
+3.3. Vérifier votre identité, comparer votre nom aux listes officielles de sanctions et de personnes politiquement exposées, détecter les opérations inhabituelles et, le cas échéant, faire une déclaration à la cellule de renseignement financier – obligations légales de l'EMF au titre de la réglementation de la CEMAC sur la lutte contre le blanchiment des capitaux et le financement du terrorisme.
 
-3.4. Répondre à vos réclamations – nécessaire au contrat.
+3.4. Protéger votre compte et la plateforme contre la fraude et les robots – intérêt légitime et obligation de sécurité.
 
-3.5. Vous envoyer des informations sur nos offres – seulement si vous l'avez accepté. Vous pouvez retirer cet accord à tout moment dans l'Application.
+3.5. Rémunérer l'ambassadeur qui vous a recommandé l'Application, si vous avez saisi son code de parrainage – nécessaire à l'exécution du programme de parrainage.
 
-Nous ne vendons jamais vos données. Aucune décision vous concernant n'est prise uniquement par un programme : toute alerte de sécurité ou de conformité est examinée par une personne.
+3.6. Répondre à vos réclamations – nécessaire au contrat.
+
+Nous ne vendons jamais vos données et ne les utilisons pas pour de la publicité. Aucune décision vous concernant n'est prise uniquement par un programme : toute alerte de sécurité ou de conformité est examinée par une personne.
 
 
 4. QUI PEUT VOIR VOS DONNÉES ?
 
-4.1. L'EMF partenaire : uniquement le personnel habilité, pour vos seules données (chaque EMF ne voit que ses propres clients).
+4.1. L'EMF partenaire : uniquement son personnel habilité, et uniquement pour ses propres clients. Il voit vos données à partir du moment où vous l'avez choisi en envoyant votre dossier d'identité.
 
-4.2. NTÊMO : uniquement le personnel habilité (support, administration), pour l'assistance et la supervision de la plateforme.
+4.2. NTÊMO : uniquement le personnel habilité (support, administration), pour l'assistance et la supervision de la plateforme. Le personnel de NTÊMO n'a pas accès aux photos de votre pièce d'identité ni à votre selfie : seuls le personnel habilité de votre EMF et les auditeurs peuvent les consulter.
 
-4.3. Les autres membres de vos tontines et collectes : votre nom et l'état de vos cotisations dans le groupe. Pour une collecte, votre nom et votre montant n'apparaissent que si l'organisateur l'a prévu et si vous n'avez pas choisi de contribuer anonymement.
+4.3. Les autres membres de vos tontines et collectes : votre nom et l'état de vos cotisations dans le groupe. Pour une collecte, votre nom et votre montant n'apparaissent pas si vous avez choisi de contribuer anonymement.
 
 4.4. Les opérateurs de mobile money (MTN, Airtel) : le numéro et le montant nécessaires à chaque paiement.
 
-4.5. Nos prestataires techniques, tenus à la confidentialité et agissant sur nos instructions : hébergement et infrastructure (Google Cloud et Firebase), envoi des SMS [À COMPLÉTER : nom du prestataire SMS].
+4.5. Nos prestataires techniques, tenus à la confidentialité et agissant sur nos instructions :
+- Google (Google Cloud et Firebase) : hébergement, base de données, stockage des photos, authentification ; et, si vous choisissez « Continuer avec Google », la connexion avec votre compte Google ;
+- Cloudflare (Turnstile) : le test automatique qui vérifie qu'une personne, et non un programme, crée un compte ou se connecte. Ce test analyse des informations techniques de votre navigateur ou de votre téléphone (dont votre adresse IP) ; il ne reçoit ni votre nom, ni votre numéro, ni vos opérations.
 
 4.6. Les autorités (COBAC, cellule de renseignement financier, autorités judiciaires) lorsque la loi l'exige.
 
@@ -71,7 +75,7 @@ Nous ne vendons jamais vos données. Aucune décision vous concernant n'est pris
 
 5.2. Ce transfert hors de la République du Congo est encadré par les engagements contractuels de notre hébergeur et par les mesures de sécurité décrites ci-dessous. [À COMPLÉTER : formalité accomplie auprès de l'autorité de protection des données, le cas échéant]
 
-5.3. Certains services techniques de notre hébergeur (déclenchement de tâches planifiées) fonctionnent en Europe ; ils ne reçoivent aucune donnée vous concernant.
+5.3. Certains services techniques fonctionnent hors d'Afrique du Sud : le déclenchement de tâches planifiées (en Europe), qui ne reçoit aucune donnée vous concernant, et le test anti-robot de Cloudflare, qui s'exécute sur le réseau mondial de Cloudflare.
 
 
 6. COMMENT LES PROTÉGEONS-NOUS ?
@@ -79,6 +83,7 @@ Nous ne vendons jamais vos données. Aucune décision vous concernant n'est pris
 - Toutes les communications sont chiffrées.
 - Chaque accès est réservé aux personnes habilitées, selon leur rôle, et chaque action du personnel est inscrite dans un journal d'audit qui ne peut être ni modifié ni effacé.
 - Les mots de passe et le PIN ne sont jamais conservés en clair.
+- Les photos de votre dossier d'identité ne peuvent être ni remplacées ni effacées après leur envoi, et ne sont visibles que par votre EMF.
 - Les écritures de votre compte ne peuvent être ni modifiées ni supprimées : une erreur se corrige par une opération inverse.
 - Les sauvegardes sont quotidiennes.
 
@@ -89,9 +94,9 @@ Nous ne vendons jamais vos données. Aucune décision vous concernant n'est pris
 
 7.2. Historique des connexions et journaux de sécurité : [À COMPLÉTER : durée, par exemple 12 mois], puis 10 ans pour le journal d'audit des actions du personnel.
 
-7.3. Réclamations : 5 ans après leur clôture. [À COMPLÉTER : à confirmer par le juriste]
+7.3. Réclamations : [À COMPLÉTER : durée à confirmer par le juriste, par exemple 5 ans] après leur clôture.
 
-7.4. Dossier d'inscription abandonné (jamais validé) : [À COMPLÉTER : durée, par exemple 6 mois], puis suppression.
+7.4. Compte créé mais compte d'épargne jamais ouvert (aucun dossier d'identité validé, aucune opération) : [À COMPLÉTER : durée, par exemple 12 mois sans connexion], puis suppression.
 
 
 8. VOS DROITS
@@ -100,10 +105,10 @@ Nous ne vendons jamais vos données. Aucune décision vous concernant n'est pris
 - accéder à vos données et en obtenir une copie ;
 - faire corriger une donnée inexacte (certaines, comme votre identité vérifiée, ne se corrigent qu'avec un justificatif) ;
 - demander l'effacement de vos données, dans la limite des durées de conservation imposées par la loi ;
-- vous opposer à l'envoi d'informations commerciales ;
+- vous opposer à un traitement, lorsque la loi le permet ;
 - retirer votre consentement lorsque le traitement repose sur lui.
 
-8.2. Pour exercer ces droits : rubrique « Mes données » de l'Application, ou [À COMPLÉTER : adresse e-mail]. Nous répondons dans un délai d'un mois. Une preuve d'identité peut vous être demandée.
+8.2. Pour exercer ces droits : écrivez à [À COMPLÉTER : adresse e-mail] ou contactez le support. Nous répondons dans un délai d'un mois. Une preuve d'identité peut vous être demandée.
 
 8.3. Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir l'autorité congolaise chargée de la protection des données personnelles. [À COMPLÉTER : nom et coordonnées de l'autorité]
 
@@ -112,7 +117,7 @@ Nous ne vendons jamais vos données. Aucune décision vous concernant n'est pris
 
 9. MINEURS
 
-L'Application est réservée aux personnes de 18 ans et plus. Nous ne collectons pas sciemment de données sur des mineurs.
+L'Application est réservée aux personnes de 18 ans et plus. La date de naissance est vérifiée à la création du compte. Nous ne collectons pas sciemment de données sur des mineurs.
 
 
 10. MODIFICATIONS

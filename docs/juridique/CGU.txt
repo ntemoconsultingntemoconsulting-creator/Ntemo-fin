@@ -7,87 +7,93 @@ ARTICLE 1 – QUI SOMMES-NOUS ?
 
 L'application NTÊMO Fin (ci-après « l'Application ») est éditée par [À COMPLÉTER : raison sociale], [À COMPLÉTER : forme juridique] au capital de [À COMPLÉTER : capital] FCFA, immatriculée au RCCM de [À COMPLÉTER : ville] sous le numéro [À COMPLÉTER : numéro RCCM], dont le siège est situé [À COMPLÉTER : adresse], République du Congo (ci-après « NTÊMO »).
 
-Contact : [À COMPLÉTER : adresse e-mail du support] – [À COMPLÉTER : numéro de téléphone du support].
+Contact du support : [À COMPLÉTER : adresse e-mail du support] – [À COMPLÉTER : numéro de téléphone et WhatsApp du support].
 
 
 ARTICLE 2 – CE QUE FAIT NTÊMO, ET CE QU'IL NE FAIT PAS
 
-2.1. NTÊMO est un prestataire technique. L'Application vous permet d'utiliser, depuis votre téléphone, les services d'épargne d'un établissement de microfinance agréé (ci-après « l'EMF partenaire »).
+2.1. NTÊMO est un prestataire technique. L'Application vous permet d'utiliser, depuis votre téléphone, les services d'épargne d'un établissement de microfinance agréé, que vous choisissez au moment d'ouvrir votre compte d'épargne (ci-après « l'EMF partenaire »).
 
 2.2. NTÊMO ne détient jamais votre argent. Votre compte d'épargne, vos coffres et l'argent des tontines et des collectes sont ouverts et tenus dans les livres de l'EMF partenaire, qui est seul responsable de leur conservation. NTÊMO n'a aucun droit d'effectuer un paiement ou un virement à partir de votre compte.
 
-2.3. L'EMF partenaire est agréé et contrôlé par la Commission bancaire de l'Afrique centrale (COBAC), conformément à la réglementation de la CEMAC applicable à la microfinance. Son nom, son numéro d'agrément et ses coordonnées sont indiqués dans l'Application, à la rubrique « Mon EMF ».
+2.3. L'EMF partenaire est agréé et contrôlé par la Commission bancaire de l'Afrique centrale (COBAC), conformément à la réglementation de la CEMAC applicable à la microfinance. Son nom est indiqué dans l'Application quand vous le choisissez ; ses coordonnées vous sont communiquées par le support sur simple demande.
 
 2.4. En cas de différence entre le solde affiché dans l'Application et les livres de l'EMF partenaire, ce sont les livres de l'EMF partenaire qui font foi. L'écart est alors recherché et corrigé dans le cadre du rapprochement quotidien des comptes.
 
 
 ARTICLE 3 – ACCEPTATION DES CONDITIONS
 
-3.1. Pour utiliser l'Application, vous devez lire et accepter les présentes conditions générales, ainsi que la Politique de confidentialité. Votre acceptation est enregistrée avec sa date et la version du texte.
+3.1. Pour créer votre compte, vous devez lire et accepter les présentes conditions générales, ainsi que la Politique de confidentialité. Votre acceptation est enregistrée avec sa date et la version exacte du texte.
 
 3.2. Certains services ont leur propre règlement (tontines, collectes). Vous l'acceptez au moment où vous rejoignez la tontine ou la collecte concernée.
 
-3.3. Les conditions propres à votre compte (taux, frais, plafonds) sont fixées par l'EMF partenaire dans sa convention de compte. En cas de contradiction, la convention de compte de l'EMF prévaut pour tout ce qui concerne la tenue du compte.
+3.3. Les conditions propres à votre compte d'épargne (taux, frais, plafonds) sont fixées par l'EMF partenaire dans sa convention de compte. En cas de contradiction, la convention de compte de l'EMF prévaut pour tout ce qui concerne la tenue du compte.
 
 
-ARTICLE 4 – CONDITIONS POUR OUVRIR UN COMPTE
+ARTICLE 4 – CONDITIONS POUR CRÉER UN COMPTE
 
 4.1. Vous devez :
 - être une personne physique âgée d'au moins 18 ans ;
-- disposer d'un numéro de téléphone mobile à votre nom ;
+- disposer d'un numéro de téléphone mobile MTN ou Airtel du Congo, qui vous appartient ;
 - fournir des informations exactes et à jour sur votre identité.
 
-4.2. Un seul compte est autorisé par personne. Il est strictement personnel.
+4.2. Un seul compte est autorisé par personne et par numéro de téléphone. Il est strictement personnel.
 
 
-ARTICLE 5 – INSCRIPTION ET VÉRIFICATION DE L'IDENTITÉ
+ARTICLE 5 – CRÉATION DU COMPTE, PUIS OUVERTURE DU COMPTE D'ÉPARGNE
 
-5.1. Votre numéro de téléphone est votre identifiant. Il est vérifié par un code envoyé par SMS.
+5.1. Création du compte. Vous créez votre compte avec votre numéro de téléphone et un mot de passe, ou avec votre compte Google. Vous indiquez votre prénom et votre date de naissance, et, si vous en avez un, le code de parrainage qui vous a été remis. Un test automatique vérifie que l'inscription est faite par une personne et non par un programme. Aucun code n'est envoyé par SMS : vous relisez votre numéro avant de valider, et il sera confirmé avec vous par l'EMF partenaire.
 
-5.2. Pour accéder à tous les services, vous devez faire vérifier votre identité (« KYC ») : pièce d'identité en cours de validité, photo de vous (selfie) et, selon le niveau demandé, justificatif de domicile.
+5.2. Une fois votre compte créé, vous pouvez découvrir l'Application. Aucune opération d'argent n'est possible tant que votre compte d'épargne n'est pas ouvert.
 
-5.3. Votre dossier est examiné par l'EMF partenaire, qui peut le valider, demander un complément ou le refuser. Un refus est toujours motivé.
+5.3. Ouverture du compte d'épargne. Depuis l'Application, vous choisissez votre EMF partenaire, vous complétez votre identité (nom, prénoms, date de naissance, ville, quartier, profession) et vous envoyez votre dossier de vérification d'identité (« KYC ») : une pièce d'identité en cours de validité, une photo de vous (selfie) et, selon le niveau demandé, un justificatif de domicile.
 
-5.4. Chaque niveau de vérification ouvre des plafonds de dépôt, de retrait et de solde différents. Ces plafonds sont fixés par l'EMF partenaire et affichés dans l'Application.
+5.4. Votre dossier est examiné par l'EMF partenaire, qui peut le valider, demander un complément ou le refuser. Un refus est toujours motivé. En validant votre dossier, l'agent de l'EMF confirme avec vous que le numéro de téléphone est bien le vôtre. Votre compte d'épargne est alors ouvert.
 
-5.5. Conformément à la réglementation de la CEMAC sur la lutte contre le blanchiment des capitaux et le financement du terrorisme, votre identité est comparée aux listes officielles de sanctions et de personnes politiquement exposées, à l'inscription puis régulièrement. L'EMF partenaire peut vous demander des informations supplémentaires, notamment sur l'origine des fonds.
+5.5. Chaque niveau de vérification ouvre des plafonds de dépôt, de retrait et de solde différents. Ces plafonds sont fixés par l'EMF partenaire et affichés dans l'Application.
+
+5.6. Conformément à la réglementation de la CEMAC sur la lutte contre le blanchiment des capitaux et le financement du terrorisme, votre identité est comparée aux listes officielles de sanctions et de personnes politiquement exposées, à l'ouverture de votre compte d'épargne puis régulièrement. L'EMF partenaire peut vous demander des informations supplémentaires, notamment sur l'origine des fonds.
+
+5.7. Un même numéro de téléphone ne peut servir qu'à un seul compte. Si quelqu'un a utilisé votre numéro sans votre accord, prévenez le support : votre agence tranchera, sur présentation de votre pièce d'identité.
 
 
 ARTICLE 6 – SÉCURITÉ DE VOTRE COMPTE
 
-6.1. L'accès à l'Application est protégé par un code secret (PIN) et, si votre téléphone le permet, par votre empreinte ou votre visage.
+6.1. Votre mot de passe compte au moins 8 caractères, avec au moins une lettre et un chiffre. Il n'est jamais conservé en clair : personne, pas même NTÊMO, ne peut le relire. Après 5 mots de passe erronés, la connexion est suspendue pendant 15 minutes.
 
-6.2. Vous devez garder votre PIN et les codes reçus par SMS strictement confidentiels. Ni NTÊMO, ni l'EMF partenaire, ni un agent ne vous les demanderont jamais, par aucun moyen.
+6.2. Sur chaque téléphone, l'accès à l'Application et la validation de vos opérations sont protégés par un code secret (PIN) de 4 ou 6 chiffres et, si votre téléphone le permet et que vous l'activez, par votre empreinte ou votre visage.
 
-6.3. Les opérations sensibles (changement de numéro, de PIN, nouvel appareil) sont confirmées par un code envoyé par SMS et font l'objet d'une notification.
+6.3. Vous devez garder votre mot de passe et votre PIN strictement confidentiels. Ni NTÊMO, ni l'EMF partenaire, ni un agent ne vous les demanderont jamais, par aucun moyen.
 
-6.4. En cas de perte ou de vol de votre téléphone, ou si vous pensez que quelqu'un connaît votre PIN, prévenez le support sans attendre. Votre accès sera bloqué. Vous pouvez aussi déconnecter vos appareils à distance depuis l'Application.
+6.4. Mot de passe ou PIN oublié : vous pouvez les réinitialiser dans l'Application, après le test automatique, en indiquant votre date de naissance et, si votre identité a déjà été vérifiée, le numéro de votre pièce d'identité. Après 5 erreurs, la réinitialisation n'est plus possible dans l'Application : rendez-vous dans votre agence avec votre pièce d'identité.
 
-6.5. Après plusieurs codes erronés, l'accès est temporairement bloqué.
+6.5. La rubrique « Sécurité du compte » vous montre les connexions à votre compte et les appareils utilisés. Vous pouvez y déconnecter un appareil à distance.
+
+6.6. En cas de perte ou de vol de votre téléphone, ou si vous pensez que quelqu'un connaît votre mot de passe ou votre PIN, changez-les et prévenez le support sans attendre : votre accès peut être bloqué à titre de protection.
 
 
 ARTICLE 7 – LES SERVICES
 
-7.1. Dépôts. Vous pouvez alimenter votre compte par mobile money (MTN Mobile Money, Airtel Money) ou en espèces auprès de l'EMF ou de ses agents. Un dépôt n'est crédité qu'après la confirmation de l'opérateur ou de l'EMF : tant que cette confirmation n'est pas reçue, l'opération reste « en attente ».
+7.1. Dépôts. Vous pouvez alimenter votre compte par mobile money (MTN Mobile Money, Airtel Money) depuis votre propre numéro, ou en espèces auprès de l'EMF ou de ses agents. Un dépôt n'est crédité qu'après la confirmation de l'opérateur ou de l'EMF : tant que cette confirmation n'est pas reçue, l'opération reste « en attente ».
 
-7.2. Retraits. Vous pouvez retirer votre argent vers votre numéro de mobile money ou auprès de l'EMF, dans la limite de votre solde disponible et de vos plafonds. Au-delà d'un certain montant fixé par l'EMF, un retrait doit être validé par deux personnes de l'EMF avant d'être exécuté.
+7.2. Retraits. Vous pouvez retirer votre argent vers votre propre numéro de mobile money ou auprès de l'EMF, dans la limite de votre solde disponible et de vos plafonds. Au-delà d'un montant fixé par l'EMF, un retrait doit être validé par deux personnes de l'EMF avant d'être exécuté.
 
-7.3. Coffres d'épargne. Vous pouvez mettre de l'argent de côté dans des coffres, avec un objectif et une date. Un coffre bloqué ne peut être débloqué avant sa date qu'en respectant le délai et les frais de retrait anticipé indiqués à sa création.
+7.3. Coffres d'épargne. Vous pouvez mettre de l'argent de côté dans des coffres, avec un objectif et une date. Un coffre libre peut être vidé à tout moment. Un coffre bloqué ne peut être débloqué avant sa date qu'en respectant le délai et les frais de déblocage anticipé indiqués avant votre confirmation.
 
 7.4. Tontines. Vous pouvez créer ou rejoindre une tontine. Son fonctionnement est décrit dans le Règlement type des tontines.
 
 7.5. Collectes. Vous pouvez créer une collecte ou y contribuer. Son fonctionnement est décrit dans le Règlement des collectes.
 
-7.6. Chaque opération réussie donne lieu à un reçu, consultable dans l'Application. Un relevé de compte mensuel est disponible.
+7.6. Chaque opération réussie donne lieu à un reçu, consultable dans l'Application, et figure dans votre historique.
 
 7.7. Une opération déjà confirmée ne peut pas être annulée. Une erreur ne se corrige que par une opération inverse, tracée.
 
 
 ARTICLE 8 – FRAIS
 
-8.1. L'ouverture d'un compte et la consultation du solde sont gratuites.
+8.1. La création du compte, l'ouverture du compte d'épargne et la consultation du solde sont gratuites.
 
-8.2. Les frais des opérations (dépôts, retraits, retrait anticipé d'un coffre, commission sur le versement d'un tour de tontine ou sur le retrait d'une collecte) sont fixés par l'EMF partenaire et, le cas échéant, par l'offre à laquelle vous avez souscrit.
+8.2. Les frais des opérations (dépôts, retraits, déblocage anticipé d'un coffre, commission sur le versement d'un tour de tontine ou sur le retrait d'une collecte) sont fixés par l'EMF partenaire et, le cas échéant, par l'offre à laquelle vous avez souscrit.
 
 8.3. Le montant exact des frais est toujours affiché avant que vous confirmiez une opération. Aucuns frais ne sont prélevés sans avoir été affichés.
 
@@ -98,17 +104,18 @@ ARTICLE 9 – VOS ENGAGEMENTS
 
 Vous vous engagez à :
 - utiliser l'Application pour vous-même et à des fins licites ;
+- n'utiliser que votre propre numéro de téléphone ;
 - ne pas utiliser l'Application pour blanchir de l'argent, financer le terrorisme ou contourner des sanctions ;
 - ne pas créer de fausses tontines ou collectes, ni tromper les autres membres ;
 - signaler sans délai tout changement de vos informations (téléphone, adresse, pièce d'identité) ;
-- ne pas tenter de contourner la sécurité de l'Application.
+- ne pas tenter de contourner la sécurité de l'Application, notamment le test automatique anti-robot.
 
 
 ARTICLE 10 – SUSPENSION ET CLÔTURE
 
 10.1. L'EMF partenaire ou NTÊMO peuvent suspendre votre accès, à titre conservatoire, en cas de soupçon de fraude, de non-respect des présentes conditions, de dossier d'identité expiré ou sur demande d'une autorité. Lorsque la loi l'autorise, vous en êtes informé avec le motif.
 
-10.2. Vous pouvez demander la clôture de votre compte à tout moment depuis l'Application ou auprès du support, à condition de ne plus participer à une tontine en cours et de ne plus être responsable d'une collecte ouverte. Le solde vous est restitué par retrait, déduction faite des opérations en cours.
+10.2. Vous pouvez demander la clôture de votre compte à tout moment auprès du support ou de votre agence, à condition de ne plus participer à une tontine en cours et de ne plus être responsable d'une collecte ouverte. Le solde vous est restitué par retrait, déduction faite des opérations en cours.
 
 10.3. Après la clôture, vos données sont conservées pendant les durées prévues par la loi (voir la Politique de confidentialité).
 
@@ -117,16 +124,16 @@ ARTICLE 11 – RESPONSABILITÉS
 
 11.1. NTÊMO met en œuvre les moyens nécessaires pour que l'Application soit disponible et sûre. L'Application peut être interrompue pour maintenance ou en cas d'incident ; dans la mesure du possible, vous êtes prévenu à l'avance.
 
-11.2. NTÊMO n'est pas responsable de l'indisponibilité des réseaux des opérateurs de téléphonie et de mobile money, ni des conséquences d'une utilisation de votre téléphone, de votre PIN ou de vos codes par un tiers que vous auriez laissé faire.
+11.2. NTÊMO n'est pas responsable de l'indisponibilité des réseaux des opérateurs de téléphonie et de mobile money, ni des conséquences d'une utilisation de votre téléphone, de votre mot de passe ou de votre PIN par un tiers que vous auriez laissé faire.
 
-11.3. L'EMF partenaire est responsable de la tenue de votre compte et de la conservation de vos fonds.
+11.3. L'EMF partenaire est responsable de la tenue de votre compte d'épargne et de la conservation de vos fonds.
 
 
 ARTICLE 12 – RÉCLAMATIONS
 
-12.1. Pour toute réclamation, utilisez la rubrique « Aide » de l'Application ou contactez le support. Votre réclamation reçoit un numéro de suivi.
+12.1. Pour toute réclamation, contactez le support (article 1). Votre réclamation reçoit un numéro de suivi.
 
-12.2. Le support s'engage à vous apporter une première réponse sous 48 heures ouvrées. Lorsque la réclamation concerne la tenue de votre compte, elle est transmise à l'EMF partenaire, qui y répond.
+12.2. Le support s'engage à vous apporter une première réponse sous 48 heures ouvrées. Lorsque la réclamation concerne la tenue de votre compte d'épargne, elle est transmise à l'EMF partenaire, qui y répond.
 
 12.3. Si la réponse ne vous satisfait pas, vous pouvez saisir [À COMPLÉTER : médiateur ou service de recours de l'EMF], sans préjudice de vos autres recours.
 

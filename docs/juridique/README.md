@@ -1,6 +1,6 @@
 # Documents légaux : projets à faire valider
 
-Les 4 fichiers `.txt` de ce dossier sont des **projets** de documents légaux. Le texte est simple, prêt à coller dans *Administration → Plateforme → Contenus*. L'application l'affiche tel quel.
+Les 4 fichiers `.txt` de ce dossier sont des **projets** de documents légaux. Le texte est simple, prêt à coller dans *Plateforme → FAQ et documents légaux* (portail web, compte administrateur NTÊMO). L'application l'affiche tel quel.
 
 | Fichier | Type dans l'administration |
 |---|---|
