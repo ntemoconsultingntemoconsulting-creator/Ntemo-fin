@@ -1,13 +1,14 @@
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/argent.dart';
 import '../models/client.dart';
+import '../models/securite.dart';
 import '../models/tontine.dart';
 import 'environnement.dart';
 import 'regles.dart';
@@ -15,7 +16,10 @@ import 'regles.dart';
 /// Erreur à montrer telle quelle au client.
 class ErreurApp implements Exception {
   final String message;
-  const ErreurApp(this.message);
+
+  /// Raison donnée par le serveur (ex. PIN_ERRONE, PIN_BLOQUE, APPAREIL_DECONNECTE).
+  final String? raison;
+  const ErreurApp(this.message, {this.raison});
   @override
   String toString() => message;
 }
@@ -25,6 +29,10 @@ class ErreurApp implements Exception {
 class ClientService {
   ClientService._();
   static final instance = ClientService._();
+
+  /// Pour remplacer les appels au serveur dans les tests.
+  @visibleForTesting
+  ClientService.pourTests();
 
   FirebaseFirestore get _db => FirebaseFirestore.instance;
   String get _uid {
@@ -38,9 +46,20 @@ class ClientService {
       final r = await fonctions().httpsCallable(nom).call<Map<String, dynamic>>(donnees ?? {});
       return Map<String, dynamic>.from(r.data);
     } on FirebaseFunctionsException catch (e) {
-      throw ErreurApp(_messageServeur(e));
+      final details = e.details;
+      final raison = details is Map ? details['raison'] as String? : null;
+      if (raison == 'PIN_BLOQUE') surCompteBloque?.call();
+      if (raison == 'APPAREIL_DECONNECTE') {
+        // Déconnecté à distance depuis un autre appareil : retour à la connexion par SMS.
+        await FirebaseAuth.instance.signOut();
+      }
+      throw ErreurApp(_messageServeur(e), raison: raison);
     }
   }
+
+  /// Appelé quand le serveur signale le compte bloqué (5 codes PIN erronés) : la session
+  /// affiche alors l'écran de blocage.
+  void Function()? surCompteBloque;
 
   String _messageServeur(FirebaseFunctionsException e) {
     switch (e.code) {
@@ -135,8 +154,8 @@ class ClientService {
       _appeler('clientDeposer', {'reference': reference, 'montant': montant});
 
   /// Retrait : renvoie l'opération en attente, ou statut EN_VALIDATION au-delà du seuil de l'EMF.
-  Future<Map<String, dynamic>> retirer({required String reference, required int montant}) =>
-      _appeler('clientRetirer', {'reference': reference, 'montant': montant});
+  Future<Map<String, dynamic>> retirer({required String reference, required int montant, required PreuvePin preuve}) =>
+      _appeler('clientRetirer', {'reference': reference, 'montant': montant, ...preuve.donnees});
 
   /// ÉMULATEURS SEULEMENT : joue l'opérateur (validation ou refus sur le téléphone).
   Future<void> simulerOperateur(String operationId, {required bool succes}) =>
@@ -165,8 +184,8 @@ class ClientService {
       _appeler('clientAlimenterCoffre', {'reference': reference, 'coffre_id': coffreId, 'montant': montant});
 
   /// Retrait vers l'épargne : `statut` REUSSIE (immédiat) ou EN_DELAI (déblocage anticipé en attente).
-  Future<Map<String, dynamic>> retirerCoffre({required String reference, required String coffreId, required int montant}) =>
-      _appeler('clientRetirerCoffre', {'reference': reference, 'coffre_id': coffreId, 'montant': montant});
+  Future<Map<String, dynamic>> retirerCoffre({required String reference, required String coffreId, required int montant, required PreuvePin preuve}) =>
+      _appeler('clientRetirerCoffre', {'reference': reference, 'coffre_id': coffreId, 'montant': montant, ...preuve.donnees});
 
   Future<void> annulerDeblocage(String coffreId) => _appeler('clientAnnulerDeblocage', {'coffre_id': coffreId});
 
@@ -204,14 +223,51 @@ class ClientService {
   Future<Tontine> deciderMembre({required String tontineId, required String uid, required bool accepter}) =>
       _tontine('clientDeciderMembre', {'tontine_id': tontineId, 'uid': uid, 'accepter': accepter});
 
-  Future<Tontine> verserGarantie(String tontineId) => _tontine('clientVerserGarantie', {'tontine_id': tontineId});
+  Future<Tontine> verserGarantie(String tontineId, PreuvePin preuve) =>
+      _tontine('clientVerserGarantie', {'tontine_id': tontineId, ...preuve.donnees});
 
   Future<Tontine> demarrerTontine({required String tontineId, required DateTime dateDebut}) =>
       _tontine('clientDemarrerTontine', {'tontine_id': tontineId, 'date_debut': jourIso(dateDebut)});
 
-  Future<Tontine> cotiser(String tontineId) => _tontine('clientCotiser', {'tontine_id': tontineId});
+  Future<Tontine> cotiser(String tontineId, PreuvePin preuve) => _tontine('clientCotiser', {'tontine_id': tontineId, ...preuve.donnees});
 
   Future<void> quitterTontine(String tontineId) => _appeler('clientQuitterTontine', {'tontine_id': tontineId});
+
+  // ---------- Sécurité du compte : PIN, empreinte, appareils ----------
+
+  Future<EtatSecurite> enregistrerAppareil({required String appareilId, required String nom, required String plateforme}) async =>
+      EtatSecurite.depuis(await _appeler('clientEnregistrerAppareil', {'appareil_id': appareilId, 'nom': nom, 'plateforme': plateforme}));
+
+  Future<EtatSecurite> definirPin({required String appareilId, required String pin}) async =>
+      EtatSecurite.depuis(await _appeler('clientDefinirPin', {'appareil_id': appareilId, 'pin': pin}));
+
+  Future<void> deverrouiller({required String appareilId, String? pin, String? cleBiometrie}) => _appeler('clientDeverrouiller', {
+        'appareil_id': appareilId,
+        'pin': ?pin,
+        'cle_biometrie': ?cleBiometrie,
+      });
+
+  Future<EtatSecurite> changerPin({required String appareilId, required String ancien, required String nouveau}) async =>
+      EtatSecurite.depuis(await _appeler('clientChangerPin', {'appareil_id': appareilId, 'ancien': ancien, 'nouveau': nouveau}));
+
+  Future<EtatSecurite> reinitialiserPin({required String appareilId, required String nouveau, required DateTime naissance, String? numeroPiece}) async =>
+      EtatSecurite.depuis(await _appeler('clientReinitialiserPin', {
+        'appareil_id': appareilId,
+        'nouveau': nouveau,
+        'date_naissance': jourIso(naissance),
+        'numero_piece': numeroPiece,
+      }));
+
+  /// Renvoie la clé que l'appareil gardera et présentera à la place du PIN.
+  Future<String> activerBiometrie({required String appareilId, required String pin}) async =>
+      (await _appeler('clientActiverBiometrie', {'appareil_id': appareilId, 'pin': pin}))['cle_biometrie'] as String;
+
+  Future<void> desactiverBiometrie(String appareilId) => _appeler('clientDesactiverBiometrie', {'appareil_id': appareilId});
+
+  Future<SecuriteCompte> securite(String appareilId) async => SecuriteCompte.depuis(await _appeler('clientSecurite', {'appareil_id': appareilId}));
+
+  Future<void> deconnecterAppareil({required String appareilId, required String cible}) =>
+      _appeler('clientDeconnecterAppareil', {'appareil_id': appareilId, 'cible': cible});
 
   Future<void> deconnecter() => FirebaseAuth.instance.signOut();
 }

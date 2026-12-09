@@ -9,6 +9,7 @@ import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import '../../services/session.dart';
 import '../identity/identity_screen.dart';
+import '../security/clavier_pin.dart';
 
 /// Dépôt ou retrait mobile money, en trois temps :
 /// 1. le montant ; 2. le récapitulatif (frais, montant crédité ou débité) ; 3. la validation sur le
@@ -77,6 +78,10 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
   }
 
   Future<void> _confirmer() async {
+    // Retrait : code PIN demandé avant l'envoi [CPT-03].
+    final preuve = _depot ? null : await demanderPin(context, titre: 'Retrait de ${fcfa(_valeur!)}', detail: 'Saisissez votre code PIN pour confirmer.');
+    if (!_depot && preuve == null) return;
+    if (!mounted) return;
     setState(() {
       _occupe = true;
       _erreur = null;
@@ -86,7 +91,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
     try {
       final r = _depot
           ? await service.deposer(reference: _reference!, montant: _valeur!)
-          : await service.retirer(reference: _reference!, montant: _valeur!);
+          : await service.retirer(reference: _reference!, montant: _valeur!, preuve: preuve!);
       setState(() {
         _operationId = r['operation_id'] as String?;
         _enValidation = r['statut'] == 'EN_VALIDATION';

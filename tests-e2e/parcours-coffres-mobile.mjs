@@ -7,6 +7,7 @@
 // Prérequis : comme parcours-mobile-client.mjs (émulateurs, seeds, site en mode émulateur, BASE_URL).
 import puppeteer from 'puppeteer-core';
 import { exigerEmulateurs } from './garde.mjs';
+import { avecPreuve, securiser } from './outils-client.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
 await exigerEmulateurs(BASE);
@@ -42,7 +43,7 @@ async function connexionPersonnel(email) {
 }
 async function appeler(qui, nom, data = {}) {
   const r = await json(await fetch(`${FONCTIONS}/${nom}`, {
-    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${qui.jeton}` }, body: JSON.stringify({ data }),
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${qui.jeton}` }, body: JSON.stringify({ data: avecPreuve(qui, nom, data) }),
   }));
   return r.corps.error ? { erreur: r.corps.error } : { resultat: r.corps.result };
 }
@@ -77,6 +78,8 @@ const png = async (t) => Buffer.from(await outil.evaluate((x) => {
 const suffixe = String(Date.now()).slice(-7);
 const NOM = `COFFRE${suffixe.replace(/\d/g, (c) => 'ABCDEFGHIJ'[c])}`;
 const client = await connexionTelephone(`+24206${suffixe}`);
+// Premier passage dans l'application : appareil enregistré, code PIN choisi (exigé pour les retraits).
+await securiser(client);
 
 // Avant la vérification d'identité : pas de compte, pas d'opération.
 await reussir(client, 'clientInscrire', {

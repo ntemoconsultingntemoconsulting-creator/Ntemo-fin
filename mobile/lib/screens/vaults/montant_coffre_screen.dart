@@ -6,6 +6,7 @@ import '../../core/widgets/app_widgets.dart';
 import '../../models/argent.dart';
 import '../../services/argent_client.dart';
 import '../../services/client_service.dart';
+import '../security/clavier_pin.dart';
 import '../../services/regles.dart';
 
 /// Ajouter de l'argent à un coffre (depuis l'épargne) ou en retirer (vers l'épargne), en trois temps :
@@ -61,6 +62,10 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
   }
 
   Future<void> _confirmer() async {
+    // Retrait : code PIN demandé avant l'envoi [CPT-03].
+    final preuve = _ajout ? null : await demanderPin(context, titre: 'Retrait de ${fcfa(_valeur!)}', detail: 'Saisissez votre code PIN pour confirmer.');
+    if (!_ajout && preuve == null) return;
+    if (!mounted) return;
     setState(() {
       _occupe = true;
       _erreur = null;
@@ -72,7 +77,7 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
         await service.alimenterCoffre(reference: _reference!, coffreId: widget.coffreId, montant: _valeur!);
         _resultat = {'statut': 'REUSSIE'};
       } else {
-        _resultat = await service.retirerCoffre(reference: _reference!, coffreId: widget.coffreId, montant: _valeur!);
+        _resultat = await service.retirerCoffre(reference: _reference!, coffreId: widget.coffreId, montant: _valeur!, preuve: preuve!);
       }
       await argent.rafraichir();
       if (mounted) setState(() => _etape = _Etape.termine);

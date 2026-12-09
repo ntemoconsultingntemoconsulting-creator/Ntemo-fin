@@ -25,9 +25,14 @@ export async function connexionTelephone(numero) {
   verifier(r.corps.idToken, `connexion SMS : ${JSON.stringify(r.corps)}`);
   return { uid: r.corps.localId, jeton: r.corps.idToken };
 }
+/** Fonctions qui font sortir de l'argent : le code PIN et l'appareil y sont exigés [CPT-03]. */
+export const PROTEGEES = new Set(['clientRetirer', 'clientRetirerCoffre', 'clientCotiser', 'clientVerserGarantie']);
+/** Ajoute le PIN du client (voir securiser) aux appels protégés, sauf s'il est déjà donné. */
+export const avecPreuve = (qui, nom, data) => (qui.preuve && PROTEGEES.has(nom) ? { ...qui.preuve, ...data } : data);
+
 export async function appeler(qui, nom, data = {}) {
   const r = await json(await fetch(`${FONCTIONS}/${nom}`, {
-    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${qui.jeton}` }, body: JSON.stringify({ data }),
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${qui.jeton}` }, body: JSON.stringify({ data: avecPreuve(qui, nom, data) }),
   }));
   return r.corps.error ? { erreur: r.corps.error } : { resultat: r.corps.result };
 }
@@ -41,6 +46,20 @@ export const echouer = async (qui, nom, data, attendu) => {
   verifier(r.erreur && (attendu instanceof RegExp ? attendu.test(r.erreur.message) || attendu.test(r.erreur.status) : r.erreur.status === attendu), `${nom} aurait dû échouer (${attendu}) : ${JSON.stringify(r)}`);
   return r.erreur;
 };
+/** Identifiant d'appareil tiré au hasard (comme l'application). */
+export const nouvelAppareil = () => `e2e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`.padEnd(20, 'x');
+
+/**
+ * Enregistre un appareil et choisit le code PIN, comme l'application au premier passage ; le client
+ * présentera ensuite ce PIN à chaque opération protégée.
+ */
+export async function securiser(qui, pin = '2580') {
+  const appareil_id = nouvelAppareil();
+  await reussir(qui, 'clientEnregistrerAppareil', { appareil_id, nom: 'Script e2e', plateforme: 'e2e' });
+  await reussir(qui, 'clientDefinirPin', { appareil_id, pin });
+  qui.preuve = { pin, appareil_id };
+  return qui;
+}
 export const reference = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 export const solde = async (qui) => (await reussir(qui, 'clientCompte')).solde;
 /** Date de Brazzaville (UTC+1), décalée de quelques jours. */
@@ -90,6 +109,7 @@ export async function clientVerifie(prefixe, prenom) {
   const depot = await reussir(c, 'clientDeposer', { reference: reference(), montant: 50000 });
   await reussir(c, 'simulateurOperateur', { operation_id: depot.operation_id, succes: true });
   verifier((await solde(c)) === 50000, `dépôt de ${prenom}`);
-  return { ...c, prenom, numero, nom: `${prenom} ${nom}` };
+  await securiser(c);
+  return Object.assign(c, { prenom, numero, nom: `${prenom} ${nom}` });
 }
 

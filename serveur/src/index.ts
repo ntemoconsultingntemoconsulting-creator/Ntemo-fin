@@ -119,6 +119,19 @@ import {
   validerNouveauCoffre,
 } from './coffreClient.ts';
 import { etatCycle, tirageAuSort, type EtatCycle } from './moteurTontine.ts';
+import {
+  cleCorrecte,
+  ECHECS_MAX,
+  empreintePin,
+  FRAICHEUR_SMS_SECONDES,
+  lirePinSaisi,
+  memePiece,
+  messageEchec,
+  nouvelleCleBiometrie,
+  pinCorrect,
+  validerAppareilId,
+  validerPin,
+} from './securiteClient.ts';
 import { mouvementTontine, paiementsTontine, type PaiementTontine } from './tontines.ts';
 import {
   actionsAutomatiques,
@@ -1212,6 +1225,7 @@ export const clientRetirer = appel(async (req) => {
   const a = await lireClientActif(req);
   const compte = exigerCompteUtilisable(a);
   exigerMobileMoney();
+  await exigerPin(a, req.data);
   const cond = await conditionsArgent(a, 'RETRAIT', v.montant);
   const plafonds = await plafondsDuNiveau(a.emfId, Number(a.fiche.niveau_kyc ?? 0));
 
@@ -1369,6 +1383,7 @@ export const clientRetirerCoffre = appel(async (req) => {
   const coffreId = exigerCoffreId(req.data?.coffre_id);
   const a = await lireClientActif(req);
   exigerCompteUtilisable(a);
+  await exigerPin(a, req.data);
   const maintenant = new Date();
   const conditions = await conditionsCoffresClient(a.emfId);
   const r = await retirerDuCoffre(await registre(), {
@@ -1414,6 +1429,288 @@ export const clientCloturerCoffre = appel(async (req) => {
   await cloturerCoffre(await registre(), { emfId: a.emfId, uid: a.c.uid, coffreId });
   await journalArgent(a, 'CLIENT_COFFRE_CLOTURE', coffreId, null, 'COFFRE');
   return { statut: 'CLOTURE' };
+});
+
+// ---------------------------------------------------------------- Sécurité du compte client
+// [SEC-01..06, CPT-03, SFD-09] Après le code SMS, le client choisit un code PIN (4 ou 6 chiffres).
+// L'application le demande à chaque ouverture et après une période d'inactivité (ou l'empreinte /
+// le visage, si le client l'a activé sur cet appareil), et pour chaque opération qui fait sortir de
+// l'argent. Tout est vérifié ici : securite_clients/{uid} (empreinte du PIN, compteur d'échecs,
+// blocage) et ses sous-collections appareils et connexions ne sont lisibles que par le serveur.
+
+const securiteRef = (uid: string) => getFirestore().doc(`securite_clients/${uid}`);
+const appareilRef = (uid: string, id: string) => getFirestore().doc(`securite_clients/${uid}/appareils/${id}`);
+
+interface SecuriteDoc {
+  pin_sel: string | null;
+  pin_empreinte: string | null;
+  pin_longueur: number | null;
+  echecs: number;
+  bloque_le: Timestamp | null;
+}
+
+/** Trace une connexion ou un événement de sécurité, visible par le client [SEC-06]. */
+async function traceSecurite(uid: string, type: string, appareil: { id: string; nom?: string | null } | null, detail: string | null = null) {
+  await securiteRef(uid).collection('connexions').add({
+    type,
+    appareil_id: appareil?.id ?? null,
+    appareil_nom: appareil?.nom ?? null,
+    detail,
+    date: FieldValue.serverTimestamp(),
+  });
+}
+
+/** Journal d'audit d'un événement de sécurité du client (hors transaction). */
+async function journalSecurite(uid: string, emfId: string | null, action: string, apres: unknown) {
+  await getFirestore().collection('journal_audit').add({
+    horodatage: FieldValue.serverTimestamp(),
+    acteur_type: 'CLIENT',
+    acteur_id: uid,
+    action,
+    objet_type: 'SECURITE_CLIENT',
+    objet_id: uid,
+    valeur_avant: null,
+    valeur_apres: apres,
+    emf_id: emfId,
+  });
+}
+
+/** Le code SMS de cette session a-t-il été reçu il y a moins de 10 minutes ? */
+const smsRecent = (auth: CallableRequest['auth']) => {
+  const t = Number(auth?.token.auth_time ?? 0);
+  return t > 0 && Date.now() / 1000 - t < FRAICHEUR_SMS_SECONDES;
+};
+
+/** Appareil connu et non déconnecté à distance. */
+async function exigerAppareil(uid: string, appareilId: string) {
+  const d = await appareilRef(uid, appareilId).get();
+  if (!d.exists) throw new HttpsError('failed-precondition', 'Appareil non reconnu : reconnectez-vous.');
+  if (d.data()!.revoque_le) throw new HttpsError('unauthenticated', 'Cet appareil a été déconnecté. Reconnectez-vous par SMS.', { raison: 'APPAREIL_DECONNECTE' });
+  return d;
+}
+
+/**
+ * Vérifie le PIN (ou la clé biométrique de l'appareil) et tient le compteur d'échecs : au 5e échec,
+ * le compte est bloqué. Lève une erreur claire sinon.
+ */
+async function verifierPin(uid: string, emfId: string | null, appareilId: string, preuve: { pin?: string; cle?: unknown }): Promise<void> {
+  const appareil = await exigerAppareil(uid, appareilId);
+  const ref = securiteRef(uid);
+  const s = (await ref.get()).data() as SecuriteDoc | undefined;
+  if (!s?.pin_empreinte || !s.pin_sel) throw new HttpsError('failed-precondition', 'Choisissez d’abord votre code PIN.');
+  if (s.bloque_le) throw new HttpsError('permission-denied', 'Votre compte est bloqué après plusieurs codes PIN erronés. Reconnectez-vous par SMS pour choisir un nouveau code.', { raison: 'PIN_BLOQUE' });
+  const bon = preuve.pin !== undefined ? await pinCorrect(preuve.pin, s.pin_sel, s.pin_empreinte) : cleCorrecte(preuve.cle, appareil.data()!.biometrie_hachage);
+  if (bon) {
+    if (s.echecs) await ref.update({ echecs: 0 });
+    return;
+  }
+  if (preuve.pin === undefined) {
+    // Clé biométrique refusée (appareil réinstallé…) : pas de compteur, le client saisit son PIN.
+    throw new HttpsError('failed-precondition', 'Empreinte non reconnue sur ce serveur : saisissez votre code PIN.');
+  }
+  const echecs = await getFirestore().runTransaction(async (t) => {
+    const x = (await t.get(ref)).data() as SecuriteDoc;
+    const n = (x.echecs ?? 0) + 1;
+    t.update(ref, n >= ECHECS_MAX ? { echecs: n, bloque_le: FieldValue.serverTimestamp() } : { echecs: n });
+    return n;
+  });
+  const nom = appareil.data()!.nom ?? null;
+  await traceSecurite(uid, echecs >= ECHECS_MAX ? 'BLOCAGE' : 'ECHEC_PIN', { id: appareilId, nom });
+  if (echecs >= ECHECS_MAX) await journalSecurite(uid, emfId, 'CLIENT_COMPTE_BLOQUE_PIN', { echecs, appareil_id: appareilId });
+  throw new HttpsError('permission-denied', messageEchec(echecs), echecs >= ECHECS_MAX ? { raison: 'PIN_BLOQUE' } : { raison: 'PIN_ERRONE', restants: ECHECS_MAX - echecs });
+}
+
+/** Code PIN exigé pour une opération qui fait sortir de l'argent [CPT-03]. */
+async function exigerPin(a: ClientActif, data: Record<string, unknown> | undefined): Promise<void> {
+  const d = data ?? {};
+  await verifierPin(a.c.uid, a.emfId, validerAppareilId(d.appareil_id), { pin: lirePinSaisi(d.pin) });
+}
+
+async function etatSecurite(uid: string, appareilId: string, auth: CallableRequest['auth']) {
+  const [s, ap] = await Promise.all([securiteRef(uid).get(), appareilRef(uid, appareilId).get()]);
+  const x = s.data() as SecuriteDoc | undefined;
+  return {
+    pin_defini: !!x?.pin_empreinte,
+    pin_longueur: x?.pin_longueur ?? null,
+    bloque: !!x?.bloque_le,
+    revoque: !!ap.data()?.revoque_le,
+    biometrie: !!ap.data()?.biometrie_hachage,
+    sms_recent: smsRecent(auth),
+  };
+}
+
+/**
+ * Appelée à chaque ouverture de session : enregistre l'appareil (le premier, ou un nouveau, ce qui
+ * est signalé [SEC-03]) et dit à l'application quoi demander (créer le PIN, le saisir, débloquer).
+ * Un appareil déconnecté à distance redevient utilisable après une nouvelle connexion par SMS.
+ */
+export const clientEnregistrerAppareil = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const id = validerAppareilId(req.data?.appareil_id);
+  const nom = texte(req.data?.nom, 60) ?? 'Appareil';
+  const plateforme = texte(req.data?.plateforme, 20) ?? 'inconnue';
+  const ref = appareilRef(c.uid, id);
+  const fiche = (await getFirestore().doc(`utilisateurs/${c.uid}`).get()).data();
+  const emfId = typeof fiche?.emf_id === 'string' ? fiche.emf_id : null;
+  const d = await ref.get();
+  const authTime = Number(req.auth?.token.auth_time ?? 0) * 1000;
+  if (!d.exists) {
+    const autres = await securiteRef(c.uid).collection('appareils').limit(1).get();
+    await ref.set({ nom, plateforme, premier_le: FieldValue.serverTimestamp(), dernier_le: FieldValue.serverTimestamp(), revoque_le: null, biometrie_hachage: null });
+    if (!autres.empty) {
+      await traceSecurite(c.uid, 'NOUVEL_APPAREIL', { id, nom });
+      await journalSecurite(c.uid, emfId, 'CLIENT_NOUVEL_APPAREIL', { appareil_id: id, nom, plateforme });
+    }
+  } else {
+    const revoque = d.data()!.revoque_le as Timestamp | null;
+    if (revoque && authTime > revoque.toMillis()) {
+      // Nouvelle connexion par SMS après une déconnexion à distance : l'appareil est de nouveau admis.
+      await ref.update({ revoque_le: null, dernier_le: FieldValue.serverTimestamp(), nom, plateforme });
+      await traceSecurite(c.uid, 'RECONNEXION_SMS', { id, nom });
+    } else if (!revoque) {
+      await ref.update({ dernier_le: FieldValue.serverTimestamp(), nom, plateforme });
+    }
+  }
+  return etatSecurite(c.uid, id, req.auth);
+});
+
+export const clientDefinirPin = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const id = validerAppareilId(req.data?.appareil_id);
+  const pin = validerPin(req.data?.pin);
+  await exigerAppareil(c.uid, id);
+  const { sel, empreinte } = await empreintePin(pin);
+  const ref = securiteRef(c.uid);
+  await getFirestore().runTransaction(async (t) => {
+    const x = (await t.get(ref)).data() as SecuriteDoc | undefined;
+    if (x?.pin_empreinte) throw new HttpsError('already-exists', 'Votre code PIN est déjà choisi.');
+    t.set(ref, { pin_sel: sel, pin_empreinte: empreinte, pin_longueur: pin.length, echecs: 0, bloque_le: null, maj_le: FieldValue.serverTimestamp() }, { merge: true });
+  });
+  await traceSecurite(c.uid, 'PIN_CREE', { id });
+  return etatSecurite(c.uid, id, req.auth);
+});
+
+/** Ouverture de l'application : PIN, ou clé biométrique de l'appareil [SEC-01, SEC-02]. */
+export const clientDeverrouiller = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const id = validerAppareilId(req.data?.appareil_id);
+  const fiche = (await getFirestore().doc(`utilisateurs/${c.uid}`).get()).data();
+  const biometrie = req.data?.cle_biometrie !== undefined;
+  await verifierPin(c.uid, typeof fiche?.emf_id === 'string' ? fiche.emf_id : null, id, biometrie ? { cle: req.data?.cle_biometrie } : { pin: lirePinSaisi(req.data?.pin) });
+  const nom = (await appareilRef(c.uid, id).get()).data()?.nom ?? null;
+  await appareilRef(c.uid, id).update({ dernier_le: FieldValue.serverTimestamp() });
+  await traceSecurite(c.uid, biometrie ? 'OUVERTURE_BIOMETRIE' : 'OUVERTURE_PIN', { id, nom });
+  return { ok: true };
+});
+
+export const clientChangerPin = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const id = validerAppareilId(req.data?.appareil_id);
+  const nouveau = validerPin(req.data?.nouveau);
+  const fiche = (await getFirestore().doc(`utilisateurs/${c.uid}`).get()).data();
+  const emfId = typeof fiche?.emf_id === 'string' ? fiche.emf_id : null;
+  await verifierPin(c.uid, emfId, id, { pin: lirePinSaisi(req.data?.ancien) });
+  const { sel, empreinte } = await empreintePin(nouveau);
+  await securiteRef(c.uid).update({ pin_sel: sel, pin_empreinte: empreinte, pin_longueur: nouveau.length, echecs: 0, maj_le: FieldValue.serverTimestamp() });
+  await traceSecurite(c.uid, 'PIN_CHANGE', { id });
+  await journalSecurite(c.uid, emfId, 'CLIENT_PIN_CHANGE', { appareil_id: id });
+  return etatSecurite(c.uid, id, req.auth);
+});
+
+/**
+ * PIN oublié ou compte bloqué [SEC-04] : nouveau code SMS (reçu il y a moins de 10 minutes), puis
+ * date de naissance et, si l'identité est vérifiée, numéro de la pièce. 5 erreurs : seul
+ * l'établissement peut aider.
+ */
+export const clientReinitialiserPin = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const id = validerAppareilId(req.data?.appareil_id);
+  const nouveau = validerPin(req.data?.nouveau);
+  if (!smsRecent(req.auth)) throw new HttpsError('failed-precondition', 'Pour votre sécurité, reconnectez-vous d’abord par SMS.');
+  await exigerAppareil(c.uid, id);
+  const db = getFirestore();
+  const fiche = (await db.doc(`utilisateurs/${c.uid}`).get()).data();
+  if (!fiche) throw new HttpsError('failed-precondition', 'Terminez d’abord votre inscription.');
+  const emfId = typeof fiche.emf_id === 'string' ? fiche.emf_id : null;
+  const ref = securiteRef(c.uid);
+  const x = ((await ref.get()).data() ?? {}) as SecuriteDoc & { echecs_identite?: number };
+  if ((x.echecs_identite ?? 0) >= ECHECS_MAX) {
+    throw new HttpsError('permission-denied', 'Trop d’essais. Rendez-vous dans votre agence avec votre pièce d’identité pour débloquer votre compte.');
+  }
+  let identite = req.data?.date_naissance === fiche.date_naissance;
+  if (identite && Number(fiche.niveau_kyc ?? 0) >= 2 && typeof fiche.dernier_dossier_kyc === 'string') {
+    const dossier = (await db.doc(`dossiers_kyc/${fiche.dernier_dossier_kyc}`).get()).data();
+    identite = memePiece(req.data?.numero_piece, dossier?.numero_piece);
+  }
+  if (!identite) {
+    await ref.set({ echecs_identite: FieldValue.increment(1) }, { merge: true });
+    await traceSecurite(c.uid, 'ECHEC_IDENTITE', { id });
+    throw new HttpsError('permission-denied', 'Ces informations ne correspondent pas à votre dossier.');
+  }
+  const { sel, empreinte } = await empreintePin(nouveau);
+  await ref.set(
+    { pin_sel: sel, pin_empreinte: empreinte, pin_longueur: nouveau.length, echecs: 0, echecs_identite: 0, bloque_le: null, maj_le: FieldValue.serverTimestamp() },
+    { merge: true },
+  );
+  await traceSecurite(c.uid, 'PIN_REINITIALISE', { id });
+  await journalSecurite(c.uid, emfId, 'CLIENT_PIN_REINITIALISE', { appareil_id: id, etait_bloque: !!x.bloque_le });
+  return etatSecurite(c.uid, id, req.auth);
+});
+
+export const clientActiverBiometrie = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const id = validerAppareilId(req.data?.appareil_id);
+  const fiche = (await getFirestore().doc(`utilisateurs/${c.uid}`).get()).data();
+  await verifierPin(c.uid, typeof fiche?.emf_id === 'string' ? fiche.emf_id : null, id, { pin: lirePinSaisi(req.data?.pin) });
+  const { cle, hachage } = nouvelleCleBiometrie();
+  await appareilRef(c.uid, id).update({ biometrie_hachage: hachage });
+  await traceSecurite(c.uid, 'BIOMETRIE_ACTIVEE', { id });
+  return { cle_biometrie: cle };
+});
+
+export const clientDesactiverBiometrie = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const id = validerAppareilId(req.data?.appareil_id);
+  await exigerAppareil(c.uid, id);
+  await appareilRef(c.uid, id).update({ biometrie_hachage: null });
+  await traceSecurite(c.uid, 'BIOMETRIE_DESACTIVEE', { id });
+  return { ok: true };
+});
+
+/** Écran « Sécurité du compte » : appareils et dernières connexions [SEC-06]. */
+export const clientSecurite = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const id = validerAppareilId(req.data?.appareil_id);
+  await exigerAppareil(c.uid, id);
+  const [appareils, connexions] = await Promise.all([
+    securiteRef(c.uid).collection('appareils').get(),
+    securiteRef(c.uid).collection('connexions').orderBy('date', 'desc').limit(20).get(),
+  ]);
+  const iso = (t: unknown) => (t instanceof Timestamp ? t.toDate().toISOString() : null);
+  return {
+    ...(await etatSecurite(c.uid, id, req.auth)),
+    appareils: appareils.docs
+      .map((d) => ({ id: d.id, nom: d.data().nom, plateforme: d.data().plateforme, premier_le: iso(d.data().premier_le), dernier_le: iso(d.data().dernier_le), actuel: d.id === id, deconnecte: !!d.data().revoque_le }))
+      .sort((a, b) => Number(b.actuel) - Number(a.actuel) || String(b.dernier_le).localeCompare(String(a.dernier_le))),
+    connexions: connexions.docs.map((d) => ({ type: d.data().type, appareil: d.data().appareil_nom ?? null, actuel: d.data().appareil_id === id, date: iso(d.data().date) })),
+  };
+});
+
+/** Déconnexion à distance d'un autre appareil [SEC-06] : il devra repasser par un code SMS. */
+export const clientDeconnecterAppareil = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const id = validerAppareilId(req.data?.appareil_id);
+  const cible = validerAppareilId(req.data?.cible);
+  await exigerAppareil(c.uid, id);
+  if (cible === id) throw new HttpsError('invalid-argument', 'Pour cet appareil, utilisez « Se déconnecter ».');
+  const ref = appareilRef(c.uid, cible);
+  const d = await ref.get();
+  if (!d.exists) throw new HttpsError('not-found', 'Appareil introuvable.');
+  await ref.update({ revoque_le: FieldValue.serverTimestamp(), biometrie_hachage: null });
+  await traceSecurite(c.uid, 'APPAREIL_DECONNECTE', { id: cible, nom: d.data()!.nom ?? null });
+  const fiche = (await getFirestore().doc(`utilisateurs/${c.uid}`).get()).data();
+  await journalSecurite(c.uid, typeof fiche?.emf_id === 'string' ? fiche.emf_id : null, 'CLIENT_APPAREIL_DECONNECTE', { appareil_id: cible, depuis: id });
+  return { ok: true };
 });
 
 // ---------------------------------------------------------------- Tontines du client
@@ -1764,6 +2061,7 @@ export const clientVerserGarantie = appel(async (req) => {
   const id = exigerTontineId(req.data?.tontine_id);
   const a = await lireClientActif(req);
   exigerCompteUtilisable(a);
+  await exigerPin(a, req.data);
   const t = await tontineDuClient(id, a);
   if (!t.membres_uids.includes(a.c.uid)) throw new HttpsError('failed-precondition', 'Le créateur doit d’abord accepter votre demande.');
   if (t.statut !== 'RECRUTEMENT' && t.statut !== 'EN_COURS') throw new HttpsError('failed-precondition', 'Cette tontine est terminée.');
@@ -1856,6 +2154,7 @@ export const clientCotiser = appel(async (req) => {
   const id = exigerTontineId(req.data?.tontine_id);
   const a = await lireClientActif(req);
   exigerCompteUtilisable(a);
+  await exigerPin(a, req.data);
   await tontineDuClient(id, a);
   const { t, paiements } = await avancerTontine(id);
   if (t.statut !== 'EN_COURS') throw new HttpsError('failed-precondition', 'Cette tontine n’est pas en cours.');

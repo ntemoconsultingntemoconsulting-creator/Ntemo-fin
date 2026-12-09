@@ -6,6 +6,8 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Face ID ouvre NTÊMO Fin sans saisir votre code PIN.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Pour photographier votre pièce d’identité et prendre un selfie, afin que votre établissement vérifie votre identité.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

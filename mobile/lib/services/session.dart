@@ -4,9 +4,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/widgets.dart';
 
 import '../models/client.dart';
+import '../screens/security/ecran_verrou.dart';
 import 'argent_client.dart';
 import 'client_service.dart';
 import 'tontines_suivi.dart';
+import 'verrou.dart';
 
 /// Fiche et dossiers du client connecté, lus par les écrans sans nouvel appel au serveur.
 /// Placé AU-DESSUS du navigateur (MaterialApp.builder) : les écrans ouverts par-dessus
@@ -56,7 +58,7 @@ class SessionPortee extends StatefulWidget {
   State<SessionPortee> createState() => _SessionPorteeState();
 }
 
-class _SessionPorteeState extends State<SessionPortee> {
+class _SessionPorteeState extends State<SessionPortee> with WidgetsBindingObserver {
   StreamSubscription<User?>? _auth;
   StreamSubscription<FicheClient?>? _fiche;
   StreamSubscription<List<DossierKyc>>? _dossiers;
@@ -68,11 +70,24 @@ class _SessionPorteeState extends State<SessionPortee> {
   // Solde et historique : un suivi par client connecté.
   ArgentClient _argent = ArgentClient(source: () async => throw StateError('non connecté'));
   TontinesSuivi _tontines = TontinesSuivi(source: () async => throw StateError('non connecté'));
+  // Code PIN, empreinte, inactivité : un verrou par client connecté.
+  Verrou _verrou = Verrou();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _verrou.addListener(_verrouChange);
+    ClientService.instance.surCompteBloque = () => _verrou.compteBloque();
     _auth = FirebaseAuth.instance.authStateChanges().listen(_changementUtilisateur);
+  }
+
+  void _verrouChange() => setState(() {});
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState etat) {
+    // Retour au premier plan après plus de 5 minutes : code PIN.
+    if (etat == AppLifecycleState.resumed) _verrou.verifierInactivite();
   }
 
   void _changementUtilisateur(User? u) {
@@ -82,6 +97,9 @@ class _SessionPorteeState extends State<SessionPortee> {
     _argent = u == null ? ArgentClient(source: () async => throw StateError('non connecté')) : ArgentClient();
     _tontines.dispose();
     _tontines = u == null ? TontinesSuivi(source: () async => throw StateError('non connecté')) : TontinesSuivi();
+    _verrou.removeListener(_verrouChange);
+    _verrou.dispose();
+    _verrou = Verrou()..addListener(_verrouChange);
     setState(() {
       _utilisateur = u;
       _ficheClient = null;
@@ -99,6 +117,7 @@ class _SessionPorteeState extends State<SessionPortee> {
           _etat = f == null ? EtatSession.sansFiche : EtatSession.pret;
         });
         // Premier chargement, ou compte ouvert par l'EMF (niveau 2, numéro de compte) : relire le solde.
+        if (f != null && avant == null) _verrou.demarrer();
         if (f != null && (avant == null || avant.niveauKyc != f.niveauKyc || avant.numeroCompte != f.numeroCompte)) {
           _argent.rafraichir();
           if (f.niveauKyc >= 2) _tontines.rafraichir();
@@ -118,6 +137,9 @@ class _SessionPorteeState extends State<SessionPortee> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    ClientService.instance.surCompteBloque = null;
+    _verrou.dispose();
     _auth?.cancel();
     _fiche?.cancel();
     _dossiers?.cancel();
@@ -127,12 +149,25 @@ class _SessionPorteeState extends State<SessionPortee> {
   }
 
   @override
-  Widget build(BuildContext context) => SessionClient(
-        etat: _etat,
-        utilisateur: _utilisateur,
-        fiche: _ficheClient,
-        dossiers: _listeDossiers,
-        erreur: _erreur,
-        child: ArgentPortee(argent: _argent, child: TontinesPortee(suivi: _tontines, child: widget.child)),
-      );
+  Widget build(BuildContext context) {
+    // Client inscrit mais application verrouillée : l'écran du code PIN recouvre l'application.
+    final verrouille = _etat == EtatSession.pret && !_verrou.ouvert;
+    return SessionClient(
+      etat: _etat,
+      utilisateur: _utilisateur,
+      fiche: _ficheClient,
+      dossiers: _listeDossiers,
+      erreur: _erreur,
+      child: VerrouPortee(
+        verrou: _verrou,
+        child: ArgentPortee(
+          argent: _argent,
+          child: TontinesPortee(
+            suivi: _tontines,
+            child: CoucheVerrou(verrou: _verrou, verrouille: verrouille, child: widget.child),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -1426,6 +1426,46 @@ Le client peut créer une tontine, inviter ses proches avec un code, verser sa g
 
 ---
 
+## L'application mobile, lot 5 : la sécurité du compte (09/12/2026)
+
+Mise en conformité avec le cahier des charges (SEC-01 à SEC-06, CPT-03). Avant ce lot, le code SMS suffisait : une fois connecté, le téléphone ouvrait le compte sans rien demander, et aucune opération ne demandait de code.
+
+### Ce qui change pour le client
+- **Code PIN** : après l'inscription (ou à la première ouverture pour un client déjà inscrit), il choisit un code de 4 ou 6 chiffres. Les codes trop simples sont refusés (1111, 1234, 9876…).
+- **Le code est demandé** à chaque ouverture de l'application, après **5 minutes** sans toucher l'écran ou en arrière-plan, et **avant chaque opération qui fait sortir de l'argent** : retrait mobile money, retrait d'un coffre, cotisation et garantie de tontine.
+- **Empreinte ou visage** (téléphone seulement, pas dans un navigateur) : à activer dans « Sécurité du compte », avec le code PIN. Elle ouvre l'application ; le code PIN reste demandé pour les opérations.
+- **5 codes erronés : compte bloqué**, même avec l'empreinte ou depuis un autre appareil. L'argent reste en sécurité.
+- **Code oublié ou compte bloqué** : nouveau code SMS, puis date de naissance et, si l'identité est vérifiée, numéro de la pièce d'identité du dossier. Le client choisit alors un nouveau code. Après 5 erreurs d'identité, seule l'agence peut débloquer.
+- **« Sécurité du compte »** : empreinte, changement du code, liste des appareils (avec « Déconnecter » pour un autre appareil), et les 20 dernières connexions et alertes (code erroné, nouvel appareil, blocage…).
+- **Nouvel appareil** : signalé dans les connexions et au journal d'audit. **Un appareil déconnecté à distance** ne peut plus rien faire jusqu'à une nouvelle connexion par SMS.
+
+### Comment c'est protégé
+- Le code PIN n'est jamais gardé en clair : le serveur garde seulement une empreinte (scrypt avec sel) dans `securite_clients/{uid}`. Ce document et ses sous-collections (appareils, connexions) sont illisibles par l'application ; seul le serveur y accède.
+- Le téléphone garde seulement son identifiant d'appareil et, si l'empreinte est activée, une clé tirée au hasard. Ils sont dans le coffre du système (Keystore, Trousseau). Le serveur ne garde que l'empreinte de cette clé.
+- Le compteur d'échecs, le blocage et la fraîcheur du code SMS (moins de 10 minutes pour réinitialiser) sont vérifiés par le serveur, pas par l'application.
+- Journal d'audit : nouvel appareil, déconnexion à distance, changement de code, blocage, réinitialisation.
+
+### Tests
+- Serveur : règles du code PIN, empreinte et comparaison à temps constant (`securiteClient.test.ts`).
+- Application : 15 tests (choix du code, ouverture, inactivité, blocage, empreinte, réinitialisation, code demandé avant une opération).
+- Parcours `parcours-securite-mobile.mjs` : premier passage, codes erronés, empreinte, nouvel appareil, déconnexion à distance, changement de code, blocage pendant un retrait, réinitialisation, journal d'audit. Les parcours argent, coffres et tontines présentent maintenant le code PIN ; les parcours dans la vraie application saisissent le code sur le pavé.
+
+### Ce que le test a révélé
+- **Les touches du pavé ne répondaient pas au lecteur d'écran** (TalkBack, VoiceOver) : l'action de toucher était retirée avec le reste de la description. Corrigé, et un test le vérifie.
+- **Après le déverrouillage, plus aucun écran ne s'ouvrait** dans l'application web : l'écran du code PIN partageait un élément interne de navigation avec l'application. Corrigé ; un test reproduit le cas.
+
+### Mise en ligne : en même temps
+Les fonctions exigent désormais le code PIN pour les retraits, cotisations et garanties : **une application d'avant ce lot ne peut plus faire ces opérations**. Mettre en ligne les fonctions et l'application ensemble :
+1. **Les fonctions** : les 9 nouvelles (`clientEnregistrerAppareil`, `clientDefinirPin`, `clientDeverrouiller`, `clientChangerPin`, `clientReinitialiserPin`, `clientActiverBiometrie`, `clientDesactiverBiometrie`, `clientSecurite`, `clientDeconnecterAppareil`) et les 4 modifiées (`clientRetirer`, `clientRetirerCoffre`, `clientCotiser`, `clientVerserGarantie`).
+2. **Puis l'application.** Sur Android, elle utilise maintenant le thème AppCompat et la permission d'empreinte ; sur iOS, le texte de Face ID est ajouté.
+
+### Plus tard
+- Code PIN pour les contributions et les retraits de collectes (lot suivant).
+- Déblocage par l'agence depuis le portail EMF, après 5 erreurs d'identité.
+- Notification (SMS ou push) au client quand un nouvel appareil se connecte.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
@@ -1505,6 +1545,7 @@ node parcours-argent-mobile.mjs   # dépôts, retraits, plafonds, double validat
 node parcours-coffres-mobile.mjs  # coffres : création, limite, blocage, déblocage anticipé, clôture
 node parcours-tontines-mobile.mjs # tontines : offre, code, membres, garanties, cotisations, retards, fin de cycle
 node parcours-tontines-app.mjs    # tontines dans la vraie application : cotiser, rejoindre avec un code, accepter
+node parcours-securite-mobile.mjs # sécurité du compte : code PIN, empreinte, appareils, blocage, réinitialisation
 # Enfin, après avoir rechargé les données (registre et émulateurs) : il attend les premiers numéros d'avoir
 node parcours-reglement-avoirs.mjs
 ```

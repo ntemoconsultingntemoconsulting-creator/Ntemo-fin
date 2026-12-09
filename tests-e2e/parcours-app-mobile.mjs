@@ -84,6 +84,15 @@ const saisirDate = async (jjmmaaaa) => {
   await clic('OK');
 };
 const capture = (nom) => app.screenshot({ path: `${OUT}${nom}.png` });
+// Pavé du code PIN : chaque chiffre est un bouton (libellé exact).
+const pin = async (code) => {
+  for (const c of code) {
+    const h = await app.waitForSelector(`::-p-xpath(//flt-semantics[@role="button" and (normalize-space(.)="${c}" or @aria-label="${c}")])`, { timeout: 10000 });
+    await h.evaluate((e) => e.click());
+    await pause(150);
+  }
+  await pause(1200);
+};
 
 // Photos de test (PNG) dessinées dans un onglet à part.
 const outil = await browser.newPage();
@@ -157,6 +166,16 @@ try {
   await clic('J’accepte : Politique');
   await capture('app-01-inscription');
   await clic('Ouvrir mon compte');
+  // Premier passage : choix du code PIN (une suite est refusée), puis confirmation.
+  await visible('Choisissez votre code PIN', 30000);
+  await accessibilite();
+  await pin('1234');
+  await visible('évitez les suites');
+  await capture('app-01b-code-pin');
+  await pin('7391');
+  await visible('Confirmez votre code PIN');
+  await pin('7391');
+  ok('premier passage : code PIN choisi (« 1234 » refusé : suite trop facile), puis confirmé');
   await visible('Bonjour Awa');
   await visible('Vérifiez votre identité');
   await pause(800);

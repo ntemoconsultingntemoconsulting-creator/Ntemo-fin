@@ -93,6 +93,21 @@ try {
       await pause(200);
     };
     const capture = (nom) => app.screenshot({ path: `${OUT}tontines-app-${nom}.png` });
+    // Pavé du code PIN : chaque chiffre est un bouton (libellé exact).
+    const pin = async (code = client.preuve.pin) => {
+      for (const c of code) {
+        const h = await app.waitForSelector(`::-p-xpath(//flt-semantics[@role="button" and (normalize-space(.)="${c}" or @aria-label="${c}")])`, { timeout: 10000 });
+        await h.evaluate((e) => e.click());
+        await pause(150);
+      }
+      await pause(1200);
+    };
+    // Ouverture (ou retour après rechargement) : l'application demande le code PIN.
+    const deverrouiller = async () => {
+      await visible('Saisissez votre code PIN', 30000);
+      await accessibilite();
+      await pin();
+    };
 
     await app.goto(APP, { waitUntil: 'networkidle0', timeout: 120000 });
     await pause(2500);
@@ -109,10 +124,12 @@ try {
     await (await app.waitForSelector('input:not([aria-label^="Votre"])')).click();
     await taper(code);
     await clic('Valider');
+    // Nouvel appareil (le navigateur) : le code PIN choisi à l'inscription est demandé.
+    await deverrouiller();
     await visible(`Bonjour ${client.prenom}`);
     await pause(1500);
     await accessibilite();
-    return { app, visible, clic, saisir, capture, accessibilite };
+    return { app, visible, clic, saisir, capture, accessibilite, pin, deverrouiller };
   }
 
   // ---------- Ben : accueil, tontine, cotisation ----------
@@ -131,11 +148,14 @@ try {
   await b.clic('Payer ma cotisation');
   await b.visible('Payer la cotisation ?');
   await b.clic('Payer');
+  await b.visible('Saisissez votre code PIN pour confirmer');
+  await b.capture('04a-code-pin');
+  await b.pin();
   await b.visible('Cotisation du tour 1 payée');
   await b.capture('04-cotisation-payee');
   const vue = (await reussir(ben, 'clientTontines')).tontines.find((t) => t.id === voisines.id);
   verifier(vue.moi.prochaine_cotisation?.tour === 2, `après paiement : ${JSON.stringify(vue.moi)}`);
-  ok('Ben confirme le paiement : « Cotisation du tour 1 payée », le serveur passe au tour 2');
+  ok('Ben confirme le paiement et saisit son code PIN : « Cotisation du tour 1 payée », le serveur passe au tour 2');
 
   // ---------- Dan : rejoindre avec le code ----------
   const d = await ouvrirApp(dan);
@@ -158,6 +178,7 @@ try {
   await b.app.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
   await pause(6000);
   await b.accessibilite();
+  await b.deverrouiller();
   await b.visible(`Bonjour ${ben.prenom}`);
   await b.clic('Tontines');
   await b.clic('Tontine du quartier');

@@ -8,6 +8,7 @@ import '../../services/argent_client.dart';
 import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import '../../services/tontines_suivi.dart';
+import '../security/clavier_pin.dart';
 
 const _rouge = Color(0xFFB42318);
 const _orange = Color(0xFFB54708);
@@ -72,7 +73,10 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
         'Elle vous sera rendue en fin de cycle, moins les pénalités éventuelles.', 'Verser')) {
       return;
     }
-    await _agir(() => ClientService.instance.verserGarantie(t.id), succes: 'Garantie versée.');
+    if (!mounted) return;
+    final preuve = await demanderPin(context, titre: 'Garantie de ${fcfa(m)}', detail: 'Saisissez votre code PIN pour confirmer.');
+    if (preuve == null) return;
+    await _agir(() => ClientService.instance.verserGarantie(t.id, preuve), succes: 'Garantie versée.');
   }
 
   Future<void> _cotiser(Tontine t) async {
@@ -81,7 +85,10 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
         'pour le tour ${c.tour} (${jourLisible(c.jour)}).', 'Payer')) {
       return;
     }
-    await _agir(() => ClientService.instance.cotiser(t.id), succes: 'Cotisation du tour ${c.tour} payée. Merci !');
+    if (!mounted) return;
+    final preuve = await demanderPin(context, titre: 'Cotisation de ${fcfa(t.cotisation)}', detail: 'Saisissez votre code PIN pour confirmer.');
+    if (preuve == null) return;
+    await _agir(() => ClientService.instance.cotiser(t.id, preuve), succes: 'Cotisation du tour ${c.tour} payée. Merci !');
   }
 
   Future<void> _demarrer(Tontine t) async {

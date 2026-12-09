@@ -1,5 +1,6 @@
 package com.ntemoconsulting.NtemoFin
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// FlutterFragmentActivity : exigée par local_auth pour la fenêtre d'empreinte.
+class MainActivity : FlutterFragmentActivity()

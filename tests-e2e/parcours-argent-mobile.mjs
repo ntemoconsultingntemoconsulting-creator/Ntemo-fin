@@ -6,6 +6,7 @@
 // Prérequis : comme parcours-mobile-client.mjs (émulateurs, seeds, site en mode émulateur, BASE_URL).
 import puppeteer from 'puppeteer-core';
 import { exigerEmulateurs } from './garde.mjs';
+import { avecPreuve, securiser } from './outils-client.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
 await exigerEmulateurs(BASE);
@@ -41,7 +42,7 @@ async function connexionPersonnel(email) {
 }
 async function appeler(qui, nom, data = {}) {
   const r = await json(await fetch(`${FONCTIONS}/${nom}`, {
-    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${qui.jeton}` }, body: JSON.stringify({ data }),
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${qui.jeton}` }, body: JSON.stringify({ data: avecPreuve(qui, nom, data) }),
   }));
   return r.corps.error ? { erreur: r.corps.error } : { resultat: r.corps.result };
 }
@@ -76,6 +77,8 @@ const png = async (t) => Buffer.from(await outil.evaluate((x) => {
 const suffixe = String(Date.now()).slice(-7);
 const NOM = `ARGENT${suffixe.replace(/\d/g, (c) => 'ABCDEFGHIJ'[c])}`;
 const client = await connexionTelephone(`+24206${suffixe}`);
+// Premier passage dans l'application : appareil enregistré, code PIN choisi (exigé pour les retraits).
+await securiser(client);
 
 // Avant la vérification d'identité : pas de compte, pas d'opération.
 await reussir(client, 'clientInscrire', {
@@ -149,6 +152,12 @@ ok('validé « sur le téléphone » (simulateur) : 50 000 FCFA crédités ; un 
 // ---------- Retraits ----------
 const apercuRetrait = await reussir(client, 'clientApercuArgent', { sens: 'RETRAIT', montant: 10000 });
 verifier(apercuRetrait.frais === 100 && apercuRetrait.debit === 10100 && apercuRetrait.double_validation === false, `aperçu retrait : ${JSON.stringify(apercuRetrait)}`);
+// Code PIN exigé [CPT-03] : absent ou erroné, rien n'est retiré (un essai de moins).
+await echouer(client, 'clientRetirer', { reference: reference(), montant: 10000, pin: undefined }, /Saisissez votre code PIN/);
+await echouer(client, 'clientRetirer', { reference: reference(), montant: 10000, pin: '9999' }, /Il vous reste 4 essais/);
+await echouer(client, 'clientRetirer', { reference: reference(), montant: 10000, appareil_id: 'appareilInconnu000001' }, /Appareil non reconnu/);
+verifier((await compte(client)).solde === 50000, 'rien retiré sans le bon code PIN');
+ok('retrait sans code PIN, avec un code erroné (« Il vous reste 4 essais ») ou depuis un appareil inconnu : refusé, rien retiré');
 const refuse = await reussir(client, 'clientRetirer', { reference: reference(), montant: 10000 });
 verifier((await compte(client)).solde === 39900, 'montant + frais réservés dès la demande');
 await reussir(client, 'simulateurOperateur', { operation_id: refuse.operation_id, succes: false });

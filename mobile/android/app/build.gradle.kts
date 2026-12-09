@@ -48,3 +48,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Thème AppCompat de l'écran de lancement, exigé par local_auth (empreinte) sur Android 8 et avant.
+    implementation("androidx.appcompat:appcompat:1.7.0")
+}
