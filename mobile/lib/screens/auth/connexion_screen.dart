@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../core/app_theme.dart';
 import '../../core/widgets/anti_robot.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/champ_mot_de_passe.dart';
+import '../../core/widgets/formulaire_marque.dart';
+import '../../core/widgets/marque.dart';
 import '../../services/client_service.dart';
 import '../../services/environnement.dart';
 import '../../services/regles.dart';
@@ -83,82 +84,51 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(
-          child: AutofillGroup(
-            child: ListView(padding: EdgeInsets.fromLTRB(20, widget.onRetour == null ? 32 : 8, 20, 24), children: [
-              if (widget.onRetour != null)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: IconButton(tooltip: 'Retour', onPressed: _occupe ? null : widget.onRetour, icon: const Icon(Icons.arrow_back, color: AppColors.navy)),
-                ),
-              const CircleAvatar(
-                radius: 30,
-                backgroundColor: Color(0xFFE5F5EC),
-                child: Icon(Icons.savings_outlined, color: AppColors.green, size: 30),
-              ),
-              vGap(16),
-              const Text('Se connecter', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.navy)),
-              const Text('Avec votre numéro et votre mot de passe, ou avec votre compte Google.', style: TextStyle(color: AppColors.muted, fontSize: 13)),
-              if (modeEmulateurs) ...[
-                vGap(10),
-                appPill('MODE TEST · émulateurs ${hoteEmulateurs()}', color: const Color(0xFFB26A00)),
-              ],
-              vGap(24),
-              appTextField(
-                'Votre numéro de téléphone',
-                key: const Key('champ-telephone'),
-                controller: _numero,
-                hint: '06 123 45 67',
-                type: TextInputType.phone,
-                autofillHints: const [AutofillHints.telephoneNumber],
-              ),
-              ChampMotDePasse(libelle: 'Mot de passe', controller: _motDePasse),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(onPressed: _occupe ? null : widget.onMotDePasseOublie, child: const Text('Mot de passe oublié ?')),
-              ),
-              AntiRobot(action: 'connexion', controleur: _robot, surJeton: (j) => setState(() => _jeton = j)),
-              vGap(12),
-              appErreur(_erreur),
-              appButton(_occupe ? 'Connexion…' : 'Se connecter', onPressed: _occupe ? null : _connecter),
-              vGap(14),
-              const Row(children: [
-                Expanded(child: Divider()),
-                Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('ou', style: TextStyle(color: AppColors.muted))),
-                Expanded(child: Divider()),
-              ]),
-              vGap(14),
-              BoutonGoogle(onPressed: _occupe ? null : _google),
-              vGap(18),
-              if (widget.onCreerCompte != null)
-                Center(
-                  child: TextButton(onPressed: _occupe ? null : widget.onCreerCompte, child: const Text('Pas encore de compte ? Créer mon compte')),
-                ),
-            ]),
+  Widget build(BuildContext context) => AutofillGroup(
+    child: PageMarque(
+      titre: 'Connexion à votre ',
+      motCle: 'compte',
+      sousTitre: 'Avec votre numéro et votre mot de passe, ou avec votre compte Google.',
+      onRetour: widget.onRetour == null || _occupe ? null : widget.onRetour,
+      enfants: [
+        if (modeEmulateurs) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: appPill('MODE TEST · émulateurs ${hoteEmulateurs()}', color: const Color(0xFFB26A00)),
+          ),
+          const SizedBox(height: 18),
+        ],
+        ChampMarque(
+          'Votre numéro de téléphone',
+          key: const Key('champ-telephone'),
+          controller: _numero,
+          indication: '06 123 45 67',
+          icone: Icons.phone_iphone,
+          type: TextInputType.phone,
+          autofillHints: const [AutofillHints.telephoneNumber],
+        ),
+        ChampMotDePasse(libelle: 'Mot de passe', controller: _motDePasse, marque: true),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: _occupe ? null : widget.onMotDePasseOublie,
+            child: const Text(
+              'Mot de passe oublié ?',
+              style: TextStyle(color: Marque.bleu, fontWeight: FontWeight.w600),
+            ),
           ),
         ),
-      );
-}
-
-/// « Continuer avec Google », à la connexion comme à la création du compte.
-class BoutonGoogle extends StatelessWidget {
-  final VoidCallback? onPressed;
-  const BoutonGoogle({super.key, required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: double.infinity,
-        height: 50,
-        child: OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.navy,
-            side: const BorderSide(color: AppColors.line),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          ),
-          onPressed: onPressed,
-          icon: const Text('G', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF4285F4))),
-          label: const Text('Continuer avec Google', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-        ),
-      );
+        const SizedBox(height: 4),
+        AntiRobot(action: 'connexion', controleur: _robot, surJeton: (j) => setState(() => _jeton = j)),
+        const SizedBox(height: 16),
+        ErreurMarque(_erreur),
+        BoutonMarque('Se connecter', onPressed: _connecter, occupe: _occupe),
+        const SeparateurMarque('ou'),
+        BoutonGoogle(onPressed: _occupe ? null : _google),
+        const SizedBox(height: 16),
+        if (widget.onCreerCompte != null)
+          LienMarque(question: 'Pas encore de compte ?', action: 'Créer mon compte', onPressed: _occupe ? null : widget.onCreerCompte),
+      ],
+    ),
+  );
 }

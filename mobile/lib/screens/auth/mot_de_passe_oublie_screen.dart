@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../core/app_theme.dart';
 import '../../core/widgets/anti_robot.dart';
-import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/champ_mot_de_passe.dart';
+import '../../core/widgets/formulaire_marque.dart';
+import '../../core/widgets/marque.dart';
 import '../../services/client_service.dart';
 import '../../services/regles.dart';
 
@@ -56,8 +56,8 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
     final e = _naissance == null
         ? 'Indiquez votre date de naissance.'
         : _jeton == null
-            ? 'Confirmez que vous n’êtes pas un robot.'
-            : null;
+        ? 'Confirmez que vous n’êtes pas un robot.'
+        : null;
     if (e != null) {
       setState(() => _erreur = e);
       return;
@@ -84,57 +84,72 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          leading: IconButton(tooltip: 'Retour', onPressed: _occupe ? null : widget.onRetour, icon: const Icon(Icons.arrow_back)),
-          title: const Text('Mot de passe oublié', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy)),
+  Widget build(BuildContext context) => PageMarque(
+    titre: 'Mot de passe ',
+    motCle: 'oublié',
+    sousTitre:
+        'Confirmez votre identité pour choisir un nouveau mot de passe. Si vous vous êtes inscrit avec Google, '
+        'revenez en arrière et touchez « Continuer avec Google ».',
+    onRetour: _occupe ? null : widget.onRetour,
+    enfants: [
+      Form(
+        key: _form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ChampMarque(
+              'Votre numéro de téléphone',
+              controller: _numero,
+              indication: '06 123 45 67',
+              icone: Icons.phone_iphone,
+              type: TextInputType.phone,
+              validator: (v) => normaliserMobile(v ?? '') == null ? 'Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).' : null,
+            ),
+            const LibelleMarque('Date de naissance'),
+            ChampTouche(
+              icone: Icons.cake_outlined,
+              texte: _naissance == null ? 'Choisir la date' : jourLisible(_naissance!),
+              vide: _naissance == null,
+              onTap: _choisirNaissance,
+            ),
+            const SizedBox(height: 16),
+            ChampMarque(
+              'Numéro de votre pièce d’identité',
+              controller: _piece,
+              icone: Icons.badge_outlined,
+              majuscules: TextCapitalization.characters,
+              longueurMax: 40,
+              aide: 'Seulement si votre établissement a déjà vérifié votre identité : le numéro de la pièce envoyée.',
+            ),
+            ChampMotDePasse(
+              libelle: 'Nouveau mot de passe',
+              controller: _motDePasse,
+              nouveau: true,
+              marque: true,
+              aide: 'Au moins $motDePasseMin caractères, avec une lettre et un chiffre.',
+              validator: (v) => erreurMotDePasse(v ?? ''),
+            ),
+            ChampMotDePasse(
+              libelle: 'Confirmez le mot de passe',
+              controller: _confirmation,
+              nouveau: true,
+              marque: true,
+              validator: (v) => v != _motDePasse.text ? 'Les deux mots de passe sont différents.' : null,
+            ),
+            const SizedBox(height: 4),
+            AntiRobot(action: 'mot_de_passe_oublie', controleur: _robot, surJeton: (j) => setState(() => _jeton = j)),
+            const SizedBox(height: 16),
+            ErreurMarque(_erreur),
+            BoutonMarque('Changer mon mot de passe', onPressed: _envoyer, occupe: _occupe),
+            const SizedBox(height: 14),
+            const Text(
+              'Après 5 erreurs, rendez-vous dans votre agence avec votre pièce d’identité.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Marque.texte, fontSize: 12.5),
+            ),
+          ],
         ),
-        body: SafeArea(
-          child: Form(
-            key: _form,
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-              const Text(
-                'Confirmez votre identité pour choisir un nouveau mot de passe. Si vous vous êtes inscrit avec Google, '
-                'revenez en arrière et touchez « Continuer avec Google ».',
-                style: TextStyle(color: AppColors.muted, fontSize: 13),
-              ),
-              vGap(16),
-              appTextField('Votre numéro de téléphone', controller: _numero, hint: '06 123 45 67', type: TextInputType.phone,
-                  validator: (v) => normaliserMobile(v ?? '') == null ? 'Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).' : null),
-              appLabel('Date de naissance'),
-              OutlinedButton.icon(
-                onPressed: _choisirNaissance,
-                icon: const Icon(Icons.cake_outlined),
-                label: Text(_naissance == null ? 'Choisir la date' : jourLisible(_naissance!)),
-                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), alignment: Alignment.centerLeft),
-              ),
-              vGap(12),
-              appTextField('Numéro de votre pièce d’identité', controller: _piece, capitalization: TextCapitalization.characters, maxLength: 40),
-              const Text('Seulement si votre établissement a déjà vérifié votre identité : le numéro de la pièce envoyée.',
-                  style: TextStyle(color: AppColors.muted, fontSize: 11)),
-              vGap(12),
-              ChampMotDePasse(
-                libelle: 'Nouveau mot de passe',
-                controller: _motDePasse,
-                nouveau: true,
-                aide: 'Au moins $motDePasseMin caractères, avec une lettre et un chiffre.',
-                validator: (v) => erreurMotDePasse(v ?? ''),
-              ),
-              ChampMotDePasse(
-                libelle: 'Confirmez le mot de passe',
-                controller: _confirmation,
-                nouveau: true,
-                validator: (v) => v != _motDePasse.text ? 'Les deux mots de passe sont différents.' : null,
-              ),
-              AntiRobot(action: 'mot_de_passe_oublie', controleur: _robot, surJeton: (j) => setState(() => _jeton = j)),
-              vGap(12),
-              appErreur(_erreur),
-              appButton(_occupe ? 'Vérification…' : 'Changer mon mot de passe', onPressed: _occupe ? null : _envoyer),
-              vGap(10),
-              const Text('Après 5 erreurs, rendez-vous dans votre agence avec votre pièce d’identité.',
-                  textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: 11)),
-            ]),
-          ),
-        ),
-      );
+      ),
+    ],
+  );
 }

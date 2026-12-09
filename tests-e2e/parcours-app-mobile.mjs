@@ -47,16 +47,17 @@ const visible = (t, timeout = 20000) =>
     t,
   );
 const toucher = (h) => h.evaluate((e) => { e.scrollIntoView({ block: 'center' }); e.click(); });
-const bouton = async (libelle, rang = 1) => {
+// exact : libellé identique (sinon, il suffit qu'il commence par le texte donné).
+const bouton = async (libelle, rang = 1, exact = false) => {
   let n = 0;
   for (const h of await app.$$('flt-semantics[role=button], flt-semantics[role=checkbox], flt-semantics[role=menuitem], flt-semantics[flt-tappable]')) {
     const t = await h.evaluate((e) => (e.textContent || e.getAttribute('aria-label') || '').trim());
-    if ((t === libelle || t.startsWith(libelle)) && ++n === rang) return h;
+    if ((t === libelle || (!exact && t.startsWith(libelle))) && ++n === rang) return h;
   }
   throw new Error(`bouton introuvable : ${libelle}${rang > 1 ? ` n° ${rang}` : ''}`);
 };
-const clic = async (libelle, rang) => {
-  await toucher(await bouton(libelle, rang));
+const clic = async (libelle, rang, exact) => {
+  await toucher(await bouton(libelle, rang, exact));
   await pause(400);
 };
 // Saisie par insertion de texte : les frappes simulées de « / » ou « - » déclenchent une assertion
@@ -171,15 +172,22 @@ try {
   await saisir('Numéro de téléphone', numero);
   await saisir('Mot de passe', 'Mangue2026');
   await saisir('Confirmez le mot de passe', 'Mangue2026');
-  await clic('Choisir');
-  await pause(600);
-  await clic('EMF Démo');
+  await capture('app-01a-inscription-compte');
+  // Inscription en trois étapes : compte, identité, puis établissement et conditions.
+  await clic('Continuer', 1, true);
+  await visible('Étape 2 sur 3');
   await saisir('Nom', NOM.toLowerCase());
   await saisir('Prénoms', 'awa grâce');
   await clic('Choisir la date');
   await saisirDate('08/03/1994');
   await clic('Femme');
   await saisir('Quartier', 'Moungali');
+  await capture('app-01b-inscription-identite');
+  await clic('Continuer', 1, true);
+  await visible('Étape 3 sur 3');
+  await clic('Choisir');
+  await pause(600);
+  await clic('EMF Démo');
   await clic('J’accepte : Conditions');
   await clic('J’accepte : Politique');
   await capture('app-01-inscription');

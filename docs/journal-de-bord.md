@@ -1552,6 +1552,28 @@ D'après les maquettes de l'écran de lancement et des 3 pages d'accueil.
 
 ---
 
+## L'application mobile : connexion et inscription dans le style de l'accueil (09/12/2026)
+
+Les formulaires reprennent le style des pages d'accueil. Rien ne change dans ce qui est envoyé au serveur ni dans les contrôles.
+
+- **Style commun** (`mobile/lib/core/widgets/formulaire_marque.dart`) :
+  - fond blanc et courbes bleu et vert en haut à gauche ;
+  - titre bleu avec un mot en vert (« Connexion à votre **compte** », « Mot de passe **oublié** ») ;
+  - champs arrondis sur fond gris clair, avec une icône, et un bord bleu quand le champ est actif ;
+  - bouton principal bleu en pilule, avec une flèche, et un indicateur pendant l'envoi ;
+  - « Continuer avec Google » en pilule blanche, avec le vrai logo « G » de Google (dessiné dans le code, net à toutes les tailles) ;
+  - erreurs dans un bandeau rouge clair.
+- **Connexion** et **mot de passe oublié** : mêmes champs qu'avant, dans ce style.
+- **Inscription en 3 étapes** au lieu d'une longue page, avec une barre de progression (« Étape 1 sur 3 ») :
+  1. **Votre compte** : Google, ou numéro, mot de passe et confirmation ;
+  2. **Votre identité** : nom, prénoms, date de naissance, sexe, ville, quartier, profession ;
+  3. **Finaliser** : établissement, code de parrainage, conditions, test anti-robot, « Ouvrir mon compte ».
+
+  Chaque étape est vérifiée avant de passer à la suivante (numéro et mot de passe, puis champs obligatoires, date de naissance et âge). « Retour » (et le bouton retour d'Android) ramène à l'étape précédente, en gardant ce qui a été saisi. Le test anti-robot n'apparaît qu'à la dernière étape.
+- Tests : le test de l'inscription suit les 3 étapes (erreurs à chaque étape, retour sans perte, conditions, robot). Le parcours de l'application remplit l'inscription étape par étape et prend une capture de chacune (`app-01a`, `app-01b`, `app-01`).
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
