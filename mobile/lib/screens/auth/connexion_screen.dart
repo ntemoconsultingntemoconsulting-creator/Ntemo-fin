@@ -86,6 +86,7 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
   @override
   Widget build(BuildContext context) => AutofillGroup(
     child: PageMarque(
+      icone: Icons.lock_open_rounded,
       titre: 'Connexion à votre ',
       motCle: 'compte',
       sousTitre: 'Avec votre numéro et votre mot de passe, ou avec votre compte Google.',

@@ -107,7 +107,10 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
       builder: (c) => AlertDialog(
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text('Vérifiez votre numéro', style: TextStyle(fontWeight: FontWeight.w800, color: Marque.bleuTitre)),
+        title: const Text(
+          'Vérifiez votre numéro',
+          style: TextStyle(fontWeight: FontWeight.w800, color: Marque.bleuTitre),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -187,195 +190,200 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
   }
 
   void _lire(DocumentLegal d) => showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (c) => DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: .85,
-          builder: (c, defilement) => ListView(
-            controller: defilement,
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-            children: [
-              Text(d.titre, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
-              Text('Version ${d.version}', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-              vGap(14),
-              SelectableText(d.contenu, style: const TextStyle(fontSize: 13, height: 1.45)),
-            ],
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: .85,
+      builder: (c, defilement) => ListView(
+        controller: defilement,
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+        children: [
+          Text(
+            d.titre,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy),
           ),
-        ),
-      );
+          Text('Version ${d.version}', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+          vGap(14),
+          SelectableText(d.contenu, style: const TextStyle(fontSize: 13, height: 1.45)),
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
-        future: _chargement,
-        builder: (context, s) {
-          Widget page(List<Widget> enfants) => PageMarque(
-                titre: 'Créez votre ',
-                motCle: 'compte',
-                sousTitre: 'En moins d’une minute. Vous ouvrirez ensuite votre compte d’épargne depuis l’application.',
-                onRetour: _occupe ? null : widget.onRetour,
-                action: _google
-                    ? TextButton(onPressed: _occupe ? null : ClientService.instance.deconnecter, child: const Text('Annuler'))
-                    : null,
-                enfants: [
-                  ...enfants,
-                  // Même quand l'inscription est indisponible, le client déjà inscrit peut se connecter.
-                  if (widget.onConnexion != null) ...[
-                    const SizedBox(height: 8),
-                    LienMarque(question: 'J’ai déjà un compte :', action: 'me connecter', onPressed: _occupe ? null : widget.onConnexion),
-                  ],
-                ],
-              );
-          if (s.connectionState != ConnectionState.done) {
-            return page([const Padding(padding: EdgeInsets.only(top: 40), child: Center(child: CircularProgressIndicator()))]);
-          }
-          if (s.hasError) {
-            return page([
-              ErreurMarque('${s.error}'),
-              BoutonMarque('Réessayer', onPressed: () => setState(() => _chargement = _charger())),
-            ]);
-          }
-          final documents = s.data!;
-          if (documents.length < 2) {
-            return page(const [
-              EmptyState(
-                icon: Icons.hourglass_empty,
-                title: 'Inscriptions bientôt ouvertes',
-                message: 'Les conditions d’utilisation ne sont pas encore publiées. Réessayez plus tard.',
-              ),
-            ]);
-          }
-          return page([
-            AutofillGroup(
-              child: Form(
-                key: _form,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _champs(documents)),
-              ),
-            ),
-          ]);
-        },
+    future: _chargement,
+    builder: (context, s) {
+      Widget page(List<Widget> enfants) => PageMarque(
+        icone: Icons.person_add_alt_1_rounded,
+        titre: 'Créez votre ',
+        motCle: 'compte',
+        sousTitre: 'En moins d’une minute. Vous ouvrirez ensuite votre compte d’épargne depuis l’application.',
+        onRetour: _occupe ? null : widget.onRetour,
+        action: _google ? TextButton(onPressed: _occupe ? null : ClientService.instance.deconnecter, child: const Text('Annuler')) : null,
+        // Sous le titre : le client déjà inscrit trouve tout de suite où se connecter, même quand
+        // l'inscription est indisponible.
+        entete: widget.onConnexion == null
+            ? null
+            : LienMarque(question: 'Déjà un compte ?', action: 'Se connecter', onPressed: _occupe ? null : widget.onConnexion),
+        enfants: enfants,
       );
+      if (s.connectionState != ConnectionState.done) {
+        return page([
+          const Padding(
+            padding: EdgeInsets.only(top: 40),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        ]);
+      }
+      if (s.hasError) {
+        return page([ErreurMarque('${s.error}'), BoutonMarque('Réessayer', onPressed: () => setState(() => _chargement = _charger()))]);
+      }
+      final documents = s.data!;
+      if (documents.length < 2) {
+        return page(const [
+          EmptyState(
+            icon: Icons.hourglass_empty,
+            title: 'Inscriptions bientôt ouvertes',
+            message: 'Les conditions d’utilisation ne sont pas encore publiées. Réessayez plus tard.',
+          ),
+        ]);
+      }
+      return page([
+        AutofillGroup(
+          child: Form(
+            key: _form,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _champs(documents)),
+          ),
+        ),
+      ]);
+    },
+  );
 
   List<Widget> _champs(Map<String, DocumentLegal> documents) => [
-        if (modeEmulateurs)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 18),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: appPill('MODE TEST · émulateurs ${hoteEmulateurs()}', color: const Color(0xFFB26A00)),
-            ),
-          ),
-        if (_google) ...[
-          _Encadre(icone: Icons.verified_user_outlined, texte: 'Connecté avec Google : ${widget.emailGoogle}'),
-          const SizedBox(height: 20),
-        ] else ...[
-          BoutonGoogle(onPressed: _occupe ? null : _avecGoogle),
-          const SeparateurMarque('ou avec votre numéro'),
-        ],
-        ChampMarque(
-          'Numéro de téléphone',
-          controller: _numero,
-          indication: '06 123 45 67',
-          icone: Icons.phone_iphone,
-          type: TextInputType.phone,
-          autofillHints: const [AutofillHints.telephoneNumber],
-          validator: (v) => normaliserMobile(v ?? '') == null ? 'Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).' : null,
-          aide: _google ? 'Votre numéro mobile money.' : 'Il vous servira à vous connecter, et pour le mobile money.',
+    if (modeEmulateurs)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 18),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: appPill('MODE TEST · émulateurs ${hoteEmulateurs()}', color: const Color(0xFFB26A00)),
         ),
-        if (!_google) ...[
-          ChampMotDePasse(
-            libelle: 'Mot de passe',
-            controller: _motDePasse,
-            nouveau: true,
-            marque: true,
-            aide: 'Au moins $motDePasseMin caractères, avec une lettre et un chiffre.',
-            validator: (v) => erreurMotDePasse(v ?? ''),
-          ),
-          ChampMotDePasse(
-            libelle: 'Confirmez le mot de passe',
-            controller: _confirmation,
-            nouveau: true,
-            marque: true,
-            validator: (v) => v != _motDePasse.text ? 'Les deux mots de passe sont différents.' : null,
-          ),
-        ],
-        ChampMarque(
-          'Prénom',
-          controller: _prenom,
-          icone: Icons.person_outline,
-          majuscules: TextCapitalization.words,
-          autofillHints: const [AutofillHints.givenName],
-          validator: _obligatoire,
-          longueurMax: 120,
+      ),
+    if (_google) ...[
+      _Encadre(icone: Icons.verified_user_outlined, texte: 'Connecté avec Google : ${widget.emailGoogle}'),
+      const SizedBox(height: 20),
+    ] else ...[
+      BoutonGoogle(onPressed: _occupe ? null : _avecGoogle),
+      const SeparateurMarque('ou avec votre numéro'),
+    ],
+    ChampMarque(
+      'Numéro de téléphone',
+      controller: _numero,
+      indication: '06 123 45 67',
+      icone: Icons.phone_iphone,
+      type: TextInputType.phone,
+      autofillHints: const [AutofillHints.telephoneNumber],
+      validator: (v) => normaliserMobile(v ?? '') == null ? 'Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).' : null,
+      aide: _google ? 'Votre numéro mobile money.' : 'Il vous servira à vous connecter, et pour le mobile money.',
+    ),
+    if (!_google) ...[
+      ChampMotDePasse(
+        libelle: 'Mot de passe',
+        controller: _motDePasse,
+        nouveau: true,
+        marque: true,
+        aide: 'Au moins $motDePasseMin caractères, avec une lettre et un chiffre.',
+        validator: (v) => erreurMotDePasse(v ?? ''),
+      ),
+      ChampMotDePasse(
+        libelle: 'Confirmez le mot de passe',
+        controller: _confirmation,
+        nouveau: true,
+        marque: true,
+        validator: (v) => v != _motDePasse.text ? 'Les deux mots de passe sont différents.' : null,
+      ),
+    ],
+    ChampMarque(
+      'Prénom',
+      controller: _prenom,
+      icone: Icons.person_outline,
+      majuscules: TextCapitalization.words,
+      autofillHints: const [AutofillHints.givenName],
+      validator: _obligatoire,
+      longueurMax: 120,
+    ),
+    const LibelleMarque('Date de naissance'),
+    ChampTouche(
+      icone: Icons.cake_outlined,
+      texte: _naissance == null ? 'Choisir la date' : jourLisible(_naissance!),
+      vide: _naissance == null,
+      onTap: _choisirNaissance,
+    ),
+    const AideMarque('Elle vous sera demandée si vous oubliez votre mot de passe.'),
+    const SizedBox(height: 12),
+    if (_avecParrainage)
+      ChampMarque(
+        'Code de parrainage',
+        controller: _parrainage,
+        icone: Icons.card_giftcard_outlined,
+        majuscules: TextCapitalization.characters,
+        longueurMax: 20,
+        validator: (v) => (v == null || v.trim().isEmpty || RegExp(r'^[A-Za-z0-9]{3,20}$').hasMatch(v.trim())) ? null : 'Code invalide',
+      )
+    else
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => setState(() => _avecParrainage = true),
+          icon: const Icon(Icons.card_giftcard_outlined, size: 20),
+          label: const Text('J’ai un code de parrainage', style: TextStyle(fontWeight: FontWeight.w600)),
+          style: TextButton.styleFrom(foregroundColor: Marque.bleu, padding: EdgeInsets.zero),
         ),
-        const LibelleMarque('Date de naissance'),
-        ChampTouche(
-          icone: Icons.cake_outlined,
-          texte: _naissance == null ? 'Choisir la date' : jourLisible(_naissance!),
-          vide: _naissance == null,
-          onTap: _choisirNaissance,
-        ),
-        const AideMarque('Elle vous sera demandée si vous oubliez votre mot de passe.'),
-        const SizedBox(height: 12),
-        if (_avecParrainage)
-          ChampMarque(
-            'Code de parrainage',
-            controller: _parrainage,
-            icone: Icons.card_giftcard_outlined,
-            majuscules: TextCapitalization.characters,
-            longueurMax: 20,
-            validator: (v) => (v == null || v.trim().isEmpty || RegExp(r'^[A-Za-z0-9]{3,20}$').hasMatch(v.trim())) ? null : 'Code invalide',
-          )
-        else
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => setState(() => _avecParrainage = true),
-              icon: const Icon(Icons.card_giftcard_outlined, size: 20),
-              label: const Text('J’ai un code de parrainage', style: TextStyle(fontWeight: FontWeight.w600)),
-              style: TextButton.styleFrom(foregroundColor: Marque.bleu, padding: EdgeInsets.zero),
-            ),
-          ),
-        const SizedBox(height: 8),
-        for (final type in ['CGU', 'CONFIDENTIALITE'])
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Material(
-              color: const Color(0xFFF3F5FA),
-              borderRadius: BorderRadius.circular(16),
-              clipBehavior: Clip.antiAlias,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
-                child: CheckboxListTile(
-                  key: Key('accepter-$type'),
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  activeColor: Marque.bleu,
-                  value: _acceptes.contains(type),
-                  onChanged: (v) => setState(() => v == true ? _acceptes.add(type) : _acceptes.remove(type)),
-                  title: Text(
-                    'J’accepte : ${documents[type]!.titre} (v${documents[type]!.version})',
-                    style: const TextStyle(fontSize: 14, color: Color(0xFF17243A)),
-                  ),
-                  subtitle: Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 40)),
-                      onPressed: () => _lire(documents[type]!),
-                      child: const Text('Lire le texte', style: TextStyle(color: Marque.bleu, fontWeight: FontWeight.w600)),
-                    ),
+      ),
+    const SizedBox(height: 8),
+    for (final type in ['CGU', 'CONFIDENTIALITE'])
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: const Color(0xFFF3F5FA),
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
+            child: CheckboxListTile(
+              key: Key('accepter-$type'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              activeColor: Marque.bleu,
+              value: _acceptes.contains(type),
+              onChanged: (v) => setState(() => v == true ? _acceptes.add(type) : _acceptes.remove(type)),
+              title: Text(
+                'J’accepte : ${documents[type]!.titre} (v${documents[type]!.version})',
+                style: const TextStyle(fontSize: 14, color: Color(0xFF17243A)),
+              ),
+              subtitle: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 40)),
+                  onPressed: () => _lire(documents[type]!),
+                  child: const Text(
+                    'Lire le texte',
+                    style: TextStyle(color: Marque.bleu, fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
             ),
           ),
-        const SizedBox(height: 10),
-        AntiRobot(action: 'inscription', controleur: _robot, surJeton: (j) => setState(() => _jeton = j)),
-        const SizedBox(height: 16),
-        ErreurMarque(_erreur),
-        BoutonMarque('Créer mon compte', onPressed: () => _envoyer(documents), occupe: _occupe),
-      ];
+        ),
+      ),
+    const SizedBox(height: 10),
+    AntiRobot(action: 'inscription', controleur: _robot, surJeton: (j) => setState(() => _jeton = j)),
+    const SizedBox(height: 16),
+    ErreurMarque(_erreur),
+    BoutonMarque('Créer mon compte', onPressed: () => _envoyer(documents), occupe: _occupe),
+  ];
 }
 
 /// Encadré vert clair (« Connecté avec Google »).
@@ -385,16 +393,19 @@ class _Encadre extends StatelessWidget {
   const _Encadre({required this.icone, required this.texte});
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: const Color(0xFFEAF7E6), borderRadius: BorderRadius.circular(16)),
-        child: Row(
-          children: [
-            Icon(icone, color: Marque.vertTexte),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(texte, style: const TextStyle(fontWeight: FontWeight.w600, color: Marque.bleuTitre)),
-            ),
-          ],
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(color: const Color(0xFFEAF7E6), borderRadius: BorderRadius.circular(16)),
+    child: Row(
+      children: [
+        Icon(icone, color: Marque.vertTexte),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            texte,
+            style: const TextStyle(fontWeight: FontWeight.w600, color: Marque.bleuTitre),
+          ),
         ),
-      );
+      ],
+    ),
+  );
 }

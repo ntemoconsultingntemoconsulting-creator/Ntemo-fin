@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'marque.dart';
 
@@ -12,6 +13,8 @@ const _fondChamp = Color(0xFFF3F5FA);
 const _rouge = Color(0xFFB3261E);
 
 /// Page de formulaire : retour, titre (avec [motCle] en vert), sous-titre, puis le contenu qui défile.
+/// Avec [icone], la page s'ouvre sur un en-tête bleu en courbe (connexion, création du compte) ;
+/// le titre est alors centré sous l'en-tête.
 class PageMarque extends StatelessWidget {
   final String titre;
   final String motCle;
@@ -27,6 +30,9 @@ class PageMarque extends StatelessWidget {
 
   /// Défilement de la page (remis en haut à chaque étape).
   final ScrollController? defilement;
+
+  /// Icône de l'en-tête en courbe ; null : pas d'en-tête, courbes discrètes dans le coin.
+  final IconData? icone;
   const PageMarque({
     super.key,
     required this.titre,
@@ -37,10 +43,43 @@ class PageMarque extends StatelessWidget {
     this.entete,
     required this.enfants,
     this.defilement,
+    this.icone,
   });
 
+  Widget _titre(TextAlign alignement) => Text.rich(
+    TextSpan(
+      children: [
+        TextSpan(text: titre),
+        if (motCle.isNotEmpty)
+          TextSpan(
+            text: motCle,
+            style: const TextStyle(color: Marque.vertTexte),
+          ),
+      ],
+    ),
+    textAlign: alignement,
+    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Marque.bleuTitre, height: 1.15, letterSpacing: -0.4),
+  );
+
+  List<Widget> _suite(TextAlign alignement) => [
+    _titre(alignement),
+    if (sousTitre != null) ...[
+      const SizedBox(height: 8),
+      Text(
+        sousTitre!,
+        textAlign: alignement,
+        style: const TextStyle(fontSize: 15, color: Marque.texte, height: 1.4),
+      ),
+    ],
+    if (entete != null) ...[const SizedBox(height: 18), entete!],
+    const SizedBox(height: 24),
+    ...enfants,
+  ];
+
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => icone == null ? _simple() : _avecEnTete(context);
+
+  Widget _simple() => Scaffold(
     backgroundColor: Marque.fond,
     body: Stack(
       children: [
@@ -61,54 +100,174 @@ class PageMarque extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 28),
-              Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(text: titre),
-                    if (motCle.isNotEmpty)
-                      TextSpan(
-                        text: motCle,
-                        style: const TextStyle(color: Marque.vertTexte),
-                      ),
-                  ],
-                ),
-                style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  color: Marque.bleuTitre,
-                  height: 1.15,
-                  letterSpacing: -0.4,
-                ),
-              ),
-              if (sousTitre != null) ...[
-                const SizedBox(height: 8),
-                Text(sousTitre!, style: const TextStyle(fontSize: 15, color: Marque.texte, height: 1.4)),
-              ],
-              if (entete != null) ...[const SizedBox(height: 18), entete!],
-              const SizedBox(height: 24),
-              ...enfants,
+              ..._suite(TextAlign.start),
             ],
           ),
         ),
       ],
     ),
   );
+
+  Widget _avecEnTete(BuildContext context) {
+    final haut = MediaQuery.paddingOf(context).top;
+    final hauteur = (MediaQuery.sizeOf(context).height * 0.27).clamp(170.0, 230.0) + haut;
+    return AnnotatedRegion(
+      // Icônes de la barre d'état en blanc, sur le bleu de l'en-tête.
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+      ),
+      child: Scaffold(
+        backgroundColor: Marque.fond,
+        body: ListView(
+          controller: defilement,
+          padding: EdgeInsets.only(bottom: 28 + MediaQuery.paddingOf(context).bottom),
+          children: [
+            EnTeteCourbe(
+              hauteur: hauteur,
+              icone: icone!,
+              gauche: onRetour == null ? null : BoutonRetour(onPressed: onRetour, surFonce: true),
+              droite: action == null
+                  ? null
+                  : TextButtonTheme(
+                      data: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: Colors.white)),
+                      child: action!,
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                // Colonne étirée : le titre et le sous-titre, centrés, prennent toute la largeur.
+                children: _suite(TextAlign.center),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-/// Bouton retour rond, discret.
+/// En-tête bleu en dégradé, au bord inférieur en vague soulignée de vert, avec une icône au centre
+/// dans un médaillon translucide. Décor : cercles légers, dans l'esprit des courbes de l'accueil.
+class EnTeteCourbe extends StatelessWidget {
+  final double hauteur;
+  final IconData icone;
+  final Widget? gauche;
+  final Widget? droite;
+  const EnTeteCourbe({super.key, required this.hauteur, required this.icone, this.gauche, this.droite});
+
+  @override
+  Widget build(BuildContext context) {
+    final haut = MediaQuery.paddingOf(context).top;
+    return SizedBox(
+      height: hauteur,
+      child: Stack(
+        children: [
+          Positioned.fill(child: CustomPaint(painter: const _PeintreEnTete())),
+          // Médaillon au centre de la partie bleue.
+          Positioned(
+            left: 0,
+            right: 0,
+            top: haut + (hauteur - haut) * 0.18,
+            child: Center(
+              child: ExcludeSemantics(
+                child: Container(
+                  width: 76,
+                  height: 76,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: 0.16),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.35), width: 1.5),
+                  ),
+                  child: Icon(icone, color: Colors.white, size: 36),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 16,
+            right: 16,
+            top: haut + 8,
+            child: Row(children: [?gauche, const Spacer(), ?droite]),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PeintreEnTete extends CustomPainter {
+  const _PeintreEnTete();
+
+  /// Bord inférieur en vague : plus bas à gauche, remonte vers la droite.
+  Path _vague(Size s, double decalage) => Path()
+    ..moveTo(0, s.height * 0.84 + decalage)
+    ..cubicTo(s.width * 0.30, s.height * 1.02 + decalage, s.width * 0.62, s.height * 0.70 + decalage, s.width, s.height * 0.80 + decalage);
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final forme = Path()
+      ..moveTo(0, 0)
+      ..lineTo(s.width, 0)
+      ..lineTo(s.width, s.height * 0.80)
+      ..cubicTo(s.width * 0.62, s.height * 0.70, s.width * 0.30, s.height * 1.02, 0, s.height * 0.84)
+      ..close();
+    final rect = Offset.zero & s;
+    canvas.save();
+    canvas.clipPath(forme);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Marque.bleuTitre, Marque.bleu, Color(0xFF1C6FE0)],
+          stops: [0, 0.55, 1],
+        ).createShader(rect),
+    );
+    // Cercles décoratifs, très légers.
+    final cercle = Paint()
+      ..color = Colors.white.withValues(alpha: 0.07)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 18;
+    canvas.drawCircle(Offset(s.width * 0.92, s.height * 0.12), s.width * 0.22, cercle);
+    canvas.drawCircle(Offset(s.width * 0.06, s.height * 0.70), s.width * 0.14, cercle..strokeWidth = 10);
+    canvas.drawCircle(Offset(s.width * 0.80, s.height * 0.62), 5, Paint()..color = Marque.vert.withValues(alpha: 0.9));
+    canvas.drawCircle(Offset(s.width * 0.30, s.height * 0.58), 3.5, Paint()..color = Colors.white.withValues(alpha: 0.5));
+    canvas.restore();
+    // Liseré vert qui suit la vague, juste dessous.
+    canvas.drawPath(
+      _vague(s, 7),
+      Paint()
+        ..color = Marque.vert
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.5
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Bouton retour rond, discret. [surFonce] : sur l'en-tête bleu (blanc translucide).
 class BoutonRetour extends StatelessWidget {
   final VoidCallback? onPressed;
-  const BoutonRetour({super.key, required this.onPressed});
+  final bool surFonce;
+  const BoutonRetour({super.key, required this.onPressed, this.surFonce = false});
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: 'Retour',
     onPressed: onPressed,
     style: IconButton.styleFrom(
-      backgroundColor: Colors.white,
-      side: const BorderSide(color: Color(0xFFE3E7EF)),
+      backgroundColor: surFonce ? Colors.white.withValues(alpha: 0.18) : Colors.white,
+      side: BorderSide(color: surFonce ? Colors.white.withValues(alpha: 0.35) : const Color(0xFFE3E7EF)),
       fixedSize: const Size(44, 44),
     ),
-    icon: const Icon(Icons.arrow_back, color: Marque.bleuTitre, size: 22),
+    icon: Icon(Icons.arrow_back, color: surFonce ? Colors.white : Marque.bleuTitre, size: 22),
   );
 }
 

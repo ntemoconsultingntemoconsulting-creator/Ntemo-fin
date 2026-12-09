@@ -1597,6 +1597,19 @@ Le détail et les raisons sont dans la [décision 003](decisions/003-inscription
   - `mobile-client` et `connexion-mobile`, qui utilisent l'ancien formulaire : toujours conformes.
 - **Déploiement** : les fonctions `clientCreerCompte`, `clientInscrire` et `clientSoumettreKyc` **avant** la nouvelle version de l'application.
 
+### En-tête en courbe (10/12/2026)
+
+- **Écrans concernés** : connexion, création du compte et mot de passe oublié.
+- **L'en-tête** :
+  - une bande bleue en dégradé, au bord inférieur en vague, soulignée d'un liseré vert ;
+  - un médaillon avec une icône propre à chaque écran (cadenas, ajout de personne, clé) ;
+  - des cercles décoratifs très légers ;
+  - le bouton retour en blanc translucide ;
+  - pas de logo : il vient d'être montré par l'écran de lancement.
+- **Sous l'en-tête** : le titre et le sous-titre sont centrés, et les icônes de la barre d'état passent en blanc.
+- **Création du compte** : le lien « Déjà un compte ? Se connecter » est maintenant sous le titre, visible sans défiler, même quand l'inscription est fermée.
+- **Parcours** : ceux qui se connectent (`outils-app.mjs`) passent par ce lien, puisque « Commencer » ouvre la création du compte.
+
 ---
 
 ## Outils pour l'équipe technique

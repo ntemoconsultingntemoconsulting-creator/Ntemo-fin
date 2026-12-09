@@ -82,8 +82,8 @@ void main() {
     await tester.tap(find.text('Commencer'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Créez votre', findRichText: true), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('J’ai déjà un compte : me connecter'), 200, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('J’ai déjà un compte : me connecter'));
+    // Le lien vers la connexion est sous le titre, visible sans défiler.
+    await tester.tap(find.text('Déjà un compte ? Se connecter'));
     await tester.pumpAndSettle();
     expect(find.text('Se connecter'), findsWidgets);
     expect(find.text('Continuer avec Google'), findsOneWidget);

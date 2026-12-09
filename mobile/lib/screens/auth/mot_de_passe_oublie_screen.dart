@@ -85,6 +85,7 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
 
   @override
   Widget build(BuildContext context) => PageMarque(
+    icone: Icons.key_rounded,
     titre: 'Mot de passe ',
     motCle: 'oublié',
     sousTitre:
