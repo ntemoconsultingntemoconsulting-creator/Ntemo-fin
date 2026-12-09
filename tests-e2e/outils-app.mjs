@@ -102,11 +102,15 @@ export async function ouvrirApp(browser, client, { app: APP = process.env.APP_UR
     await pin();
   };
 
-  await app.goto(APP, { waitUntil: 'networkidle0', timeout: 120000 });
+  // « load » et non « networkidle0 » : les pages d'accueil s'animent sans arrêt, Chrome ne déclare jamais
+  // le réseau inactif. La suite attend un texte visible.
+  await app.goto(APP, { waitUntil: 'load', timeout: 120000 });
+  // L'application Flutter démarre après le chargement de la page : on attend son point d'accessibilité.
+  await app.waitForSelector('flt-semantics-placeholder', { timeout: 120000 });
   await pause(2500);
   await accessibilite();
-  await visible('Ouvrir votre compte en 3 étapes');
-  await clic('J’ai déjà un compte');
+  await visible('Épargnez selon vos objectifs');
+  await clic('Commencer');
   await accessibilite();
   await visible('MODE TEST', 10000);
   await saisir('Votre numéro', client.numero);

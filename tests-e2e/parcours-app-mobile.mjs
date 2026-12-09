@@ -143,12 +143,20 @@ await app.bringToFront();
 
 try {
   // ---------- Application : création du compte ----------
-  await app.goto(APP, { waitUntil: 'networkidle0', timeout: 120000 });
+  // « load » et non « networkidle0 » : les pages d'accueil s'animent sans arrêt, Chrome ne déclare jamais
+  // le réseau inactif. La suite attend un texte visible.
+  await app.goto(APP, { waitUntil: 'load', timeout: 120000 });
+  // L'application Flutter démarre après le chargement de la page : on attend son point d'accessibilité.
+  await app.waitForSelector('flt-semantics-placeholder', { timeout: 120000 });
   await pause(2500);
   await accessibilite();
-  // Écran de présentation : un nouveau client choisit « Créer mon compte ».
-  await visible('Ouvrir votre compte en 3 étapes');
-  await clic('Créer mon compte');
+  // Pages d'accueil : elles défilent seules (on attend la deuxième), puis « Commencer » mène à la
+  // connexion, d'où un nouveau client choisit « Créer mon compte ».
+  await visible('Épargnez selon vos objectifs');
+  await visible('Tontines et collectes en toute transparence', 15000);
+  await clic('Commencer');
+  await visible('Se connecter');
+  await clic('Pas encore de compte ? Créer mon compte');
   await pause(1500);
   await accessibilite();
   await visible('Continuer avec Google', 30000);

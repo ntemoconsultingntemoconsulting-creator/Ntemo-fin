@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/widgets/marque.dart';
 import '../../navigation/main_navigation.dart';
 import '../../services/client_service.dart';
 import '../../services/session.dart';
@@ -23,7 +24,7 @@ class PorteEntree extends StatelessWidget {
       });
     }
     return switch (s.etat) {
-      EtatSession.chargement => const _Chargement(),
+      EtatSession.chargement => const ChargementMarque(),
       EtatSession.deconnecte => const AccueilVisiteur(),
       EtatSession.sansFiche => _connecteAvecGoogle(s)
           ? InscriptionScreen(emailGoogle: s.utilisateur?.email ?? '')
@@ -39,12 +40,6 @@ class PorteEntree extends StatelessWidget {
 
 /// Seul un compte Google peut exister sans fiche : un compte par mot de passe est créé avec elle.
 bool _connecteAvecGoogle(SessionClient s) => s.utilisateur?.providerData.any((p) => p.providerId == 'google.com') ?? false;
-
-class _Chargement extends StatelessWidget {
-  const _Chargement();
-  @override
-  Widget build(BuildContext context) => const Scaffold(body: Center(child: CircularProgressIndicator()));
-}
 
 class _Erreur extends StatelessWidget {
   final String message;

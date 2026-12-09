@@ -69,6 +69,10 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Logo et photos des écrans d'accueil (provisoires : extraits des maquettes).
+  assets:
+    - assets/marque/
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

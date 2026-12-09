@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ntemo_mobile/core/widgets/marque.dart';
 import 'package:ntemo_mobile/app.dart';
 import 'package:ntemo_mobile/core/widgets/anti_robot.dart';
 import 'package:ntemo_mobile/models/argent.dart';
@@ -63,16 +64,21 @@ CompteClient _avecCoffres(List<CoffreClient> coffres, {int? limite = 3}) => Comp
     );
 
 void main() {
-  testWidgets('visiteur : présentation, connexion, mot de passe oublié, retour', (tester) async {
+  testWidgets('visiteur : Commencer mène à la connexion, puis mot de passe oublié et retours', (tester) async {
     AntiRobot.remplacement = (_, surJeton) => const SizedBox();
     addTearDown(() => AntiRobot.remplacement = null);
     await tester.pumpWidget(_app(const AccueilVisiteur()));
-    expect(find.text('Ouvrir votre compte en 3 étapes'), findsOneWidget);
-    await tester.tap(find.text('J’ai déjà un compte'));
+    expect(find.text('Épargnez selon vos objectifs'), findsOneWidget);
+    // Un seul bouton sur les pages d'accueil.
+    expect(find.text('J’ai déjà un compte'), findsNothing);
+    expect(find.text('Suivant'), findsNothing);
+    await tester.tap(find.text('Commencer'));
     await tester.pumpAndSettle();
     expect(find.text('Se connecter'), findsWidgets);
     expect(find.text('Continuer avec Google'), findsOneWidget);
-    expect(find.text('Recevoir le code'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Pas encore de compte ? Créer mon compte'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Pas encore de compte ? Créer mon compte'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Mot de passe oublié ?'), -200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Mot de passe oublié ?'));
     await tester.pumpAndSettle();
     expect(find.text('Mot de passe oublié'), findsOneWidget);
@@ -80,8 +86,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Mot de passe oublié ?'), findsOneWidget);
     await tester.tap(find.byTooltip('Retour'));
-    await tester.pumpAndSettle();
-    expect(find.text('Ouvrir votre compte en 3 étapes'), findsOneWidget);
+    // Les pages d'accueil défilent sans fin : on avance le temps au lieu d'attendre la fin des animations.
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Commencer'), findsOneWidget);
+  });
+
+  testWidgets('pages d’accueil : défilement automatique en boucle, glissement à la main', (tester) async {
+    await tester.pumpWidget(_app(const AccueilVisiteur()));
+    expect(find.bySemanticsLabel('Page 1 sur 3'), findsOneWidget);
+    Future<void> attendrePage() async {
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+    }
+
+    await attendrePage();
+    expect(find.text('Tontines et collectes en toute transparence'), findsOneWidget);
+    expect(find.bySemanticsLabel('Page 2 sur 3'), findsOneWidget);
+    await attendrePage();
+    expect(find.text('Dépôts et retraits sécurisés'), findsOneWidget);
+    expect(find.textContaining('établissement de microfinance agréé'), findsOneWidget);
+    // Après la dernière page, on revient à la première.
+    await attendrePage();
+    expect(find.text('Épargnez selon vos objectifs'), findsOneWidget);
+    expect(find.bySemanticsLabel('Page 1 sur 3'), findsOneWidget);
+    // On peut aussi revenir en arrière en faisant glisser (la boucle marche dans les deux sens).
+    await tester.fling(find.text('Épargnez selon vos objectifs'), const Offset(400, 0), 1500);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Dépôts et retraits sécurisés'), findsOneWidget);
+    expect(find.text('Commencer'), findsOneWidget);
+  });
+
+  for (final (largeur, hauteur) in const [(320.0, 568.0), (360.0, 780.0), (412.0, 915.0)]) {
+    testWidgets('pages d’accueil sans débordement sur un écran de $largeur × $hauteur', (tester) async {
+      tester.view.physicalSize = Size(largeur * 3, hauteur * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_app(const AccueilVisiteur()));
+      for (var i = 0; i < 3; i++) {
+        for (var k = 0; k < 12; k++) {
+          await tester.pump(const Duration(milliseconds: 500));
+        }
+        expect(tester.takeException(), isNull);
+        expect(find.text('Commencer'), findsOneWidget);
+      }
+    });
+  }
+
+  testWidgets('chargement : logo, nom et barre, sans débordement', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: ChargementMarque()));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Chargement…'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('accueil : prénom et invitation à vérifier son identité', (tester) async {
