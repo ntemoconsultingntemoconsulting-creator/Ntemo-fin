@@ -12,7 +12,20 @@
           "package_name": "com.ntemoconsulting.NtemoFin"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "990796794350-obcit8tnitga068llfg3qios9c04oqdd.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.ntemoconsulting.NtemoFin",
+            "certificate_hash": "90f7f24a154ea045a786dd20e41ce07229a2ec6b"
+          }
+        },
+        {
+          "client_id": "990796794350-em3g85908qph3esbspt8k6525b5p6jb8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDgiJ3DEL6ANuZ1oVTeurh68QI3yftsmCo"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "990796794350-em3g85908qph3esbspt8k6525b5p6jb8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

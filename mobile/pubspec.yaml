@@ -99,3 +99,15 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# flutter_inappwebview_android 1.1.3 (tiré par cloudflare_turnstile) ne compile pas avec
+# Android Gradle 9 (proguard-android.txt refusé). La famille 6.2.0-beta.3 corrige ce point ;
+# tous ses paquets doivent avoir la même version. À retirer quand une version stable sortira.
+dependency_overrides:
+  flutter_inappwebview: 6.2.0-beta.3
+  flutter_inappwebview_platform_interface: 1.4.0-beta.3
+  flutter_inappwebview_android: 1.2.0-beta.3
+  flutter_inappwebview_ios: 1.2.0-beta.3
+  flutter_inappwebview_macos: 1.2.0-beta.3
+  flutter_inappwebview_web: 1.2.0-beta.3
+  flutter_inappwebview_windows: 0.7.0-beta.3
