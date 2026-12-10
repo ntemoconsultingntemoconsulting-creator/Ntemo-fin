@@ -1,17 +1,22 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 
-/** Cadre d'édition (ajout ou modification) avec boutons Annuler / Enregistrer. */
+/** Cadre d'édition (ajout ou modification) avec boutons Annuler / Enregistrer (ou l'action précisée). */
 export function CarteEdition({
   titre,
   children,
   onAnnuler,
   onValider,
+  action = 'Enregistrer',
+  actionEnCours = 'Enregistrement…',
 }: {
   titre: string;
   children: ReactNode;
   onAnnuler: () => void;
   /** Renvoie false si la validation échoue (le cadre reste ouvert). */
   onValider: () => Promise<boolean>;
+  /** Libellé du bouton principal, et pendant l'envoi. */
+  action?: string;
+  actionEnCours?: string;
 }) {
   const [envoi, setEnvoi] = useState(false);
 
@@ -35,7 +40,7 @@ export function CarteEdition({
           Annuler
         </button>
         <button type="submit" className="btn btn-primaire" disabled={envoi}>
-          {envoi ? 'Enregistrement…' : 'Enregistrer'}
+          {envoi ? actionEnCours : action}
         </button>
       </div>
     </form>

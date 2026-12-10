@@ -281,6 +281,8 @@ function PublicationForm({
     <CarteEdition
       titre={`Publier ${LIBELLES_TYPE_DOCUMENT[document.type]} v${document.version}`}
       onAnnuler={onAnnuler}
+      action="Publier"
+      actionEnCours="Publication…"
       onValider={async () => {
         setTentative(true);
         if (!MOTIF_DATE.test(dateEffet) || !confirme || tropCourt || aCompleter > 0) return false;

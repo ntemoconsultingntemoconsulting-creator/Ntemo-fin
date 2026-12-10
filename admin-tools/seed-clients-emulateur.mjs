@@ -65,11 +65,13 @@ for (const [code, sigle, nom] of [
 }
 
 // ---------- Documents légaux publiés (démonstration) : nécessaires à l'inscription depuis l'application ----------
+// Seulement les champs admis par firestore.rules (documentLegalValide) : sinon le portail
+// ne peut pas archiver ces versions quand on en publie une nouvelle.
 for (const [type, titre] of [['CGU', 'Conditions générales d’utilisation'], ['CONFIDENTIALITE', 'Politique de confidentialité']]) {
   await db.doc(`documents_legaux/demo-${type.toLowerCase()}-v1`).set({
     type, version: '1.0', titre, statut: 'PUBLIE', date_effet: jour(-30),
     contenu: `${titre.toUpperCase()} – VERSION DE DÉMONSTRATION\n\nTexte fictif pour l’émulateur. Les vrais projets sont dans docs/juridique.`,
-    created_at: ilYa(24 * 30), created_by: 'seed', ...meta,
+    ...meta,
   });
 }
 
