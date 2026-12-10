@@ -12,3 +12,7 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Sorties de compilation Gradle et Kotlin (créées par flutter build apk)
+/build/
+/.kotlin/
