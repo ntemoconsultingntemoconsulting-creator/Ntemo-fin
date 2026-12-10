@@ -9,6 +9,8 @@ Les 4 fichiers `.txt` de ce dossier sont des **projets** de documents légaux. L
 | `REGLEMENT_TONTINE.txt` | Règlement type des tontines |
 | `REGLEMENT_COLLECTE.txt` | Règlement des collectes |
 
+> **Attention (10/12/2026) : `CGU.txt` et `CONFIDENTIALITE.txt` contiennent des informations de test fictives** (« NTÊMO FIN TEST », RCCM « TEST », `support@example.com`, `+242 06 000 00 00`), pour pouvoir tester l'inscription. Avant l'ouverture au public, il faut les remplacer par les vraies informations de la société, retirer la ligne « VERSION DE TEST », puis publier une nouvelle version de chaque texte.
+
 ## Avant toute publication
 
 1. **Relecture par un juriste** qui connaît le droit congolais et les règlements CEMAC et COBAC. Ces textes engagent NTÊMO et les EMF partenaires.

@@ -1,13 +1,15 @@
 CONDITIONS GÉNÉRALES D'UTILISATION DE L'APPLICATION NTÊMO FIN
 
-Version 1.0 – en vigueur le [À COMPLÉTER : date d'effet]
+VERSION DE TEST – informations fictives, à remplacer avant l'ouverture au public.
+
+Version 1.0 – en vigueur à la date de sa publication dans l'Application
 
 
 ARTICLE 1 – QUI SOMMES-NOUS ?
 
-L'application NTÊMO Fin (ci-après « l'Application ») est éditée par [À COMPLÉTER : raison sociale], [À COMPLÉTER : forme juridique] au capital de [À COMPLÉTER : capital] FCFA, immatriculée au RCCM de [À COMPLÉTER : ville] sous le numéro [À COMPLÉTER : numéro RCCM], dont le siège est situé [À COMPLÉTER : adresse], République du Congo (ci-après « NTÊMO »).
+L'application NTÊMO Fin (ci-après « l'Application ») est éditée par NTÊMO FIN TEST, société à responsabilité limitée (SARL) au capital de 1 000 000 FCFA, immatriculée au RCCM de Brazzaville sous le numéro CG-BZV-00-0000-B00-00000 (TEST), dont le siège est situé adresse de test, Brazzaville, République du Congo (ci-après « NTÊMO »).
 
-Contact du support : [À COMPLÉTER : adresse e-mail du support] – [À COMPLÉTER : numéro de téléphone et WhatsApp du support].
+Contact du support : support@example.com – +242 06 000 00 00 (numéro de test).
 
 
 ARTICLE 2 – CE QUE FAIT NTÊMO, ET CE QU'IL NE FAIT PAS
@@ -135,7 +137,7 @@ ARTICLE 12 – RÉCLAMATIONS
 
 12.2. Le support s'engage à vous apporter une première réponse sous 48 heures ouvrées. Lorsque la réclamation concerne la tenue de votre compte d'épargne, elle est transmise à l'EMF partenaire, qui y répond.
 
-12.3. Si la réponse ne vous satisfait pas, vous pouvez saisir [À COMPLÉTER : médiateur ou service de recours de l'EMF], sans préjudice de vos autres recours.
+12.3. Si la réponse ne vous satisfait pas, vous pouvez saisir le service des réclamations de l'EMF partenaire, sans préjudice de vos autres recours, notamment devant les autorités et les tribunaux compétents.
 
 
 ARTICLE 13 – DONNÉES PERSONNELLES
@@ -154,4 +156,4 @@ ARTICLE 14 – MODIFICATION DES CONDITIONS
 
 ARTICLE 15 – DROIT APPLICABLE
 
-Les présentes conditions sont soumises au droit de la République du Congo et aux règlements de la CEMAC. En cas de litige, et après une tentative de règlement amiable, les tribunaux de [À COMPLÉTER : ville] sont compétents.
+Les présentes conditions sont soumises au droit de la République du Congo et aux règlements de la CEMAC. En cas de litige, et après une tentative de règlement amiable, les tribunaux compétents de la République du Congo peuvent être saisis.
