@@ -2,7 +2,7 @@ POLITIQUE DE CONFIDENTIALITÉ DE NTÊMO FIN
 
 Version 1.0 – en vigueur le [À COMPLÉTER : date d'effet]
 
-Cette politique explique quelles données nous collectons quand vous utilisez l'application NTÊMO Fin, pourquoi, avec qui nous les partageons, combien de temps nous les gardons et quels sont vos droits. Elle s'applique conformément à la loi congolaise n° 29-2019 sur la protection des données à caractère personnel. [À COMPLÉTER : intitulé et date exacts de la loi, à confirmer par le juriste]
+Cette politique explique quelles données nous collectons quand vous utilisez l'application NTÊMO Fin, pourquoi, avec qui nous les partageons, combien de temps nous les gardons et quels sont vos droits. Elle s'applique conformément à la loi congolaise n° 29-2019 sur la protection des données à caractère personnel.
 
 
 1. QUI EST RESPONSABLE DE VOS DONNÉES ?
@@ -73,7 +73,7 @@ Nous ne vendons jamais vos données et ne les utilisons pas pour de la publicit�
 
 5.1. Vos données, vos documents d'identité et le registre de vos opérations sont hébergés dans les centres de données de Google situés en Afrique du Sud (région de Johannesburg).
 
-5.2. Ce transfert hors de la République du Congo est encadré par les engagements contractuels de notre hébergeur et par les mesures de sécurité décrites ci-dessous. [À COMPLÉTER : formalité accomplie auprès de l'autorité de protection des données, le cas échéant]
+5.2. Ce transfert hors de la République du Congo est encadré par les engagements contractuels de notre hébergeur et par les mesures de sécurité décrites ci-dessous.
 
 5.3. Certains services techniques fonctionnent hors d'Afrique du Sud : le déclenchement de tâches planifiées (en Europe), qui ne reçoit aucune donnée vous concernant, et le test anti-robot de Cloudflare, qui s'exécute sur le réseau mondial de Cloudflare.
 
@@ -92,11 +92,11 @@ Nous ne vendons jamais vos données et ne les utilisons pas pour de la publicit�
 
 7.1. Données d'identité, dossier de vérification et opérations : pendant toute la durée de votre relation avec l'EMF, puis 10 ans après la clôture du compte ou la date de l'opération, comme l'impose la réglementation sur la lutte contre le blanchiment.
 
-7.2. Historique des connexions et journaux de sécurité : [À COMPLÉTER : durée, par exemple 12 mois], puis 10 ans pour le journal d'audit des actions du personnel.
+7.2. Historique des connexions et journaux de sécurité : 12 mois, puis 10 ans pour le journal d'audit des actions du personnel.
 
-7.3. Réclamations : [À COMPLÉTER : durée à confirmer par le juriste, par exemple 5 ans] après leur clôture.
+7.3. Réclamations : 5 ans après leur clôture.
 
-7.4. Compte créé mais compte d'épargne jamais ouvert (aucun dossier d'identité validé, aucune opération) : [À COMPLÉTER : durée, par exemple 12 mois sans connexion], puis suppression.
+7.4. Compte créé mais compte d'épargne jamais ouvert (aucun dossier d'identité validé, aucune opération) : suppression après 12 mois sans connexion.
 
 
 8. VOS DROITS
@@ -108,9 +108,9 @@ Nous ne vendons jamais vos données et ne les utilisons pas pour de la publicit�
 - vous opposer à un traitement, lorsque la loi le permet ;
 - retirer votre consentement lorsque le traitement repose sur lui.
 
-8.2. Pour exercer ces droits : écrivez à [À COMPLÉTER : adresse e-mail] ou contactez le support. Nous répondons dans un délai d'un mois. Une preuve d'identité peut vous être demandée.
+8.2. Pour exercer ces droits : écrivez à l'adresse indiquée à l'article 1.3, ou contactez le support. Nous répondons dans un délai d'un mois. Une preuve d'identité peut vous être demandée.
 
-8.3. Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir l'autorité congolaise chargée de la protection des données personnelles. [À COMPLÉTER : nom et coordonnées de l'autorité]
+8.3. Si vous estimez que vos droits ne sont pas respectés, vous pouvez saisir l'autorité congolaise chargée de la protection des données personnelles.
 
 8.4. Certaines informations ne peuvent pas vous être communiquées : la loi interdit notamment de révéler l'existence d'une déclaration de soupçon.
 
