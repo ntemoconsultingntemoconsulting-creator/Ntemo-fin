@@ -15,6 +15,8 @@ import type { ReglesTontine } from './reglesTontine';
 
 export const TYPES_DOCUMENT = ['CGU', 'CONFIDENTIALITE', 'REGLEMENT_TONTINE', 'REGLEMENT_COLLECTE'] as const;
 export type TypeDocument = (typeof TYPES_DOCUMENT)[number];
+/** Documents que le client accepte à l'inscription : sans leur version publiée, l'application n'ouvre pas l'inscription. */
+export const DOCUMENTS_INSCRIPTION: readonly TypeDocument[] = ['CGU', 'CONFIDENTIALITE'];
 export const LIBELLES_TYPE_DOCUMENT: Record<TypeDocument, string> = {
   CGU: 'Conditions générales d’utilisation',
   CONFIDENTIALITE: 'Politique de confidentialité',

@@ -1610,6 +1610,18 @@ Le détail et les raisons sont dans la [décision 003](decisions/003-inscription
 - **Création du compte** : le lien « Déjà un compte ? Se connecter » est maintenant sous le titre, visible sans défiler, même quand l'inscription est fermée.
 - **Parcours** : ceux qui se connectent (`outils-app.mjs`) passent par ce lien, puisque « Commencer » ouvre la création du compte.
 
+### Inscriptions fermées : le dire clairement (10/12/2026)
+
+- **Pourquoi l'inscription peut être fermée** : le client accepte une version précise des CGU et de la politique de confidentialité. Tant qu'elles ne sont pas **publiées** (un brouillon ne suffit pas), le serveur refuse toute inscription. C'est voulu.
+- **Portail** : sur le tableau de bord de l'administration, deux alertes urgentes, chacune avec un lien vers la page où agir :
+  - « Inscriptions fermées dans l'application », qui indique les textes à publier ;
+  - « Aucun EMF ouvert », quand aucun EMF n'est au statut Actif (dans ce cas, aucun compte d'épargne ne peut s'ouvrir).
+
+  Les règlements de tontine et de collecte, qui ne bloquent pas l'inscription, restent signalés à part.
+- **Portail, publication** : le bouton du cadre de publication s'appelle « Publier », et non plus « Enregistrer » comme pour un brouillon.
+- **Application** : l'écran de création du compte garde son en-tête et le lien de connexion. À la place du formulaire, un encadré annonce « Les inscriptions ouvrent très bientôt », avec un bouton « Vérifier à nouveau » qui recharge sans quitter l'écran.
+- **Clé Turnstile** : la clé de site, qui est publique, est inscrite dans l'application. Plus besoin de `--dart-define=TURNSTILE_SITE_KEY` (l'option reste possible pour une autre clé). Dans les émulateurs, c'est toujours la clé de test de Cloudflare. La connexion Google sur Android lit son identifiant dans `google-services.json`, et `GOOGLE_CLIENT_ID_SERVEUR` est facultatif.
+
 ---
 
 ## Outils pour l'équipe technique

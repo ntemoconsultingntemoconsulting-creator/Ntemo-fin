@@ -175,10 +175,28 @@ void main() {
     expect(find.text('Continuer avec Google'), findsNothing);
   });
 
-  testWidgets('sans conditions publiées : inscriptions fermées, pas de formulaire', (tester) async {
-    await tester.pumpWidget(_app(InscriptionScreen(charger: () async => const {})));
+  testWidgets('sans conditions publiées : inscriptions fermées, pas de formulaire ; « Vérifier à nouveau » recharge', (tester) async {
+    await _grand(tester);
+    var appels = 0;
+    var publies = false;
+    Future<Map<String, DocumentLegal>> charger() async {
+      appels++;
+      return publies ? _charger() : const {};
+    }
+
+    await tester.pumpWidget(_app(InscriptionScreen(charger: charger, onConnexion: () {})));
     await tester.pumpAndSettle();
-    expect(find.text('Inscriptions bientôt ouvertes'), findsOneWidget);
+    expect(find.text('Les inscriptions ouvrent très bientôt'), findsOneWidget);
+    expect(find.textContaining('Connectez-vous dès maintenant'), findsOneWidget);
+    expect(find.textContaining('Se connecter', findRichText: true), findsOneWidget);
     expect(find.text('Créer mon compte'), findsNothing);
+
+    // Les conditions viennent d'être publiées : le client vérifie sans quitter l'écran.
+    publies = true;
+    await tester.tap(find.text('Vérifier à nouveau'));
+    await tester.pumpAndSettle();
+    expect(appels, 2);
+    expect(find.text('Les inscriptions ouvrent très bientôt'), findsNothing);
+    expect(find.text('Créer mon compte'), findsOneWidget);
   });
 }

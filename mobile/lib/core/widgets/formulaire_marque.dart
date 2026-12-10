@@ -411,6 +411,57 @@ class AideMarque extends StatelessWidget {
   );
 }
 
+/// Encadré d'information à la place d'un formulaire momentanément indisponible : pastille avec
+/// [icone], titre, texte, puis [action] (un bouton, facultatif).
+class InfoMarque extends StatelessWidget {
+  final IconData icone;
+  final String titre;
+  final String texte;
+  final Widget? action;
+  const InfoMarque({super.key, required this.icone, required this.titre, required this.texte, this.action});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.fromLTRB(20, 26, 20, 22),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF5F8FF),
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: const Color(0xFFDCE5F7)),
+    ),
+    child: Column(
+      children: [
+        Container(
+          width: 64,
+          height: 64,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Marque.bleu.withValues(alpha: 0.14), Marque.vert.withValues(alpha: 0.16)],
+            ),
+          ),
+          child: Icon(icone, color: Marque.bleu, size: 30),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          titre,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Marque.bleuTitre),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          texte,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 14, color: Marque.texte, height: 1.45),
+        ),
+        if (action != null) ...[const SizedBox(height: 20), action!],
+      ],
+    ),
+  );
+}
+
 /// Bouton principal : bleu, en pilule, avec une flèche. Pendant l'envoi, il affiche [enCours].
 class BoutonMarque extends StatelessWidget {
   final String libelle;

@@ -4,10 +4,16 @@ import 'package:flutter/material.dart';
 import '../../services/environnement.dart';
 import '../app_theme.dart';
 
-/// Clé publique du site Turnstile : `--dart-define=TURNSTILE_SITE_KEY=…`. Dans les émulateurs,
-/// la clé de test de Cloudflare, qui réussit toujours.
-const _cleSite = String.fromEnvironment('TURNSTILE_SITE_KEY');
-String? cleTurnstile() => _cleSite.isNotEmpty ? _cleSite : (modeEmulateurs ? '1x00000000000000000000AA' : null);
+/// Clé publique (« Site Key ») du widget Turnstile du projet. Elle n'a rien de secret : elle figure
+/// dans toute page qui affiche la case. La clé secrète, elle, reste sur le serveur (TURNSTILE_SECRET).
+const _cleSiteProjet = '0x4AAAAAAGnk0d8ipkNa7HGj';
+
+/// Autre clé possible à la compilation : `--dart-define=TURNSTILE_SITE_KEY=…`.
+const _cleSiteImposee = String.fromEnvironment('TURNSTILE_SITE_KEY');
+
+/// La clé imposée à la compilation, sinon : dans les émulateurs, la clé de test de Cloudflare
+/// (qui réussit toujours), et partout ailleurs la clé du projet.
+String cleTurnstile() => _cleSiteImposee.isNotEmpty ? _cleSiteImposee : (modeEmulateurs ? '1x00000000000000000000AA' : _cleSiteProjet);
 
 /// Domaine déclaré pour le widget dans Cloudflare (Android et iOS ; le web prend celui de la page).
 const _domaine = String.fromEnvironment('TURNSTILE_DOMAINE', defaultValue: 'https://project-11ec6340-9952-4350-aed.web.app/');
@@ -77,10 +83,6 @@ class _AntiRobotState extends State<AntiRobot> {
     final remplacement = AntiRobot.remplacement;
     if (remplacement != null) return remplacement(widget.action, widget.surJeton);
     final cle = cleTurnstile();
-    if (cle == null) {
-      return const Text('Vérification « je ne suis pas un robot » indisponible dans cette version. Mettez l’application à jour.',
-          style: TextStyle(color: Color(0xFFB3261E), fontSize: 12));
-    }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Semantics(
         label: 'Vérification : je ne suis pas un robot',

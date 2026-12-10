@@ -13,7 +13,7 @@ import { formaterFcfa } from '../../../lib/format';
 import { LIBELLES_STATUT_EMF } from '../../../services/emf';
 import { resteAPayer } from '../../../services/facturation';
 import { libelleMois } from '../../../services/indicateursFinanciers';
-import { TYPES_DOCUMENT } from '../../../services/plateforme';
+import { DOCUMENTS_INSCRIPTION, LIBELLES_TYPE_DOCUMENT, TYPES_DOCUMENT } from '../../../services/plateforme';
 import { indicateurs as indicateursReclamations, formaterDuree } from '../../../services/reclamationsRegles';
 import { aujourdhui } from '../../../services/referentielEmf';
 import { part, RACCOURCIS, resoudrePeriode } from '../../../services/tableauDeBord';
@@ -220,7 +220,6 @@ export function TableauDeBordNtemo() {
   const echues = (factures ?? []).filter((f) => f.statut === 'EMISE' && f.date_echeance < jour && resteAPayer(f) > 0).length;
   const contestes = (releves ?? []).filter((r) => r.statut === 'CONTESTE').length;
   const ecarts = (rapprochements ?? []).reduce((n, r) => n + r.ecarts_ouverts, 0);
-  const documentsPublies = contenus ? new Set(contenus.documents.filter((x) => x.statut === 'PUBLIE').map((x) => x.type)).size : 0;
   const offresActives = contenus ? contenus.offres.filter((o) => o.actif).length : 0;
   const entreesActives = listes ? listes.filter((e) => e.actif).length : 0;
 
@@ -291,12 +290,34 @@ export function TableauDeBordNtemo() {
       alertes.push({ icone: 'wallet', vers: '/admin/facturation?onglet=factures', titre: compte(echues, 'facture impayée', 'factures impayées'), detail: 'Échéance dépassée' });
     if (contestes > 0)
       alertes.push({ icone: 'clipboard', vers: '/admin/facturation', titre: compte(contestes, 'relevé contesté', 'relevés contestés'), detail: 'Par un EMF' });
-    if (contenus && documentsPublies < TYPES_DOCUMENT.length)
+    // Sans CGU ni politique de confidentialité publiées, l'application n'ouvre pas l'inscription
+    // (le client accepte une version précise) : c'est bloquant, donc urgent.
+    const manquants = contenus ? TYPES_DOCUMENT.filter((t) => !contenus.documents.some((x) => x.type === t && x.statut === 'PUBLIE')) : [];
+    const pourInscrire = manquants.filter((t) => DOCUMENTS_INSCRIPTION.includes(t));
+    const autres = manquants.filter((t) => !DOCUMENTS_INSCRIPTION.includes(t));
+    if (pourInscrire.length > 0)
+      alertes.push({
+        urgent: true,
+        icone: 'lock',
+        vers: '/admin/contenus',
+        titre: 'Inscriptions fermées dans l’application',
+        detail: `À publier : ${pourInscrire.map((t) => LIBELLES_TYPE_DOCUMENT[t]).join(', ')}`,
+      });
+    if (autres.length > 0)
       alertes.push({
         icone: 'clipboard',
         vers: '/admin/contenus',
-        titre: compte(TYPES_DOCUMENT.length - documentsPublies, 'document légal à publier', 'documents légaux à publier'),
-        detail: 'Les clients doivent pouvoir les accepter',
+        titre: compte(autres.length, 'document légal à publier', 'documents légaux à publier'),
+        detail: autres.map((t) => LIBELLES_TYPE_DOCUMENT[t]).join(', '),
+      });
+    // Sur toute la plateforme (pas seulement l'EMF filtré) : sans EMF ouvert, aucun compte d'épargne ne s'ouvre.
+    if (brut?.emfs && !brut.emfs.some((e) => e.statut === 'ACTIF'))
+      alertes.push({
+        urgent: true,
+        icone: 'lock',
+        vers: '/admin/emf',
+        titre: 'Aucun EMF ouvert',
+        detail: 'Les clients ne peuvent pas ouvrir de compte d’épargne : passez un EMF au statut Actif',
       });
     if (contenus && offresActives === 0)
       alertes.push({ icone: 'layers', vers: '/admin/offres', titre: 'Aucune offre active', detail: 'Les clients ne peuvent pas s’abonner' });

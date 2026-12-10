@@ -58,6 +58,11 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
   Future<Map<String, DocumentLegal>> _charger() async =>
       widget.charger != null ? await widget.charger!() : await ClientService.instance.documentsInscription();
 
+  /// Relit les conditions publiées (le bloc de setState ne doit pas renvoyer la Future).
+  void _recharger() => setState(() {
+    _chargement = _charger();
+  });
+
   @override
   void dispose() {
     for (final c in [_numero, _motDePasse, _confirmation, _prenom, _parrainage]) {
@@ -239,15 +244,21 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
         ]);
       }
       if (s.hasError) {
-        return page([ErreurMarque('${s.error}'), BoutonMarque('Réessayer', onPressed: () => setState(() => _chargement = _charger()))]);
+        return page([ErreurMarque('${s.error}'), BoutonMarque('Réessayer', onPressed: _recharger)]);
       }
       final documents = s.data!;
+      // Le client accepte une version précise des conditions : tant qu'elles ne sont pas publiées,
+      // pas d'inscription possible (le serveur la refuserait). On l'explique sans jargon, et on
+      // permet de vérifier à nouveau sans quitter l'écran.
       if (documents.length < 2) {
-        return page(const [
-          EmptyState(
-            icon: Icons.hourglass_empty,
-            title: 'Inscriptions bientôt ouvertes',
-            message: 'Les conditions d’utilisation ne sont pas encore publiées. Réessayez plus tard.',
+        return page([
+          InfoMarque(
+            icone: Icons.schedule_rounded,
+            titre: 'Les inscriptions ouvrent très bientôt',
+            texte:
+                'Nous finalisons les derniers préparatifs. Revenez dans quelques instants pour créer votre compte.'
+                '${widget.onConnexion == null ? '' : '\n\nVous avez déjà un compte ? Connectez-vous dès maintenant.'}',
+            action: BoutonMarque('Vérifier à nouveau', onPressed: _recharger),
           ),
         ]);
       }
