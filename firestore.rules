@@ -1,0 +1,106 @@
+rules_version = '2';
+
+// Règles Firestore de Ntemo Fin.
+// Limite connue : sans backend, le solde (users.balance) et les montants des
+// coffres sont écrits par l'application. En production, déplacer les mouvements
+// d'argent vers des Cloud Functions et interdire ces champs côté client.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+    function kyc(data) { return data.get('kyc', {}); }
+
+    // Configuration globale : lecture seule (modifiée depuis la console / Admin SDK).
+    match /config/{doc} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if isSelf(uid);
+      // Un client ne peut ni se donner le rôle agent, ni augmenter son niveau KYC,
+      // ni se déclarer « vérifié ».
+      allow create: if isSelf(uid)
+        && request.resource.data.get('role', 'client') == 'client'
+        && kyc(request.resource.data).get('level', 1) == 1
+        && kyc(request.resource.data).get('status', 'none') in ['none', 'pending'];
+      allow update: if isSelf(uid)
+        && request.resource.data.get('role', 'client') == resource.data.get('role', 'client')
+        && kyc(request.resource.data).get('level', 1) == kyc(resource.data).get('level', 1)
+        && (kyc(request.resource.data).get('status', 'none')
+              == kyc(resource.data).get('status', 'none')
+            || kyc(request.resource.data).get('status', 'none') in ['none', 'pending']);
+
+      // Coffres, transactions, appareils, connexions.
+      match /{sub=**} {
+        allow read, write: if isSelf(uid);
+      }
+    }
+
+    match /tontines/{id} {
+      function isMember() { return request.auth.uid in resource.data.memberIds; }
+
+      // get : nécessaire pour rejoindre avec le code d'invitation.
+      allow get: if signedIn();
+      allow list: if signedIn() && request.auth.uid in resource.data.memberIds;
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid];
+      allow update: if signedIn() && (
+        isMember()
+        // Adhésion : on ne peut ajouter que soi-même.
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'memberIds'])
+            && request.resource.data.memberIds.removeAll(resource.data.memberIds)
+                 .hasOnly([request.auth.uid])
+            && resource.data.memberIds.size() < resource.data.size)
+      );
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+
+      match /payments/{paymentId} {
+        function tontine() { return get(/databases/$(database)/documents/tontines/$(id)).data; }
+        allow read: if signedIn() && request.auth.uid in tontine().memberIds;
+        allow create: if signedIn()
+          && request.resource.data.uid == request.auth.uid
+          && request.auth.uid in tontine().memberIds;
+      }
+    }
+
+    match /campaigns/{id} {
+      allow get: if signedIn();
+      allow list: if signedIn() && request.auth.uid in resource.data.memberIds;
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.collected == 0;
+      allow update: if signedIn() && (
+        resource.data.ownerId == request.auth.uid
+        // Contributeurs : uniquement le montant collecté (en hausse) et les listes.
+        || (request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['collected', 'contributorIds', 'memberIds'])
+            && request.resource.data.collected >= resource.data.collected)
+      );
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+
+      match /contributions/{contributionId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.amount is int
+          && request.resource.data.amount > 0;
+      }
+    }
+
+    // Profil agent créé par l'administrateur ; l'agent gère ses collectes.
+    match /agents/{uid} {
+      allow read: if isSelf(uid);
+      allow write: if false;
+
+      match /collects/{collectId} {
+        allow read, create, update: if isSelf(uid);
+      }
+      match /remittances/{remittanceId} {
+        allow read, create: if isSelf(uid);
+      }
+    }
+  }
+}
