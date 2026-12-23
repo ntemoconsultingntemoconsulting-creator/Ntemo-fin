@@ -31,6 +31,23 @@ class TontinesSuivi extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Retire une invitation reçue (acceptée ou refusée) de la liste.
+  void retirerInvitation(String tontineId) {
+    final d = donnees;
+    if (d == null) return;
+    donnees = _avec(d, tontines: d.tontines, invitations: d.invitations.where((i) => i.id != tontineId).toList());
+    notifyListeners();
+  }
+
+  static TontinesClient _avec(TontinesClient d, {required List<Tontine> tontines, required List<ApercuTontine> invitations}) => TontinesClient(
+        peutCreer: d.peutCreer,
+        creerMax: d.creerMax,
+        penaliteRetardPct: d.penaliteRetardPct,
+        delaiGraceJours: d.delaiGraceJours,
+        tontines: tontines,
+        invitations: invitations,
+      );
+
   /// Remplace (ou ajoute) une tontine renvoyée par une action du client.
   void remplacer(Tontine t) {
     final d = donnees ?? const TontinesClient();
@@ -41,13 +58,8 @@ class TontinesSuivi extends ChangeNotifier {
     } else {
       liste.insert(0, t);
     }
-    donnees = TontinesClient(
-      peutCreer: d.peutCreer,
-      creerMax: d.creerMax,
-      penaliteRetardPct: d.penaliteRetardPct,
-      delaiGraceJours: d.delaiGraceJours,
-      tontines: liste,
-    );
+    // Une tontine rejointe n'est plus une invitation.
+    donnees = _avec(d, tontines: liste, invitations: d.invitations.where((i) => i.id != t.id).toList());
     notifyListeners();
   }
 

@@ -166,7 +166,9 @@ import {
   type ValidationRetrait,
 } from './collecteClient.ts';
 import {
+  accepterInvitation,
   actionsAutomatiques,
+  ajouterInvitation,
   idTontine,
   normaliserCode,
   nouveauCode,
@@ -174,6 +176,7 @@ import {
   penaliteFcfa,
   prochaineCotisation,
   referenceAction,
+  retirerInvitation,
   tauxCommission,
   validerNouvelleTontine,
   type DemandeDoc,
@@ -2187,6 +2190,8 @@ function vueTontine(id: string, t: TontineDoc, paiements: PaiementTontine[], uid
       })),
     // Seul le créateur voit les demandes, avec le numéro, pour reconnaître les personnes [TON-03].
     demandes: createur ? (t.demandes ?? []).map((d) => ({ uid: d.uid, nom: d.nom, telephone: d.telephone })) : [],
+    // Invitations par numéro en attente : le créateur les suit et peut les annuler.
+    invitations: createur && t.statut === 'RECRUTEMENT' ? (t.invitations ?? []).map((i) => ({ telephone: telephoneLisible(i.telephone), invite_le: i.invite_le })) : [],
     tours: (etat?.tours ?? []).map((x) => ({ numero: x.numero, date: x.date, beneficiaire: nomDe(x.beneficiaire_uid), est_moi: x.beneficiaire_uid === uid, statut: x.statut, net: x.net, collecte: x.collecte })),
     moi: membre
       ? {
@@ -2210,12 +2215,13 @@ async function vuePour(id: string, uid: string) {
 export const clientTontines = appel(async (req) => {
   const a = await lireClientActif(req);
   const db = getFirestore();
-  const [membre, demandeur, creees, max, regles] = await Promise.all([
+  const [membre, demandeur, creees, max, regles, invite] = await Promise.all([
     db.collection('tontines').where('membres_uids', 'array-contains', a.c.uid).get(),
     db.collection('tontines').where('demandes_uids', 'array-contains', a.c.uid).get(),
     db.collection('tontines').where('createur_uid', '==', a.c.uid).get(),
     droitCreerTontine(),
     reglesTontinePlateforme(),
+    a.c.telephone ? db.collection('tontines').where('invitations_tel', 'array-contains', a.c.telephone).get() : null,
   ]);
   const ids = [...new Set([...membre.docs, ...demandeur.docs].filter((d) => d.data().emf_id === a.emfId).map((d) => d.id))];
   const tontines = [];
@@ -2228,8 +2234,36 @@ export const clientTontines = appel(async (req) => {
     creer_max: max,
     regles: { penalite_retard_pct: regles.penalite_retard_pct, delai_grace_jours: regles.delai_grace_jours },
     tontines,
+    // Invitations reçues sur son numéro : seulement dans son établissement, tant que la tontine recrute.
+    invitations: (invite?.docs ?? [])
+      .filter((d) => {
+        const t = d.data() as TontineDoc;
+        return t.emf_id === a.emfId && t.statut === 'RECRUTEMENT' && !t.membres_uids.includes(a.c.uid);
+      })
+      .map((d) => apercuInvitation(d.id, d.data() as TontineDoc, a.c.telephone)),
   };
 });
+
+/** Ce que voit la personne invitée avant de répondre : la tontine et son règlement. */
+function apercuInvitation(id: string, t: TontineDoc, telephone: string) {
+  return {
+    id,
+    nom: t.nom,
+    description: t.description,
+    createur_nom: t.createur_nom,
+    statut: t.statut,
+    montant_cotisation: t.montant_cotisation,
+    frequence: t.frequence,
+    nb_membres: t.nb_membres,
+    nb_inscrits: t.membres.length,
+    mode_ordre: t.mode_ordre,
+    montant_garantie: t.montant_garantie,
+    taux_commission: t.taux_commission,
+    penalite_retard: t.penalite_retard,
+    delai_grace_jours: t.delai_grace_jours,
+    invite_le: (t.invitations ?? []).find((i) => i.telephone === telephone)?.invite_le ?? null,
+  };
+}
 
 export const clientCreerTontine = appel(async (req) => {
   const v = validerNouvelleTontine(req.data ?? {});
@@ -2370,6 +2404,62 @@ export const clientDeciderMembre = appel(async (req) => {
   return vuePour(id, a.c.uid);
 });
 
+/** Le créateur invite une personne par son numéro [TON-03]. La réponse ne dit pas si le numéro a un compte. */
+export const clientInviterTontine = appel(async (req) => {
+  const id = exigerTontineId(req.data?.tontine_id);
+  const telephone = validerTelephone(req.data?.telephone);
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  const ref = getFirestore().doc(`tontines/${id}`);
+  await getFirestore().runTransaction(async (tx) => {
+    const t = (await tx.get(ref)).data() as TontineDoc | undefined;
+    if (!t || t.emf_id !== a.emfId || t.createur_uid !== a.c.uid) throw new HttpsError('permission-denied', 'Seul le créateur de la tontine invite des membres.');
+    tx.update(ref, { ...ajouterInvitation(t, telephone, a.c.telephone, aujourdhuiBrazzaville()), updated_at: FieldValue.serverTimestamp() });
+  });
+  await journalArgent(a, 'CLIENT_TONTINE_INVITATION', id, { telephone: telephoneLisible(telephone) }, 'TONTINE');
+  return vuePour(id, a.c.uid);
+});
+
+/** Le créateur annule une invitation encore sans réponse. */
+export const clientAnnulerInvitation = appel(async (req) => {
+  const id = exigerTontineId(req.data?.tontine_id);
+  const telephone = validerTelephone(req.data?.telephone);
+  const a = await lireClientActif(req);
+  const ref = getFirestore().doc(`tontines/${id}`);
+  await getFirestore().runTransaction(async (tx) => {
+    const t = (await tx.get(ref)).data() as TontineDoc | undefined;
+    if (!t || t.emf_id !== a.emfId || t.createur_uid !== a.c.uid) throw new HttpsError('permission-denied', 'Seul le créateur de la tontine gère les invitations.');
+    tx.update(ref, { ...retirerInvitation(t, telephone), updated_at: FieldValue.serverTimestamp() });
+  });
+  await journalArgent(a, 'CLIENT_TONTINE_INVITATION_ANNULEE', id, { telephone: telephoneLisible(telephone) }, 'TONTINE');
+  return vuePour(id, a.c.uid);
+});
+
+/**
+ * La personne invitée répond. Accepter exige d'avoir lu le règlement : elle devient membre tout de
+ * suite et verse ensuite sa garantie. Refuser retire l'invitation, sans prévenir personne d'autre.
+ */
+export const clientRepondreInvitation = appel(async (req) => {
+  const id = exigerTontineId(req.data?.tontine_id);
+  const accepter = req.data?.accepter === true;
+  if (accepter && req.data?.accepte_reglement !== true) throw new HttpsError('invalid-argument', 'Lisez et acceptez le règlement de la tontine.');
+  const a = await lireClientActif(req);
+  if (accepter) exigerCompteUtilisable(a);
+  if (!a.c.telephone) throw new HttpsError('failed-precondition', 'Aucun numéro sur votre compte.');
+  const ref = getFirestore().doc(`tontines/${id}`);
+  await getFirestore().runTransaction(async (tx) => {
+    const t = (await tx.get(ref)).data() as TontineDoc | undefined;
+    if (!t || !(t.invitations_tel ?? []).includes(a.c.telephone)) throw new HttpsError('not-found', 'Cette invitation n’existe plus.');
+    if (t.emf_id !== a.emfId) throw new HttpsError('failed-precondition', 'Cette tontine est dans un autre établissement que le vôtre.');
+    const maj = accepter
+      ? accepterInvitation(t, { uid: a.c.uid, nom: nomFiche(a.fiche), telephone: a.c.telephone }, aujourdhuiBrazzaville())
+      : retirerInvitation(t, a.c.telephone);
+    tx.update(ref, { ...maj, updated_at: FieldValue.serverTimestamp() });
+  });
+  await journalArgent(a, accepter ? 'CLIENT_TONTINE_INVITATION_ACCEPTEE' : 'CLIENT_TONTINE_INVITATION_REFUSEE', id, {}, 'TONTINE');
+  return accepter ? vuePour(id, a.c.uid) : { refusee: true };
+});
+
 export const clientVerserGarantie = appel(async (req) => {
   const id = exigerTontineId(req.data?.tontine_id);
   const a = await lireClientActif(req);
@@ -2456,7 +2546,7 @@ export const clientDemarrerTontine = appel(async (req) => {
     }
     tx.update(ref, {
       statut: 'EN_COURS', date_debut: debut, graine_tirage: graine, membres, membres_uids: membres.map((m) => m.uid),
-      nb_membres: membres.length, demandes: [], demandes_uids: [], updated_at: FieldValue.serverTimestamp(),
+      nb_membres: membres.length, demandes: [], demandes_uids: [], invitations: [], invitations_tel: [], updated_at: FieldValue.serverTimestamp(),
     });
   });
   await journalArgent(a, 'CLIENT_TONTINE_DEMARREE', id, { date_debut: debut }, 'TONTINE');

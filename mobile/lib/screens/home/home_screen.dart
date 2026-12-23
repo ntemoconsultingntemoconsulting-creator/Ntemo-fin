@@ -11,6 +11,7 @@ import '../../services/regles.dart';
 import '../vaults/coffre_carte.dart';
 import '../vaults/coffre_screen.dart';
 import '../vaults/vaults_screen.dart';
+import '../tontines/invitation_tontine_screen.dart';
 import '../tontines/tontine_detail_screen.dart';
 import '../../services/tontines_suivi.dart';
 import '../identity/identity_screen.dart';
@@ -84,6 +85,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onRetirer: () => _open(context, const WithdrawScreen()),
             ),
             if (f.niveauKyc < 2) ...[vGap(12), _bandeauIdentite(context, session)],
+            ..._invitations(context),
             if (ouvert) ...[
               sectionTitle('Dernières opérations', action: 'Tout voir', onAction: () => _open(context, const HistoriqueScreen())),
               appCard(
@@ -127,6 +129,19 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+  }
+
+  /// Invitations à des tontines reçues par numéro : en évidence, juste sous le solde.
+  List<Widget> _invitations(BuildContext context) {
+    final invitations = TontinesPortee.maybeOf(context)?.donnees?.invitations ?? const [];
+    if (invitations.isEmpty) return const [];
+    return [
+      sectionTitle(invitations.length == 1 ? 'Invitation à une tontine' : 'Invitations à des tontines (${invitations.length})'),
+      for (final i in invitations.take(2)) CarteInvitation(invitation: i, onTap: () => _open(context, InvitationTontineScreen(invitation: i))),
+      if (invitations.length > 2)
+        Text('Et ${invitations.length - 2} autre${invitations.length > 3 ? 's' : ''} dans l’onglet Tontines.',
+            style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+    ];
   }
 
   /// Cotisation de tontine la plus proche (ou en retard), avec accès direct à la tontine.

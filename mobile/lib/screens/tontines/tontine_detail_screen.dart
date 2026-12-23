@@ -25,6 +25,32 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
   bool _occupe = false;
   String? _erreur;
   String? _succes;
+  final _numero = TextEditingController();
+  String? _erreurNumero;
+
+  @override
+  void dispose() {
+    _numero.dispose();
+    super.dispose();
+  }
+
+  /// Invitation par numéro : la réponse est la même que la personne ait un compte NTÊMO ou non.
+  Future<void> _inviter(Tontine t) async {
+    final n = normaliserMobile(_numero.text);
+    if (n == null) {
+      setState(() => _erreurNumero = 'Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).');
+      return;
+    }
+    setState(() => _erreurNumero = null);
+    await _agir(() => ClientService.instance.inviterTontine(tontineId: t.id, telephone: n),
+        succes: 'Invitation envoyée au ${telephoneLisible(n)}. La personne la verra dans l’application NTÊMO.');
+    if (mounted && _erreur == null) _numero.clear();
+  }
+
+  Future<void> _annulerInvitation(Tontine t, InvitationEnvoyee i) async {
+    if (!await _confirmer('Annuler l’invitation ?', 'Le ${i.telephone} ne verra plus l’invitation à « ${t.nom} ».', 'Annuler l’invitation')) return;
+    await _agir(() => ClientService.instance.annulerInvitation(tontineId: t.id, telephone: i.telephone), succes: 'Invitation au ${i.telephone} annulée.');
+  }
 
   /// Lance une action du client ; la tontine renvoyée remplace l'ancienne, le solde est relu.
   Future<void> _agir(Future<Tontine?> Function() action, {String? succes, bool fermer = false}) async {
@@ -160,6 +186,10 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
         ],
         if (t.enCours && moi != null) ...[vGap(10), _maSituation(t, moi)],
         if (t.enRecrutement && t.estMembre) ...[vGap(10), _preparation(t)],
+        if (t.enRecrutement && t.estCreateur) ...[
+          sectionTitle(t.invitations.isEmpty ? 'Inviter par numéro' : 'Invitations (${t.invitations.length})'),
+          _invitations(t),
+        ],
         if (t.demandes.isNotEmpty) ...[
           sectionTitle('Demandes à valider (${t.demandes.length})'),
           appCard(Column(children: [
@@ -355,7 +385,9 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
           ]),
         ),
         vGap(6),
-        const Text('Partagez ce code avec les personnes que vous voulez inviter. Le créateur accepte chaque demande.',
+        Text(t.estCreateur
+                ? 'Vous pouvez aussi partager ce code : chaque demande reçue par code attend votre accord.'
+                : 'Partagez ce code avec vos proches : ${t.createurNom} accepte chaque demande.',
             style: TextStyle(fontSize: 12, color: AppColors.muted)),
         const Divider(height: 24, color: AppColors.line),
       ],
@@ -367,6 +399,72 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
         const Text('Tout est prêt : choisissez la date du premier tour pour démarrer.', style: TextStyle(fontSize: 11, color: AppColors.green))
       else
         Text('Tout est prêt : ${t.createurNom} peut démarrer la tontine.', style: const TextStyle(fontSize: 11, color: AppColors.green)),
+    ]));
+  }
+
+  /// Le créateur invite par numéro de téléphone et suit les invitations sans réponse.
+  Widget _invitations(Tontine t) {
+    final complete = t.membres.length >= t.nbMembres;
+    return appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (complete)
+        const Text('La tontine est complète : vous ne pouvez plus inviter.', style: TextStyle(fontSize: 12, color: AppColors.muted))
+      else ...[
+        ExcludeSemantics(child: appLabel('Numéro de la personne')),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            // Pas de MergeSemantics : le préfixe +242 a son propre nœud, qui ne se fusionne pas.
+            child: Semantics(
+              label: 'Numéro de la personne à inviter',
+              child: TextField(
+                key: const Key('champ-numero-invitation'),
+                controller: _numero,
+                keyboardType: TextInputType.phone,
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d ]')), LengthLimitingTextInputFormatter(13)],
+                decoration: appInputDecoration('Ex. : 06 123 45 67').copyWith(prefixText: '+242 ', errorText: _erreurNumero, errorMaxLines: 2),
+                onChanged: (_) {
+                  if (_erreurNumero != null) setState(() => _erreurNumero = null);
+                },
+                onSubmitted: (_) => _occupe ? null : _inviter(t),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            height: 54,
+            child: FilledButton(
+              onPressed: _occupe ? null : () => _inviter(t),
+              style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+              child: const Text('Inviter'),
+            ),
+          ),
+        ]),
+        vGap(6),
+        const Text('La personne voit l’invitation dans son application, lit le règlement et devient membre en acceptant. '
+            'Elle doit être cliente de votre établissement.', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+      ],
+      if (t.invitations.isNotEmpty) ...[
+        const Divider(height: 24, color: AppColors.line),
+        const Text('En attente de réponse', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+        for (final i in t.invitations)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(children: [
+              const Icon(Icons.schedule_rounded, size: 18, color: AppColors.blue),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(i.telephone, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                  if (i.inviteLe != null) Text('Invité le ${jourLisible(i.inviteLe!)}', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                ]),
+              ),
+              TextButton(
+                onPressed: _occupe ? null : () => _annulerInvitation(t, i),
+                style: TextButton.styleFrom(foregroundColor: _rouge),
+                child: Text('Annuler', semanticsLabel: 'Annuler l’invitation au ${i.telephone}'),
+              ),
+            ]),
+          ),
+      ],
     ]));
   }
 

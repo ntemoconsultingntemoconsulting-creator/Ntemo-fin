@@ -2,7 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { etatCycle, type Paiement } from '../src/moteurTontine.ts';
 import {
+  accepterInvitation,
   actionsAutomatiques,
+  ajouterInvitation,
+  retirerInvitation,
   ErreurTontine,
   idTontine,
   normaliserCode,
@@ -114,3 +117,44 @@ test('fin de cycle : la pénalité d’un retard payé est retenue sur la garant
     ['RESTITUTION_GARANTIE', 'c', 10_000],
   ]);
 });
+
+test('invitations par numéro : ajout sans doublon, limites, acceptation directe, refus', () => {
+  const t: TontineDoc = {
+    ...tontine, statut: 'RECRUTEMENT', nb_membres: 3, date_debut: null,
+    membres: [{ uid: 'a', nom: 'Awa', telephone: '+242 06 111 11 11', rang: 1, statut: 'ACTIF', accepte_le: '2027-01-01' }],
+    membres_uids: ['a'],
+    demandes: [{ uid: 'b', nom: 'Ben', telephone: '+242 05 222 22 22', accepte_le: '2027-01-01' }],
+    demandes_uids: ['b'],
+  };
+  const createur = '+242061111111';
+  const refus = (f: () => unknown, motif: RegExp) => assert.throws(f, (e: Error) => e instanceof ErreurTontine && motif.test(e.message));
+
+  // Ajout, puis le même numéro une seconde fois : rien de plus.
+  const un = ajouterInvitation(t, '+242052222222', createur, '2027-01-02');
+  assert.deepEqual(un.invitations_tel, ['+242052222222']);
+  const t1 = { ...t, ...un };
+  assert.deepEqual(ajouterInvitation(t1, '+242052222222', createur, '2027-01-03').invitations, [{ telephone: '+242052222222', invite_le: '2027-01-02' }]);
+
+  // Refus : son propre numéro, un membre, une tontine commencée, trop d'invitations en attente.
+  refus(() => ajouterInvitation(t1, createur, createur, '2027-01-02'), /propre numéro/);
+  refus(() => ajouterInvitation(t1, '+242061111111', '+242069999999', '2027-01-02'), /déjà partie/);
+  refus(() => ajouterInvitation({ ...t1, statut: 'EN_COURS' }, '+242043333333', createur, '2027-01-02'), /déjà commencé/);
+  let plein: TontineDoc = t;
+  for (let i = 0; i < 6; i++) plein = { ...plein, ...ajouterInvitation(plein, `+24206000000${i}`, createur, '2027-01-02') };
+  refus(() => ajouterInvitation(plein, '+242060000009', createur, '2027-01-02'), /6 invitations en attente/);
+
+  // Ben (qui avait aussi demandé avec le code) accepte : membre tout de suite, demande et invitation retirées.
+  const ben = { uid: 'b', nom: 'Ben', telephone: '+242052222222' };
+  const acc = accepterInvitation(t1, ben, '2027-01-04');
+  assert.deepEqual(acc.membres_uids, ['a', 'b']);
+  assert.deepEqual(acc.membres[1], { uid: 'b', nom: 'Ben', telephone: '+242 05 222 22 22', rang: 2, statut: 'ACTIF', accepte_le: '2027-01-04' });
+  assert.deepEqual([acc.demandes_uids, acc.invitations_tel], [[], []]);
+  refus(() => accepterInvitation({ ...t1, ...acc }, ben, '2027-01-04'), /n’existe plus/);
+  refus(() => accepterInvitation({ ...t1, statut: 'EN_COURS' }, ben, '2027-01-04'), /déjà commencé/);
+  refus(() => accepterInvitation({ ...t1, membres_uids: ['a', 'b'] }, ben, '2027-01-04'), /déjà partie/);
+  refus(() => accepterInvitation({ ...t1, nb_membres: 1 }, ben, '2027-01-04'), /complète/);
+
+  // Refus ou annulation : l'invitation disparaît.
+  assert.deepEqual(retirerInvitation(t1, '+242052222222'), { invitations: [], invitations_tel: [] });
+});
+

@@ -294,6 +294,19 @@ class ClientService {
 
   Future<Tontine> rejoindreTontine(String code) => _tontine('clientRejoindreTontine', {'code': code, 'accepte_reglement': true});
 
+  /// Invite une personne par son numéro (saisi librement : « 06 123 45 67 », « +242… »).
+  Future<Tontine> inviterTontine({required String tontineId, required String telephone}) =>
+      _tontine('clientInviterTontine', {'tontine_id': tontineId, 'telephone': telephone});
+
+  Future<Tontine> annulerInvitation({required String tontineId, required String telephone}) =>
+      _tontine('clientAnnulerInvitation', {'tontine_id': tontineId, 'telephone': telephone});
+
+  /// Réponse à une invitation : accepter (règlement lu) renvoie la tontine rejointe ; refuser, rien.
+  Future<Tontine?> repondreInvitation({required String tontineId, required bool accepter}) async {
+    final r = await _appeler('clientRepondreInvitation', {'tontine_id': tontineId, 'accepter': accepter, 'accepte_reglement': accepter});
+    return accepter ? Tontine.depuis(r) : null;
+  }
+
   Future<Tontine> deciderMembre({required String tontineId, required String uid, required bool accepter}) =>
       _tontine('clientDeciderMembre', {'tontine_id': tontineId, 'uid': uid, 'accepter': accepter});
 

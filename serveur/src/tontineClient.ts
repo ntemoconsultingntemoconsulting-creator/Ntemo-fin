@@ -65,6 +65,17 @@ export interface TontineDoc {
   membres_uids: string[];
   demandes: DemandeDoc[];
   demandes_uids: string[];
+  /** Invitations par numéro, en attente de réponse (absentes des tontines antérieures). */
+  invitations?: InvitationDoc[];
+  /** Numéros invités (E.164), pour retrouver ses invitations par une seule requête. */
+  invitations_tel?: string[];
+}
+
+/** Invitation d'une personne par son numéro [TON-03] : elle la voit dans l'application et y répond. */
+export interface InvitationDoc {
+  /** Numéro invité, au format E.164 (« +242061234567 »). */
+  telephone: string;
+  invite_le: string;
 }
 
 export interface NouvelleTontine {
@@ -249,3 +260,62 @@ export function referenceAction(tontineId: string, a: ActionTontine): string {
       throw new Error(`Action non automatique : ${a.type}`);
   }
 }
+
+// ---------------------------------------------------------------- Invitations par numéro [TON-03]
+
+/** Invitations en attente au plus, par tontine : deux fois le nombre de places. */
+export const invitationsMax = (t: Pick<TontineDoc, 'nb_membres'>) => 2 * t.nb_membres;
+
+const e164Lisible = (e164: string) => {
+  const m = /^\+242(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(e164);
+  return m ? `+242 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : e164;
+};
+
+/**
+ * Ajoute une invitation (le numéro est déjà validé, en E.164). Ne dit jamais si le numéro a un compte
+ * NTÊMO : la même réponse vaut pour tous les numéros. Inviter deux fois le même numéro ne change rien.
+ */
+export function ajouterInvitation(t: TontineDoc, telephone: string, telephoneCreateur: string, jour: string): Pick<TontineDoc, 'invitations' | 'invitations_tel'> {
+  if (t.statut !== 'RECRUTEMENT') throw new ErreurTontine('La tontine a déjà commencé : on ne peut plus inviter.');
+  if (telephone === telephoneCreateur) throw new ErreurTontine('C’est votre propre numéro.');
+  if (t.membres.some((m) => m.telephone === e164Lisible(telephone))) throw new ErreurTontine('Cette personne fait déjà partie de la tontine.');
+  if (t.membres.length >= t.nb_membres) throw new ErreurTontine('La tontine est complète.');
+  const invitations = t.invitations ?? [];
+  if (invitations.some((i) => i.telephone === telephone)) return { invitations, invitations_tel: invitations.map((i) => i.telephone) };
+  if (invitations.length >= invitationsMax(t)) {
+    throw new ErreurTontine(`Déjà ${invitations.length} invitations en attente : attendez des réponses ou annulez-en.`);
+  }
+  const suite = [...invitations, { telephone, invite_le: jour }];
+  return { invitations: suite, invitations_tel: suite.map((i) => i.telephone) };
+}
+
+/** Retire l'invitation d'un numéro (annulée par le créateur, ou refusée par la personne). */
+export function retirerInvitation(t: TontineDoc, telephone: string): Pick<TontineDoc, 'invitations' | 'invitations_tel'> {
+  const suite = (t.invitations ?? []).filter((i) => i.telephone !== telephone);
+  return { invitations: suite, invitations_tel: suite.map((i) => i.telephone) };
+}
+
+/**
+ * La personne invitée accepte : elle devient membre tout de suite (le créateur l'a choisie, pas
+ * de seconde validation). Son invitation et une éventuelle demande par code sont retirées.
+ */
+export function accepterInvitation(
+  t: TontineDoc,
+  client: { uid: string; nom: string; telephone: string },
+  jour: string,
+): Pick<TontineDoc, 'membres' | 'membres_uids' | 'demandes' | 'demandes_uids' | 'invitations' | 'invitations_tel'> {
+  if (!(t.invitations ?? []).some((i) => i.telephone === client.telephone)) throw new ErreurTontine('Cette invitation n’existe plus.');
+  if (t.statut !== 'RECRUTEMENT') throw new ErreurTontine('Cette tontine a déjà commencé : l’invitation n’est plus valable.');
+  if (t.membres_uids.includes(client.uid)) throw new ErreurTontine('Vous faites déjà partie de cette tontine.');
+  if (t.membres.length >= t.nb_membres) throw new ErreurTontine('La tontine est complète.');
+  const m: MembreDoc = { uid: client.uid, nom: client.nom, telephone: e164Lisible(client.telephone), rang: t.membres.length + 1, statut: 'ACTIF', accepte_le: jour };
+  const demandes = t.demandes.filter((d) => d.uid !== client.uid);
+  return {
+    membres: [...t.membres, m],
+    membres_uids: [...t.membres_uids, client.uid],
+    demandes,
+    demandes_uids: demandes.map((d) => d.uid),
+    ...retirerInvitation(t, client.telephone),
+  };
+}
+

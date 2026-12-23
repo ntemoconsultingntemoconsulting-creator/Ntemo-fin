@@ -5,6 +5,7 @@ import 'package:ntemo_mobile/models/argent.dart';
 import 'package:ntemo_mobile/models/client.dart';
 import 'package:ntemo_mobile/models/tontine.dart';
 import 'package:ntemo_mobile/screens/home/home_screen.dart';
+import 'package:ntemo_mobile/screens/tontines/invitation_tontine_screen.dart';
 import 'package:ntemo_mobile/screens/tontines/nouvelle_tontine_screen.dart';
 import 'package:ntemo_mobile/screens/tontines/tontine_detail_screen.dart';
 import 'package:ntemo_mobile/screens/tontines/tontine_screen.dart';
@@ -85,6 +86,23 @@ Tontine _enCours({String statut = 'A_PAYER', bool payable = true}) => Tontine(
         prochaineCotisation: CotisationDue(tour: 2, date: '2026-12-08', dateLimite: '2026-12-10', statut: statut, payable: payable),
         monTour: TourTontine(numero: 2, date: DateTime(2026, 12, 8), beneficiaire: '', estMoi: true, statut: 'EN_COLLECTE', net: 14850),
       ),
+    );
+
+ApercuTontine _invitation({int inscrits = 2}) => ApercuTontine(
+      id: 'ton-aaaabbbbccccdddd',
+      nom: 'Amis du quartier',
+      createurNom: 'Paul NGOMA',
+      statut: 'RECRUTEMENT',
+      cotisation: 20000,
+      frequence: 'MENSUELLE',
+      nbMembres: 5,
+      nbInscrits: inscrits,
+      modeOrdre: 'FIXE',
+      garantie: 20000,
+      tauxCommission: 1,
+      penaliteRetard: 1000,
+      delaiGraceJours: 3,
+      inviteLe: DateTime(2026, 12, 20),
     );
 
 void main() {
@@ -175,5 +193,107 @@ void main() {
     await tester.scrollUntilVisible(find.textContaining('Famille'), 200);
     expect(find.text('${fcfa(5000)} · Famille'), findsOneWidget);
     expect(find.textContaining('en retard'), findsOneWidget);
+  });
+
+  testWidgets('invitations reçues : en tête de liste, carte annoncée comme bouton', (tester) async {
+    final semantique = tester.ensureSemantics();
+    await tester.pumpWidget(_app(const TontineScreen(), TontinesClient(invitations: [_invitation()])));
+    expect(find.text('Invitations (1)'), findsOneWidget);
+    expect(find.text('Aucune tontine pour l’instant'), findsNothing, reason: 'une invitation n’est pas une liste vide');
+    final carte = find.bySemanticsLabel(RegExp(r'^Paul NGOMA vous invite dans Amis du quartier\.'));
+    expect(carte, findsOneWidget);
+    expect(tester.getSemantics(carte).flagsCollection.isButton, isTrue);
+    semantique.dispose();
+    await tester.tap(find.byType(CarteInvitation));
+    await tester.pumpAndSettle();
+    expect(find.byType(InvitationTontineScreen), findsOneWidget);
+  });
+
+  testWidgets('écran d’invitation : règlement à accepter avant de rejoindre, refus confirmé', (tester) async {
+    await _grand(tester);
+    await tester.pumpWidget(_app(InvitationTontineScreen(invitation: _invitation()), const TontinesClient()));
+    expect(find.text('Paul NGOMA vous invite à rejoindre « Amis du quartier »'), findsOneWidget);
+    expect(find.text('Invitation du 20/12/2026'), findsOneWidget);
+    expect(find.text('Règlement'), findsOneWidget);
+    expect(find.textContaining('garantie de ${fcfa(20000)}'), findsWidgets);
+    FilledButton accepter() => tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Accepter et rejoindre'));
+    expect(accepter().onPressed, isNull);
+    await tester.tap(find.byKey(const Key('accepte-reglement')));
+    await tester.pump();
+    expect(accepter().onPressed, isNotNull);
+
+    await tester.tap(find.text('Refuser'));
+    await tester.pumpAndSettle();
+    expect(find.text('Refuser l’invitation ?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Annuler'));
+    await tester.pumpAndSettle();
+    expect(find.text('Refuser l’invitation ?'), findsNothing);
+  });
+
+  testWidgets('écran d’invitation : tontine complète, seul le refus reste possible', (tester) async {
+    await _grand(tester);
+    await tester.pumpWidget(_app(InvitationTontineScreen(invitation: _invitation(inscrits: 5)), const TontinesClient()));
+    expect(find.textContaining('complète'), findsOneWidget);
+    expect(find.text('Accepter et rejoindre'), findsNothing);
+    expect(find.text('Refuser'), findsOneWidget);
+  });
+
+  testWidgets('créateur : invitations en attente et numéro contrôlé avant l’envoi', (tester) async {
+    await _grand(tester);
+    final base = _enPreparation();
+    final t = Tontine(
+      id: base.id,
+      nom: base.nom,
+      statut: base.statut,
+      createurNom: base.createurNom,
+      estCreateur: true,
+      estMembre: true,
+      cotisation: base.cotisation,
+      frequence: base.frequence,
+      nbMembres: base.nbMembres,
+      garantie: base.garantie,
+      codeInvitation: base.codeInvitation,
+      membres: base.membres,
+      moi: base.moi,
+      invitations: [InvitationEnvoyee(telephone: '+242 06 777 88 99', inviteLe: DateTime(2026, 12, 21))],
+    );
+    await tester.pumpWidget(_app(TontineDetailScreen(tontineId: t.id), TontinesClient(tontines: [t])));
+    expect(find.text('Invitations (1)'), findsOneWidget);
+    expect(find.text('+242 06 777 88 99'), findsOneWidget);
+    expect(find.text('Invité le 21/12/2026'), findsOneWidget);
+    expect(find.bySemanticsLabel('Annuler l’invitation au +242 06 777 88 99'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('champ-numero-invitation')), '07 123');
+    await tester.tap(find.widgetWithText(FilledButton, 'Inviter'));
+    await tester.pump();
+    expect(find.textContaining('Numéro MTN ou Airtel'), findsOneWidget);
+  });
+
+  testWidgets('membre (pas créateur) : pas de section d’invitation par numéro', (tester) async {
+    await _grand(tester);
+    final base = _enPreparation();
+    final t = Tontine(
+      id: base.id,
+      nom: base.nom,
+      statut: base.statut,
+      createurNom: 'Paul NGOMA',
+      estMembre: true,
+      cotisation: base.cotisation,
+      frequence: base.frequence,
+      nbMembres: base.nbMembres,
+      garantie: base.garantie,
+      codeInvitation: base.codeInvitation,
+      membres: base.membres,
+      moi: base.moi,
+    );
+    await tester.pumpWidget(_app(TontineDetailScreen(tontineId: t.id), TontinesClient(tontines: [t])));
+    expect(find.text('Inviter par numéro'), findsNothing);
+    expect(find.byKey(const Key('champ-numero-invitation')), findsNothing);
+  });
+
+  testWidgets('accueil : les invitations reçues sont mises en avant', (tester) async {
+    await _grand(tester);
+    await tester.pumpWidget(_app(const HomeScreen(), TontinesClient(invitations: [_invitation()])));
+    expect(find.text('Invitation à une tontine'), findsOneWidget);
+    expect(find.byType(CarteInvitation), findsOneWidget);
   });
 }

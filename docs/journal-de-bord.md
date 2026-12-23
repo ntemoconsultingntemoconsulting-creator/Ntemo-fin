@@ -1796,6 +1796,33 @@ L'intérieur de l'application reprend la charte des écrans de connexion : bleu 
   - `parcours-tontines-app.mjs` : paiement avec code PIN ;
   - `visite-app.mjs`.
 
+## Tontines : invitations par numéro (23/12/2026)
+
+Comme dans un groupe WhatsApp ou Telegram, le créateur invite directement les personnes, sans leur envoyer de code.
+
+- **Le créateur** (page de la tontine, tant qu'elle est en préparation) :
+  - saisit un numéro MTN ou Airtel dans « Inviter par numéro », puis « Inviter » ;
+  - voit les invitations en attente de réponse et peut en annuler une (avec confirmation).
+  - Au plus 2 × le nombre de places en invitations en attente. Refusé : son propre numéro, un membre, une tontine complète ou déjà démarrée.
+- **La personne invitée** :
+  - voit l'invitation sur l'accueil, sous le solde, et en tête de l'onglet Tontines (« Invitations (n) ») ;
+  - ouvre l'invitation : la tontine, son organisateur et le règlement (les mêmes cartes que l'adhésion par code) ;
+  - accepte après avoir coché le règlement : elle devient **membre tout de suite, sans validation du créateur**, puis verse sa garantie ;
+  - ou refuse (avec confirmation) : l'invitation disparaît, des deux côtés.
+- **Le code d'invitation reste disponible** : une demande reçue par code attend toujours l'accord du créateur.
+- **Confidentialité** : la réponse au créateur est la même, que le numéro ait un compte NTÊMO ou non. Rien ne révèle qui est client.
+- **Serveur** : `clientInviterTontine`, `clientAnnulerInvitation`, `clientRepondreInvitation` ; liste des invitations reçues dans `clientTontines`. Chaque action est inscrite au journal (`CLIENT_TONTINE_INVITATION`, `…_ANNULEE`, `…_ACCEPTEE`, `…_REFUSEE`). Les invitations sont effacées au démarrage de la tontine.
+- **Limites connues** :
+  - seuls les clients du même établissement que la tontine voient l'invitation ;
+  - l'invitation n'apparaît qu'une fois le compte de la personne ouvert (identité vérifiée) ;
+  - **pas encore de notification** : la personne découvre l'invitation en ouvrant l'application (notifications push à venir) ;
+  - les membres de la tontine peuvent techniquement lire le document Firestore, donc les numéros invités (règle `lectureGroupe`). L'application ne les montre qu'au créateur.
+- **Vérification** :
+  - 6 nouveaux tests de widgets (82 au total) et un test de la logique serveur (153 au total) ;
+  - nouveau parcours `parcours-invitations-app.mjs` : invitation d'un numéro avec ou sans compte, refus des cas interdits, invitation et annulation dans l'application, acceptation (membre tout de suite), refus ;
+  - `parcours-tontines-app.mjs` reste conforme (adhésion par code).
+- **À faire par l'équipe** : déployer les fonctions (les trois nouvelles s'ajoutent à `emfEtatBlocagesClient` et `emfDebloquerClient`), puis recompiler l'APK.
+
 ---
 
 ## Outils pour l'équipe technique

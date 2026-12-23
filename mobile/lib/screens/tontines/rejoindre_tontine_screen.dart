@@ -114,29 +114,9 @@ class _RejoindreTontineScreenState extends State<RejoindreTontineScreen> {
         const Text('Demandez ce code à la personne qui organise la tontine.', style: TextStyle(fontSize: 11, color: AppColors.muted)),
         vGap(14),
         if (a != null) ...[
-          appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(a.nom, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
-            Text('Organisée par ${a.createurNom}', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-            if (a.description != null) ...[vGap(6), Text(a.description!, style: const TextStyle(fontSize: 12))],
-            const Divider(height: 22),
-            infoRow('Cotisation', '${fcfa(a.cotisation)} · ${frequencesTontine[a.frequence]?.toLowerCase() ?? ''}'),
-            infoRow('Membres', '${a.nbInscrits} sur ${a.nbMembres}'),
-            infoRow('Cagnotte de chaque tour', fcfa(a.cagnotte)),
-            infoRow('Ordre de passage', a.modeOrdre == 'TIRAGE' ? 'Tirage au sort' : 'Ordre d’arrivée'),
-          ])),
+          CarteApercuTontine(apercu: a),
           vGap(10),
-          appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Règlement', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink)),
-            vGap(6),
-            _regle('Je cotise ${fcfa(a.cotisation)} à chaque tour, ${frequencesTontine[a.frequence]?.toLowerCase() ?? ''}, '
-                'pendant ${a.nbMembres} tours, depuis mon épargne NTÊMO.'),
-            _regle('Je verse une garantie de ${fcfa(a.garantie)} avant le démarrage. Elle m’est rendue en fin de cycle.'),
-            _regle('Si je ne cotise pas ${a.delaiGraceJours} jour${a.delaiGraceJours > 1 ? 's' : ''} après la date du tour, '
-                'ma garantie paie à ma place et je devrai la reconstituer.'),
-            _regle('Chaque retard coûte ${fcfa(a.penaliteRetard)}, retenus sur ma garantie en fin de cycle.'),
-            _regle('Mon établissement prélève ${pourcentage(a.tauxCommission)} de chaque cagnotte versée.'),
-            _regle('Une fois la tontine démarrée, je ne peux plus la quitter avant la fin du cycle.'),
-          ])),
+          ReglementTontine(apercu: a),
           vGap(10),
           if (dejaLa)
             Text(a.dejaMembre ? 'Vous êtes déjà membre de cette tontine.' : 'Votre demande est déjà envoyée : le créateur doit l’accepter.',
@@ -158,8 +138,65 @@ class _RejoindreTontineScreenState extends State<RejoindreTontineScreen> {
       ],
     );
   }
+}
 
-  Widget _regle(String texte) => Padding(
+/// La tontine telle qu'on la découvre avant d'y entrer : organisateur, cotisation, membres, cagnotte.
+class CarteApercuTontine extends StatelessWidget {
+  final ApercuTontine apercu;
+  const CarteApercuTontine({super.key, required this.apercu});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = apercu;
+    return appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(14)),
+          child: const Icon(Icons.groups_outlined, color: AppColors.blue, size: 22),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(a.nom, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.ink)),
+            Text('Organisée par ${a.createurNom}', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+          ]),
+        ),
+      ]),
+      if (a.description != null) ...[vGap(8), Text(a.description!, style: const TextStyle(fontSize: 13, color: AppColors.ink))],
+      const Divider(height: 22, color: AppColors.line),
+      infoRow('Cotisation', '${fcfa(a.cotisation)} · ${frequencesTontine[a.frequence]?.toLowerCase() ?? ''}'),
+      infoRow('Membres', '${a.nbInscrits} sur ${a.nbMembres}'),
+      infoRow('Cagnotte de chaque tour', fcfa(a.cagnotte)),
+      infoRow('Ordre de passage', a.modeOrdre == 'TIRAGE' ? 'Tirage au sort' : 'Ordre d’arrivée'),
+    ]));
+  }
+}
+
+/// Règlement de la tontine, à lire avant d'accepter [TON-09].
+class ReglementTontine extends StatelessWidget {
+  final ApercuTontine apercu;
+  const ReglementTontine({super.key, required this.apercu});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = apercu;
+    final frequence = frequencesTontine[a.frequence]?.toLowerCase() ?? '';
+    return appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Règlement', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink)),
+      vGap(6),
+      _regle('Je cotise ${fcfa(a.cotisation)} à chaque tour, $frequence, pendant ${a.nbMembres} tours, depuis mon épargne NTÊMO.'),
+      _regle('Je verse une garantie de ${fcfa(a.garantie)} avant le démarrage. Elle m’est rendue en fin de cycle.'),
+      _regle('Si je ne cotise pas ${a.delaiGraceJours} jour${a.delaiGraceJours > 1 ? 's' : ''} après la date du tour, '
+          'ma garantie paie à ma place et je devrai la reconstituer.'),
+      _regle('Chaque retard coûte ${fcfa(a.penaliteRetard)}, retenus sur ma garantie en fin de cycle.'),
+      _regle('Mon établissement prélève ${pourcentage(a.tauxCommission)} de chaque cagnotte versée.'),
+      _regle('Une fois la tontine démarrée, je ne peux plus la quitter avant la fin du cycle.'),
+    ]));
+  }
+
+  static Widget _regle(String texte) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.check_circle_outline, size: 15, color: AppColors.green)),

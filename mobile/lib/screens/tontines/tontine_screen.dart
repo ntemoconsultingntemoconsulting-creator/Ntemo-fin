@@ -7,6 +7,7 @@ import '../../services/argent_client.dart';
 import '../../services/regles.dart';
 import '../../services/tontines_suivi.dart';
 import '../identity/identity_screen.dart';
+import 'invitation_tontine_screen.dart';
 import 'nouvelle_tontine_screen.dart';
 import 'rejoindre_tontine_screen.dart';
 import 'tontine_detail_screen.dart';
@@ -76,16 +77,20 @@ class _TontineScreenState extends State<TontineScreen> {
         if (d.peutCreer) ...[vGap(10), appButton('Créer une tontine', onPressed: () => ouvrir(const NouvelleTontineScreen()))],
       ]),
       children: [
+        if (d.invitations.isNotEmpty) ...[
+          sectionTitle('Invitations (${d.invitations.length})'),
+          for (final i in d.invitations) CarteInvitation(invitation: i, onTap: () => ouvrir(InvitationTontineScreen(invitation: i))),
+        ],
         if (d.tontines.isNotEmpty) ...[
           _Resume(prochaine: prochaine, enCours: enCours, total: d.tontines.length, onTap: prochaine == null ? null : () => ouvrir(TontineDetailScreen(tontineId: prochaine.tontine.id))),
           sectionTitle('Mes groupes'),
         ],
-        if (d.tontines.isEmpty)
+        if (d.tontines.isEmpty && d.invitations.isEmpty)
           appCard(const EmptyState(
             icon: Icons.groups_outlined,
             title: 'Aucune tontine pour l’instant',
             message: 'Une tontine, c’est un groupe de proches qui cotisent ensemble : à chaque tour, l’un d’eux reçoit la cagnotte. '
-                'Demandez son code d’invitation à la personne qui l’organise.',
+                'Demandez à la personne qui l’organise de vous inviter avec votre numéro, ou son code d’invitation.',
           ))
         else
           for (final t in d.tontines) _CarteTontine(tontine: t, onTap: () => ouvrir(TontineDetailScreen(tontineId: t.id))),

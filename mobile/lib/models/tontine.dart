@@ -15,8 +15,17 @@ class TontinesClient {
   final int penaliteRetardPct;
   final int delaiGraceJours;
   final List<Tontine> tontines;
+  /// Invitations reçues sur le numéro du client, en attente de sa réponse.
+  final List<ApercuTontine> invitations;
 
-  const TontinesClient({this.peutCreer = false, this.creerMax, this.penaliteRetardPct = 5, this.delaiGraceJours = 2, this.tontines = const []});
+  const TontinesClient({
+    this.peutCreer = false,
+    this.creerMax,
+    this.penaliteRetardPct = 5,
+    this.delaiGraceJours = 2,
+    this.tontines = const [],
+    this.invitations = const [],
+  });
 
   factory TontinesClient.depuis(Map<String, dynamic> x) {
     final r = x['regles'] == null ? const <String, dynamic>{} : _m(x['regles']);
@@ -26,6 +35,7 @@ class TontinesClient {
       penaliteRetardPct: _n(r['penalite_retard_pct'] ?? 5),
       delaiGraceJours: _n(r['delai_grace_jours'] ?? 2),
       tontines: [for (final t in (x['tontines'] as List? ?? const [])) Tontine.depuis(_m(t))],
+      invitations: [for (final i in (x['invitations'] as List? ?? const [])) ApercuTontine.depuis(_m(i))],
     );
   }
 
@@ -77,6 +87,8 @@ class Tontine {
   final List<MembreTontine> membres;
   /// Demandes en attente ; seulement pour le créateur.
   final List<DemandeTontine> demandes;
+  /// Invitations par numéro envoyées par le créateur, sans réponse pour l'instant.
+  final List<InvitationEnvoyee> invitations;
   final List<TourTontine> tours;
   final MaPlace? moi;
 
@@ -105,6 +117,7 @@ class Tontine {
     this.tourCourant,
     this.membres = const [],
     this.demandes = const [],
+    this.invitations = const [],
     this.tours = const [],
     this.moi,
   });
@@ -134,6 +147,7 @@ class Tontine {
         tourCourant: (x['tour_courant'] as num?)?.toInt(),
         membres: [for (final m in (x['membres'] as List? ?? const [])) MembreTontine.depuis(_m(m))],
         demandes: [for (final d in (x['demandes'] as List? ?? const [])) DemandeTontine.depuis(_m(d))],
+        invitations: [for (final i in (x['invitations'] as List? ?? const [])) InvitationEnvoyee.depuis(_m(i))],
         tours: [for (final t in (x['tours'] as List? ?? const [])) TourTontine.depuis(_m(t))],
         moi: x['moi'] == null ? null : MaPlace.depuis(_m(x['moi'])),
       );
@@ -268,6 +282,8 @@ class ApercuTontine {
   final int delaiGraceJours;
   final bool dejaMembre;
   final bool demandeEnAttente;
+  /// Date de l'invitation, quand l'aperçu vient d'une invitation par numéro.
+  final DateTime? inviteLe;
 
   const ApercuTontine({
     required this.id,
@@ -286,6 +302,7 @@ class ApercuTontine {
     required this.delaiGraceJours,
     this.dejaMembre = false,
     this.demandeEnAttente = false,
+    this.inviteLe,
   });
 
   factory ApercuTontine.depuis(Map<String, dynamic> x) => ApercuTontine(
@@ -305,8 +322,18 @@ class ApercuTontine {
         delaiGraceJours: _n(x['delai_grace_jours']),
         dejaMembre: x['deja_membre'] == true,
         demandeEnAttente: x['demande_en_attente'] == true,
+        inviteLe: _jour(x['invite_le']),
       );
 
   bool get ouverte => statut == 'RECRUTEMENT' && nbInscrits < nbMembres;
   int get cagnotte => cotisation * nbMembres;
+}
+
+/// Invitation envoyée par le créateur à un numéro, en attente de réponse.
+class InvitationEnvoyee {
+  final String telephone;
+  final DateTime? inviteLe;
+  const InvitationEnvoyee({required this.telephone, this.inviteLe});
+  factory InvitationEnvoyee.depuis(Map<String, dynamic> x) =>
+      InvitationEnvoyee(telephone: x['telephone'] as String? ?? '', inviteLe: _jour(x['invite_le']));
 }
