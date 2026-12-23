@@ -51,10 +51,19 @@ class IdentityScreen extends StatelessWidget {
           _FormulaireDossier(fiche: f, niveau: f.niveauKyc >= 2 ? 3 : 2),
         ],
         vGap(16),
-        const Text(
-          'Vos photos sont transmises uniquement à votre établissement, qui vérifie votre identité. '
-          'NTÊMO ne les utilise pas à d’autres fins.',
-          style: TextStyle(color: AppColors.muted, fontSize: 10),
+        const Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.lock_outline_rounded, size: 16, color: AppColors.muted),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Vos photos sont transmises uniquement à votre établissement, qui vérifie votre identité. '
+                'NTÊMO ne les utilise pas à d’autres fins.',
+                style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.35),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -67,35 +76,44 @@ class IdentityScreen extends StatelessWidget {
         Row(
           children: [
             const Expanded(
-              child: Text('Votre niveau', style: TextStyle(color: AppColors.muted, fontSize: 12)),
+              child: Text('Votre niveau', style: TextStyle(color: AppColors.ink, fontSize: 15, fontWeight: FontWeight.w800)),
             ),
             appPill('NIVEAU $niveau', color: niveau >= 2 ? AppColors.green : AppColors.blue),
           ],
         ),
-        vGap(8),
+        vGap(10),
         for (final (n, t, d) in [
-          (1, 'Inscrit', 'Compte créé ; votre établissement n’a pas encore vérifié votre identité'),
-          (2, 'Pièce et selfie', 'Compte d’épargne ouvert à votre EMF'),
-          (3, 'Vérification renforcée', 'Justificatif de domicile, plafonds plus élevés'),
+          (1, 'Inscrit', 'Compte créé ; votre établissement n’a pas encore vérifié votre identité.'),
+          (2, 'Pièce et selfie', 'Compte d’épargne ouvert dans votre établissement.'),
+          (3, 'Vérification renforcée', 'Justificatif de domicile, plafonds plus élevés.'),
         ])
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(vertical: 5),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  niveau >= n ? Icons.check_circle : Icons.radio_button_unchecked,
-                  size: 18,
-                  color: niveau >= n ? AppColors.green : AppColors.muted,
+                Container(
+                  width: 26,
+                  height: 26,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: niveau >= n ? AppColors.green : (n == niveau + 1 ? AppColors.bleuClair : AppColors.background),
+                    border: niveau >= n ? null : Border.all(color: n == niveau + 1 ? AppColors.blue : AppColors.line),
+                  ),
+                  child: niveau >= n
+                      ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                      : Text('$n', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: n == niveau + 1 ? AppColors.blue : AppColors.muted)),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Text('$n · $t', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                ),
-                Flexible(
-                  child: Text(
-                    d,
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 10, color: AppColors.muted),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('$n · $t',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: niveau >= n || n == niveau + 1 ? AppColors.ink : AppColors.muted)),
+                      Text(d, style: const TextStyle(fontSize: 12, color: AppColors.muted, height: 1.3)),
+                    ],
                   ),
                 ),
               ],
@@ -119,10 +137,11 @@ class IdentityScreen extends StatelessWidget {
         'Dossier à compléter',
         d.motif ?? 'Votre établissement demande un complément.',
       ),
-      'REFUSE' => (Icons.cancel_outlined, const Color(0xFFB3261E), 'Dossier refusé', d.motif ?? 'Votre établissement a refusé le dossier.'),
+      'REFUSE' => (Icons.cancel_outlined, AppColors.rouge, 'Dossier refusé', d.motif ?? 'Votre établissement a refusé le dossier.'),
       _ => (Icons.check_circle, AppColors.green, 'Dossier validé', 'Votre identité est vérifiée (niveau ${d.niveauDemande}).'),
     };
     return appCard(
+      color: couleur.withValues(alpha: .07),
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -137,10 +156,10 @@ class IdentityScreen extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w800, color: couleur),
                 ),
                 vGap(4),
-                Text(texte, style: const TextStyle(fontSize: 12)),
+                Text(texte, style: const TextStyle(fontSize: 13, color: AppColors.ink, height: 1.35)),
                 if (d.statut != 'SOUMIS' && d.statut != 'VALIDE') ...[
                   vGap(4),
-                  const Text('Vous pouvez envoyer un nouveau dossier ci-dessous.', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+                  const Text('Vous pouvez envoyer un nouveau dossier ci-dessous.', style: TextStyle(fontSize: 12, color: AppColors.muted)),
                 ],
               ],
             ),
@@ -380,16 +399,16 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
       children: [
         sectionTitle(widget.niveau == 2 ? 'Vérifier mon identité (niveau 2)' : 'Passer au niveau 3'),
         if (_avecIdentite && !_identiteSaisie) ...[
-          const Text('Étape 1 sur 2 · Vos informations', style: TextStyle(color: AppColors.muted, fontSize: 12)),
-          vGap(10),
+          _etapes(1, 'Étape 1 sur 2 · Vos informations'),
+          vGap(12),
           ..._identite(),
           vGap(8),
           appErreur(_erreur),
           appButton('Continuer', onPressed: _continuer),
         ] else ...[
           if (_avecIdentite) ...[
-            const Text('Étape 2 sur 2 · Votre pièce et vos photos', style: TextStyle(color: AppColors.muted, fontSize: 12)),
-            vGap(10),
+            _etapes(2, 'Étape 2 sur 2 · Votre pièce et vos photos'),
+            vGap(12),
             _resumeIdentite(),
             vGap(12),
           ],
@@ -397,6 +416,33 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
         ],
       ],
     ),
+  );
+
+  /// Où en est le client : deux segments, le texte de l'étape en dessous.
+  Widget _etapes(int etape, String texte) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      ExcludeSemantics(
+        child: Row(
+          children: [
+            for (final n in [1, 2]) ...[
+              if (n == 2) const SizedBox(width: 6),
+              Expanded(
+                child: Container(
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: n <= etape ? AppColors.blue : AppColors.line,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      vGap(8),
+      Text(texte, style: const TextStyle(color: AppColors.ink, fontSize: 13, fontWeight: FontWeight.w600)),
+    ],
   );
 
   /// Rappel de l'identité saisie à l'étape 1, modifiable.
@@ -408,13 +454,14 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
         Expanded(
           child: Text(
             '${_prenoms.text.trim()} ${_nom.text.trim().toUpperCase()}\nNé(e) le ${jourLisible(_naissance!)} · ${_ville.text.trim()}',
-            style: const TextStyle(fontSize: 12, height: 1.4),
+            style: const TextStyle(fontSize: 13, color: AppColors.ink, height: 1.4),
           ),
         ),
         TextButton(onPressed: _occupe ? null : () => setState(() => _identiteSaisie = false), child: const Text('Modifier')),
       ],
     ),
-    padding: const EdgeInsets.all(10),
+    padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+    color: AppColors.bleuClair,
   );
 
   List<Widget> _piece() => [
@@ -445,7 +492,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
     sectionTitle('Photos'),
     const Text(
       'Photo nette, entière, sans reflet. Pour le selfie : visage découvert, bien éclairé.',
-      style: TextStyle(color: AppColors.muted, fontSize: 11),
+      style: TextStyle(color: AppColors.muted, fontSize: 12),
     ),
     vGap(8),
     for (final type in _requises) _photo(type),
@@ -477,7 +524,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
             s.hasError
                 ? 'Liste des établissements indisponible. Revenez dans un instant.'
                 : 'Aucun établissement n’accepte encore de nouveaux clients.',
-            style: const TextStyle(color: Color(0xFFB3261E), fontSize: 12),
+            style: const TextStyle(color: AppColors.rouge, fontSize: 12),
           );
         }
         return DropdownButtonFormField<String>(
@@ -497,9 +544,9 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
     ),
     const Padding(
       padding: EdgeInsets.only(top: 6, bottom: 12),
-      child: Text('Votre argent sera détenu par cet établissement agréé.', style: TextStyle(color: AppColors.muted, fontSize: 11)),
+      child: Text('Votre argent sera détenu par cet établissement agréé.', style: TextStyle(color: AppColors.muted, fontSize: 12)),
     ),
-    const Text('Écrivez comme sur votre pièce d’identité.', style: TextStyle(color: AppColors.muted, fontSize: 11)),
+    const Text('Écrivez comme sur votre pièce d’identité.', style: TextStyle(color: AppColors.muted, fontSize: 12)),
     vGap(8),
     appTextField(
       'Nom',
@@ -554,14 +601,43 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
     ),
   ];
 
+  /// Champ de date : même allure que les champs de saisie (blanc, bordure fine, icône de calendrier).
+  /// Le libellé annoncé commence par la valeur affichée (« Choisir » ou la date).
   Widget _date(String libelle, DateTime? valeur, VoidCallback choisir, {String vide = 'Choisir'}) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      appLabel(libelle),
-      OutlinedButton(
-        onPressed: _occupe ? null : choisir,
-        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-        child: Text(valeur == null ? vide : jourLisible(valeur)),
+      ExcludeSemantics(child: appLabel(libelle)),
+      Semantics(
+        button: true,
+        label: '${valeur == null ? vide : jourLisible(valeur)}, $libelle',
+        excludeSemantics: true,
+        onTap: _occupe ? null : choisir,
+        child: Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: AppColors.line)),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: _occupe ? null : choisir,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      valeur == null ? vide : jourLisible(valeur),
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: valeur == null ? const Color(0xFF98A2B3) : AppColors.ink,
+                        fontWeight: valeur == null ? FontWeight.w400 : FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.calendar_today_outlined, size: 18, color: AppColors.blue),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     ],
   );
@@ -576,11 +652,11 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: SizedBox(
-                width: 64,
-                height: 48,
+                width: 72,
+                height: 54,
                 child: f == null
                     ? Container(
-                        color: const Color(0xFFF0F5FB),
+                        color: AppColors.bleuClair,
                         child: Icon(type == 'SELFIE' ? Icons.face_outlined : Icons.credit_card, color: AppColors.blue),
                       )
                     : Image.memory(f.octets, fit: BoxFit.cover),
@@ -588,7 +664,24 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(libellesPhoto[type]!, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(libellesPhoto[type]!, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.ink)),
+                  Row(
+                    children: [
+                      if (f != null) ...[const Icon(Icons.check_circle_rounded, size: 14, color: AppColors.green), const SizedBox(width: 4)],
+                      Flexible(
+                        child: Text(
+                          f != null ? 'Photo ajoutée' : (type == 'SELFIE' ? 'Visage découvert' : 'À photographier'),
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: f != null ? AppColors.green : AppColors.muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
             TextButton.icon(
               onPressed: _occupe ? null : () => _photographier(type),

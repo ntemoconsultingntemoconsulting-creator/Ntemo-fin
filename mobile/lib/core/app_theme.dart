@@ -73,8 +73,9 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white,
-        // Survol (souris, web) : une teinte bleutée légère plutôt que le gris de Material 3.
-        hoverColor: const Color(0xFFF7F9FE),
+        // Survol (souris, web) : le champ reste blanc. Le gris de Material 3, ou même une teinte proche
+        // du fond de page, le faisait paraître vide ou désactivé ; le focus a sa bordure bleue.
+        hoverColor: Colors.white,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),

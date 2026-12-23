@@ -290,7 +290,7 @@ InputDecoration appInputDecoration(String hint) => InputDecoration(
       counterText: '',
       filled: true,
       fillColor: Colors.white,
-      hoverColor: const Color(0xFFF7F9FE),
+      hoverColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),

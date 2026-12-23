@@ -1759,6 +1759,23 @@ L'intérieur de l'application reprend la charte des écrans de connexion : bleu 
 
 ---
 
+## Application client : vérification d'identité (23/12/2026)
+
+- **Champs qui paraissaient grisés** (dont le numéro de pièce) : c'était la teinte de survol de Material 3. Même la teinte bleutée qui l'avait remplacée restait trop proche du fond de page. Au survol, les champs restent désormais blancs ; le focus garde sa bordure bleue.
+- **Dates** (naissance, délivrance, expiration) : ce ne sont plus des boutons-pilules « Choisir », qui ressemblaient à des actions. Ce sont des champs comme les autres, avec une icône de calendrier. « Choisir » s'affiche en gris tant qu'aucune date n'est saisie. Le lecteur d'écran annonce la valeur puis le libellé, par exemple « 01/05/2033, Expire le ».
+- **Niveaux** :
+  - une pastille par niveau : cochée s'il est atteint, bleue pour le prochain ;
+  - la description passe sous le titre, au lieu d'un petit texte aligné à droite.
+- **Étapes 1 et 2** : barre en deux segments au-dessus du titre de l'étape.
+- **Photos** :
+  - vignettes plus grandes ;
+  - « Photo ajoutée », avec une coche verte, une fois la photo prise, sinon « À photographier » ;
+  - correction d'un débordement de texte sur les petits écrans, révélé par les tests.
+- **État du dossier** (en examen, à compléter, refusé) : carte teintée dans la couleur de l'état. Le rappel de confidentialité des photos est plus lisible, avec une icône de cadenas.
+- **Vérification** : le parcours `parcours-app-mobile.mjs` est conforme (6 étapes, aucune erreur console) : inscription, dossier envoyé depuis l'application, validation dans le portail, niveau 2 affiché.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
