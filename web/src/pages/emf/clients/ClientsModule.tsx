@@ -3,7 +3,7 @@ import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-
 import { useAuth } from '../../../auth/AuthProvider';
 import { aUnRole, ROLES } from '../../../auth/roles';
 import { ChampRecherche } from '../../../components/CarteIndicateur';
-import { Champ, ChampSelect } from '../../../components/Champ';
+import { Champ, ChampCase, ChampSelect } from '../../../components/Champ';
 import { MessageModule, Onglets } from '../../../components/Onglets';
 import { formaterDateHeure, formaterFcfa } from '../../../lib/format';
 import {
@@ -25,6 +25,8 @@ import {
   type StatutDossier,
 } from '../../../services/clients';
 import { cribler, type Correspondance } from '../../../services/criblage';
+import { aDebloquer, debloquerClient, lireBlocages, type EtatBlocages } from '../../../services/deblocage';
+import { messageErreurRegistre } from '../../../services/registre';
 import { DESCRIPTION_NIVEAUX, lirePlafonds, messageErreurEcriture, type NiveauKyc, type PlafondsKyc } from '../../../services/emf';
 import { age, blocagesValidation, dureeAttente, etatPiece, MAJORITE } from '../../../services/kycControles';
 import { listerEntrees, type EntreeSurveillance } from '../../../services/listesSurveillance';
@@ -718,6 +720,157 @@ function Decision({
   );
 }
 
+// ---------- Accès à l'application : blocages et déblocage à l'agence [SEC-04] ----------
+
+const MOTIF_DATE_ISO = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const heure = (ms: number) => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+function AccesApplication({ uid }: { uid: string }) {
+  const [etat, setEtat] = useState<EtatBlocages | null | undefined>(undefined);
+  const [erreurLecture, setErreurLecture] = useState<string | null>(null);
+  const [ouvert, setOuvert] = useState(false);
+  const [piece, setPiece] = useState('');
+  const [naissance, setNaissance] = useState('');
+  const [note, setNote] = useState('');
+  const [verifie, setVerifie] = useState(false);
+  const [tentative, setTentative] = useState(false);
+  const [envoi, setEnvoi] = useState(false);
+  const { message, signaler, effacer } = useMessage();
+
+  useEffect(() => {
+    let actif = true;
+    lireBlocages(uid)
+      .then((e) => actif && setEtat(e))
+      .catch((e) => {
+        console.error(e);
+        if (!actif) return;
+        setEtat(null);
+        setErreurLecture(messageErreurRegistre(e));
+      });
+    return () => {
+      actif = false;
+    };
+  }, [uid]);
+
+  const erreurs = {
+    piece: piece.replace(/[\s-]/g, '').length < 4 ? 'Numéro de la pièce obligatoire.' : undefined,
+    naissance: MOTIF_DATE_ISO.test(naissance) ? undefined : 'Date obligatoire.',
+    verifie: verifie ? undefined : 'Confirmation obligatoire.',
+  };
+
+  async function debloquer(e: React.FormEvent) {
+    e.preventDefault();
+    setTentative(true);
+    effacer();
+    if (erreurs.piece || erreurs.naissance || erreurs.verifie) return;
+    setEnvoi(true);
+    try {
+      setEtat(await debloquerClient({ uid, numero_piece: piece, date_naissance: naissance, note: note.trim() || null }));
+      setOuvert(false);
+      setPiece('');
+      setNaissance('');
+      setNote('');
+      setVerifie(false);
+      setTentative(false);
+      signaler('ok', 'Accès débloqué. Le client peut maintenant utiliser « Mot de passe oublié » ou « Code PIN oublié » dans l’application.');
+    } catch (err) {
+      signaler('erreur', messageErreurRegistre(err));
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
+  return (
+    <div className="carte acces-application">
+      <h3>Accès à l’application</h3>
+      <MessageModule message={message} />
+      {etat === undefined && <p className="doux">Lecture des blocages…</p>}
+      {etat === null && <p className="alerte alerte-erreur">{erreurLecture ?? 'Impossible de lire l’état du compte.'}</p>}
+      {etat && (
+        <>
+          {etat.identite_bloquee ? (
+            <p className="alerte alerte-erreur">
+              <strong>Accès bloqué.</strong> {etat.maximum} vérifications d’identité ont échoué : le client ne peut plus réinitialiser seul son mot de
+              passe ni son code PIN. Débloquez-le ci-dessous, pièce d’identité originale en main.
+            </p>
+          ) : etat.echecs_identite > 0 ? (
+            <p className="alerte alerte-avertissement">
+              {etat.echecs_identite} vérification{etat.echecs_identite > 1 ? 's' : ''} d’identité échouée{etat.echecs_identite > 1 ? 's' : ''} sur{' '}
+              {etat.maximum} : au {etat.maximum}ᵉ échec, seule l’agence pourra débloquer le client.
+            </p>
+          ) : null}
+          {etat.mot_de_passe_suspendu_jusqu !== null && (
+            <p className="alerte alerte-avertissement">
+              Connexion suspendue jusqu’à {heure(etat.mot_de_passe_suspendu_jusqu)} après plusieurs mots de passe erronés.
+            </p>
+          )}
+          {etat.pin_bloque && (
+            <p className="alerte alerte-info">
+              Code PIN bloqué après plusieurs erreurs. Le client le réinitialise lui-même dans l’application (« Code PIN oublié »)
+              {etat.identite_bloquee ? ', une fois son accès débloqué.' : '.'}
+            </p>
+          )}
+          {!aDebloquer(etat) && !etat.pin_bloque && <p className="doux">Aucun blocage : le client accède normalement à l’application.</p>}
+
+          {aDebloquer(etat) && !ouvert && (
+            <button type="button" className="btn btn-primaire" onClick={() => setOuvert(true)}>
+              Débloquer l’accès
+            </button>
+          )}
+          {aDebloquer(etat) && ouvert && (
+            <form className="formulaire" onSubmit={debloquer} noValidate>
+              <ol className="etapes-deblocage">
+                <li>Demandez la pièce d’identité originale du client (pas une copie ni une photo).</li>
+                <li>Vérifiez que la photo de la pièce correspond à la personne présente.</li>
+                <li>Recopiez le numéro et la date de naissance lus sur la pièce : ils sont comparés au dossier du client.</li>
+              </ol>
+              <fieldset disabled={envoi}>
+                <div className="grille-champs">
+                  <Champ
+                    libelle="Numéro de la pièce présentée"
+                    required
+                    valeur={piece}
+                    onChange={setPiece}
+                    autoComplete="off"
+                    erreur={tentative ? erreurs.piece : undefined}
+                  />
+                  <Champ
+                    libelle="Date de naissance (sur la pièce)"
+                    required
+                    type="date"
+                    valeur={naissance}
+                    onChange={setNaissance}
+                    erreur={tentative ? erreurs.naissance : undefined}
+                  />
+                  <Champ libelle="Note (facultatif)" valeur={note} onChange={setNote} maxLength={200} placeholder="Ex. : carte d’identité, agence centrale" />
+                </div>
+                <ChampCase
+                  libelle="J’ai vérifié en personne la pièce originale et le visage du client"
+                  coche={verifie}
+                  onChange={setVerifie}
+                  aide={tentative ? erreurs.verifie : undefined}
+                />
+              </fieldset>
+              <p className="doux">
+                Le client choisira ensuite lui-même un nouveau mot de passe ou code PIN dans l’application : vous ne les connaîtrez jamais. Ce
+                déblocage est inscrit au journal d’audit.
+              </p>
+              <div className="actions-formulaire">
+                <button type="button" className="btn btn-secondaire" disabled={envoi} onClick={() => setOuvert(false)}>
+                  Annuler
+                </button>
+                <button type="submit" className="btn btn-primaire" disabled={envoi}>
+                  {envoi ? 'Déblocage…' : 'Débloquer l’accès'}
+                </button>
+              </div>
+            </form>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 // ---------- Fiche client ----------
 
 function FicheClient() {
@@ -797,6 +950,7 @@ function FicheClient() {
           )}
         </div>
       </div>
+      <AccesApplication uid={client.uid} />
       <h3>Historique des dossiers KYC</h3>
       <div className="carte carte-tableau">
         <table className="tableau">

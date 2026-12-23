@@ -106,6 +106,17 @@ export function perimetreFacturation(j: Jeton, emfDemande: string | null): { emf
   throw new AccesRefuse('Votre rôle ne donne pas accès à la facturation.');
 }
 
+/**
+ * Débloquer l'accès d'un client à l'agence (après 5 erreurs d'identité) : le gestionnaire ou la
+ * conformité de l'EMF, pour les clients de leur EMF uniquement.
+ */
+export function emfDuPersonnelClients(j: Jeton): string {
+  if (!a(j, 'GESTIONNAIRE_EMF', 'CONFORMITE_EMF') || !j.emf_id) {
+    throw new AccesRefuse('Seuls le gestionnaire et la conformité de l’EMF peuvent débloquer un client.');
+  }
+  return j.emf_id;
+}
+
 /** Enregistrer un dépôt en espèces au guichet : le gestionnaire de l'EMF, pour son EMF uniquement. */
 export function emfDuGuichet(j: Jeton): string {
   if (!a(j, 'GESTIONNAIRE_EMF') || !j.emf_id) throw new AccesRefuse('Seul le gestionnaire de l’EMF peut enregistrer un dépôt au guichet.');

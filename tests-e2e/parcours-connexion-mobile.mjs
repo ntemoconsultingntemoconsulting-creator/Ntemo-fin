@@ -90,6 +90,48 @@ verifier(/agence/.test(message(agence)), `après 5 erreurs : ${JSON.stringify(ag
 verifier(tom.uid, 'compte de Tom');
 ok('5 erreurs d’identité : même la bonne date ne suffit plus, « rendez-vous dans votre agence »');
 
+// ---------- Déblocage à l'agence ----------
+// Tom se présente avec sa pièce. Son identité a été vérifiée : le numéro présenté doit être celui
+// du dossier validé (on lui en donne un directement dans l'émulateur).
+const ecrire = (chemin, champs) =>
+  fetch(`${FIRESTORE}/${chemin}?${Object.keys(champs).map((k) => `updateMask.fieldPaths=${k}`).join('&')}`, {
+    method: 'PATCH', headers: owner, body: JSON.stringify({ fields: Object.fromEntries(Object.entries(champs).map(([k, v]) => [k, { stringValue: v }])) }),
+  });
+verifier((await ecrire(`dossiers_kyc/dossier-e2e-${tom.uid}`, { utilisateur_id: tom.uid, emf_id: 'emf-demo', numero_piece: 'CG-1990-445566', statut: 'VALIDE' })).ok, 'dossier de Tom');
+verifier((await ecrire(`utilisateurs/${tom.uid}`, { dernier_dossier_kyc: `dossier-e2e-${tom.uid}` })).ok, 'fiche de Tom');
+const personnel = async (email) => {
+  const r = await json(await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulateur`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'demo1234', returnSecureToken: true }),
+  }));
+  verifier(r.corps.idToken, `connexion de ${email}`);
+  return { uid: r.corps.localId, jeton: r.corps.idToken };
+};
+const gestionnaire = await personnel('gestionnaire@demo.local');
+const demande = { uid: tom.uid, numero_piece: 'CG 1990 445566', date_naissance: '1990-06-15', note: 'CNI originale vue au guichet' };
+const etat = await reussir(gestionnaire, 'emfEtatBlocagesClient', { uid: tom.uid });
+verifier(etat.identite_bloquee && etat.echecs_identite === 5, `état avant : ${JSON.stringify(etat)}`);
+await echouer(await personnel('valideur@demo.local'), 'emfDebloquerClient', demande, /gestionnaire et la conformité/);
+await echouer(await personnel('gestionnaire-autre@demo.local'), 'emfDebloquerClient', demande, /introuvable ou inaccessible/);
+await echouer(await personnel('gestionnaire-autre@demo.local'), 'emfEtatBlocagesClient', { uid: tom.uid }, /introuvable ou inaccessible/);
+await echouer(gestionnaire, 'emfDebloquerClient', { ...demande, date_naissance: '1990-06-16' }, /date de naissance/);
+await echouer(gestionnaire, 'emfDebloquerClient', { ...demande, numero_piece: 'CG-1990-445567' }, /dossier validé/);
+await echouer(gestionnaire, 'emfDebloquerClient', { ...demande, numero_piece: '' }, /numéro de la pièce/);
+const apres = await reussir(gestionnaire, 'emfDebloquerClient', demande);
+verifier(!apres.identite_bloquee && apres.echecs_identite === 0, `état après : ${JSON.stringify(apres)}`);
+await echouer(gestionnaire, 'emfDebloquerClient', demande, /pas bloqué/);
+const tomReinit = await appelerPublic('clientReinitialiserMotDePasse', {
+  telephone: `+24205${suffixe}7`, date_naissance: '1990-06-15', numero_piece: 'CG-1990-445566', nouveau: 'Papaye2027', turnstile: TURNSTILE,
+});
+verifier(tomReinit.resultat?.jeton, `Tom réinitialise son mot de passe : ${JSON.stringify(tomReinit)}`);
+const journalDeblocage = await json(await fetch(`${FIRESTORE}:runQuery`, {
+  method: 'POST', headers: owner,
+  body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'journal_audit' }], where: { fieldFilter: { field: { fieldPath: 'objet_id' }, op: 'EQUAL', value: { stringValue: tom.uid } } } } }),
+}));
+const entree = journalDeblocage.corps.map((x) => x.document?.fields).find((f) => f?.action?.stringValue === 'CLIENT_DEBLOQUE_AGENCE');
+verifier(entree?.acteur_id?.stringValue === gestionnaire.uid && entree.emf_id?.stringValue === 'emf-demo', `journal : ${JSON.stringify(entree)}`);
+verifier(entree.valeur_apres.mapValue.fields.piece_presentee.stringValue === '…566', 'numéro de pièce non masqué dans le journal');
+ok('déblocage à l’agence : valideur et autre EMF refusés ; date ou pièce différentes du dossier refusées ; débloqué, journalisé (pièce masquée), puis Tom réinitialise lui-même son mot de passe');
+
 // ---------- Changement du mot de passe ----------
 await echouer(session, 'clientChangerMotDePasse', { ancien: 'Mauvais123', nouveau: 'Goyave2028' }, /actuel incorrect/);
 await echouer(session, 'clientChangerMotDePasse', { ancien: 'Papaye2027', nouveau: 'court' }, /8 caractères/);

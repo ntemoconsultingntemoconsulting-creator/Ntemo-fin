@@ -96,6 +96,7 @@ class ConnexionClient {
         'ECHEC_PIN' => 'Code PIN erroné',
         'BLOCAGE' => 'Compte bloqué (codes PIN erronés)',
         'ECHEC_IDENTITE' => 'Vérification d’identité échouée',
+        'DEBLOCAGE_AGENCE' => 'Accès débloqué à l’agence',
         'BIOMETRIE_ACTIVEE' => 'Empreinte activée',
         'BIOMETRIE_DESACTIVEE' => 'Empreinte désactivée',
         'APPAREIL_DECONNECTE' => 'Appareil déconnecté à distance',

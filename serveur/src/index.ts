@@ -22,6 +22,7 @@ import {
   AccesRefuse,
   emfDuGestionnaire,
   emfDuGuichet,
+  emfDuPersonnelClients,
   emfPourAnalyseLbc,
   estAdminNtemo,
   exigerSuperAdmin,
@@ -133,16 +134,20 @@ import {
 } from './coffreClient.ts';
 import { etatCycle, tirageAuSort, type EtatCycle } from './moteurTontine.ts';
 import {
+  aDebloquer,
   cleCorrecte,
   ECHECS_MAX,
+  etatBlocages,
   empreintePin,
   FRAICHEUR_CONNEXION_SECONDES,
   lirePinSaisi,
   memePiece,
   messageEchec,
   nouvelleCleBiometrie,
+  pieceMasquee,
   pinCorrect,
   validerAppareilId,
+  validerDeblocage,
   validerPin,
 } from './securiteClient.ts';
 import { mouvementTontine, paiementsTontine, type PaiementTontine } from './tontines.ts';
@@ -1909,6 +1914,60 @@ export const clientReinitialiserPin = appel(async (req) => {
   await traceSecurite(c.uid, 'PIN_REINITIALISE', { id });
   await journalSecurite(c.uid, emfId, 'CLIENT_PIN_REINITIALISE', { appareil_id: id, etait_bloque: !!x.bloque_le });
   return etatSecurite(c.uid, id, req.auth);
+});
+
+// ---------------------------------------------------------------- Déblocage par l'agence [SEC-04]
+// Après 5 erreurs d'identité (mot de passe ou code PIN oublié), le client ne peut plus rien
+// réinitialiser seul : il se présente à son agence avec sa pièce d'identité. Le gestionnaire ou la
+// conformité de l'EMF lit les numéro et date de naissance sur la pièce ; le serveur les compare au
+// dossier, remet les compteurs à zéro et journalise. Le client refait ensuite lui-même « Mot de
+// passe oublié » ou « Code PIN oublié » : l'agence ne connaît jamais ses codes.
+
+/** Client de l'EMF de la personne connectée (sinon refus, sans dire s'il existe). */
+async function clientDeLAgence(j: Jeton, uid: unknown) {
+  const emfId = emfDuPersonnelClients(j);
+  if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) throw new HttpsError('invalid-argument', 'Client inconnu.');
+  const fiche = (await getFirestore().doc(`utilisateurs/${uid}`).get()).data();
+  if (!fiche || fiche.emf_id !== emfId) throw new HttpsError('permission-denied', 'Client introuvable ou inaccessible.');
+  return { uid, emfId, fiche };
+}
+
+/** Blocages du client, pour sa fiche dans le portail EMF. */
+export const emfEtatBlocagesClient = appel(async (req) => {
+  const { uid } = await clientDeLAgence(lireJeton(req.auth), req.data?.uid);
+  return etatBlocages((await securiteRef(uid).get()).data(), Date.now());
+});
+
+/** Déblocage à l'agence, pièce d'identité du client en main. */
+export const emfDebloquerClient = appel(async (req) => {
+  const j = lireJeton(req.auth);
+  const { uid, emfId, fiche } = await clientDeLAgence(j, req.data?.uid);
+  const d = validerDeblocage(req.data);
+  const ref = securiteRef(uid);
+  const avant = etatBlocages((await ref.get()).data(), Date.now());
+  if (!aDebloquer(avant)) throw new HttpsError('failed-precondition', 'Ce client n’est pas bloqué : il peut réinitialiser lui-même son mot de passe ou son code PIN.');
+  if (d.date_naissance !== fiche.date_naissance) {
+    throw new HttpsError('failed-precondition', 'La date de naissance de la pièce ne correspond pas au dossier du client. Déblocage refusé.');
+  }
+  // Identité déjà vérifiée : la pièce présentée doit être celle du dossier validé.
+  if (typeof fiche.dernier_dossier_kyc === 'string') {
+    const dossier = (await getFirestore().doc(`dossiers_kyc/${fiche.dernier_dossier_kyc}`).get()).data();
+    if (dossier?.numero_piece && !memePiece(d.numero_piece, dossier.numero_piece)) {
+      throw new HttpsError('failed-precondition', 'Le numéro de la pièce présentée ne correspond pas à celle du dossier validé. Déblocage refusé.');
+    }
+  }
+  await ref.set({ echecs_identite: 0, mdp_echecs: 0, mdp_bloque_jusqu: null, maj_le: FieldValue.serverTimestamp() }, { merge: true });
+  await traceSecurite(uid, 'DEBLOCAGE_AGENCE', null);
+  await journaliser(
+    j,
+    emfId,
+    'CLIENT_DEBLOQUE_AGENCE',
+    uid,
+    { piece_presentee: pieceMasquee(d.numero_piece), note: d.note },
+    'SECURITE_CLIENT',
+    { echecs_identite: avant.echecs_identite, mot_de_passe_suspendu: avant.mot_de_passe_suspendu_jusqu !== null },
+  );
+  return etatBlocages((await ref.get()).data(), Date.now());
 });
 
 export const clientActiverBiometrie = appel(async (req) => {

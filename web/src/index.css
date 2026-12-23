@@ -1489,6 +1489,27 @@ input[type='radio'] {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   gap: 1rem;
 }
+/* Fiche client (portail EMF) : blocages de l'accès à l'application et déblocage à l'agence. */
+.acces-application {
+  margin: 1rem 0 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+.acces-application > * {
+  margin: 0;
+}
+.acces-application .alerte,
+.acces-application .formulaire {
+  align-self: stretch;
+}
+.etapes-deblocage {
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
+  color: var(--texte-doux);
+  line-height: 1.6;
+}
 .carte-compte {
   border: 1px solid var(--bordure);
   border-radius: var(--rayon);

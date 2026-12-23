@@ -70,6 +70,47 @@ export function messageEchec(echecs: number): string {
   return `Code PIN incorrect. Il vous reste ${reste} essai${reste > 1 ? 's' : ''}.`;
 }
 
+/** Blocages d'un client vus par l'agence (portail EMF). */
+export interface EtatBlocages {
+  /** Erreurs de date de naissance ou de pièce (mot de passe ou code PIN oublié). */
+  echecs_identite: number;
+  /** ECHECS_MAX erreurs : le client ne peut plus rien réinitialiser seul. */
+  identite_bloquee: boolean;
+  /** Code PIN bloqué : le client le réinitialise lui-même, sauf si son identité est bloquée. */
+  pin_bloque: boolean;
+  /** Connexion suspendue après des mots de passe erronés (en millisecondes), ou null. */
+  mot_de_passe_suspendu_jusqu: number | null;
+  maximum: number;
+}
+
+export function etatBlocages(
+  s: { echecs_identite?: unknown; bloque_le?: unknown; mdp_bloque_jusqu?: unknown } | undefined,
+  maintenant: number,
+): EtatBlocages {
+  const echecs = Math.max(0, Number(s?.echecs_identite ?? 0) || 0);
+  const suspendu = typeof s?.mdp_bloque_jusqu === 'number' && s.mdp_bloque_jusqu > maintenant ? s.mdp_bloque_jusqu : null;
+  return { echecs_identite: echecs, identite_bloquee: echecs >= ECHECS_MAX, pin_bloque: !!s?.bloque_le, mot_de_passe_suspendu_jusqu: suspendu, maximum: ECHECS_MAX };
+}
+
+/** Le client a-t-il quelque chose à débloquer par l'agence ? */
+export const aDebloquer = (e: EtatBlocages) => e.echecs_identite > 0 || e.mot_de_passe_suspendu_jusqu !== null;
+
+/**
+ * Demande de déblocage saisie à l'agence, pièce d'identité du client en main : numéro et date de
+ * naissance lus sur la pièce présentée, et une note facultative.
+ */
+export function validerDeblocage(d: Record<string, unknown> | undefined): { numero_piece: string; date_naissance: string; note: string | null } {
+  const numero = typeof d?.numero_piece === 'string' ? d.numero_piece.trim() : '';
+  if (numero.replace(/[\s-]/g, '').length < 4 || numero.length > 40) throw new ErreurSecurite('Saisissez le numéro de la pièce d’identité présentée.');
+  const date = typeof d?.date_naissance === 'string' ? d.date_naissance : '';
+  if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date)) throw new ErreurSecurite('Saisissez la date de naissance lue sur la pièce.');
+  const note = typeof d?.note === 'string' && d.note.trim() ? d.note.trim().slice(0, 200) : null;
+  return { numero_piece: numero, date_naissance: date, note };
+}
+
+/** Pour le journal : seulement les 3 derniers caractères de la pièce (minimisation). */
+export const pieceMasquee = (numero: string) => `…${numero.replace(/[\s-]/g, '').toUpperCase().slice(-3)}`;
+
 /** Numéro de pièce comparé sans espaces, tirets ni casse. */
 export const memePiece = (a: unknown, b: unknown) =>
   typeof a === 'string' && typeof b === 'string' && a.replace(/[\s-]/g, '').toUpperCase() === b.replace(/[\s-]/g, '').toUpperCase() && a.trim() !== '';

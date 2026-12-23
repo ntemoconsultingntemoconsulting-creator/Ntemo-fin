@@ -75,6 +75,7 @@ export const LIBELLES_ACTIONS: Record<string, string> = {
   AVOIR_EMIS: 'Avoir émis',
   AVOIR_REGLE: 'Avoir réglé',
   DEPOT_GUICHET: 'Dépôt en espèces au guichet',
+  CLIENT_DEBLOQUE_AGENCE: 'Client débloqué à l’agence (pièce vérifiée)',
   JOURNAL_SCELLE: 'Journal : entrées scellées',
   RAPPORT_EXPORTE: 'Rapport CSV exporté',
   COMPTE_REGISTRE_OUVERT: 'Compte ouvert au registre (KYC)',
