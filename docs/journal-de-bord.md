@@ -1673,6 +1673,43 @@ L'intérieur de l'application reprend la charte des écrans de connexion : bleu 
 
 ---
 
+## Application client : les coffres (23/12/2026)
+
+- **Une couleur par catégorie** :
+
+  | Catégorie | Couleur |
+  |---|---|
+  | Maison | bleu |
+  | Études | violet |
+  | Véhicule | sarcelle |
+  | Voyage | orange |
+  | Urgence | rouge |
+  | Commerce | vert |
+  | Fête | framboise |
+  | Autre | marine |
+
+  On retrouve cette couleur dans les puces de la création, la pastille de la liste et l'en-tête du coffre. Un coffre dont l'objectif est atteint passe au vert.
+- **Liste** :
+  - total dans un en-tête vert, la couleur de l'épargne ;
+  - le nombre de coffres permis par l'offre s'affiche dans une pastille ;
+  - chaque carte indique le pourcentage de l'objectif ou « Objectif atteint ».
+- **Page d'un coffre** :
+  - en-tête en dégradé avec la catégorie, l'état (bloqué, échéance, déblocage en cours), le montant et la progression ;
+  - boutons Retirer et Ajouter en pilule.
+- **Épargne mensuelle conseillée** : quand un coffre a un objectif et une date, l'application dit combien mettre de côté chaque mois. Le calcul se fait en mois entiers du calendrier, au moins 1, arrondi à la centaine supérieure : par exemple 500 000 FCFA en 12 mois, soit 41 700 FCFA par mois. Fonction `epargneMensuelleConseillee` dans `regles.dart`.
+  - Création : le conseil se met à jour pendant la saisie.
+  - Page du coffre : le conseil n'apparaît pas pendant un déblocage en cours.
+- **Erreurs toujours visibles** :
+  - Création et page du coffre : l'erreur s'affiche juste au-dessus des boutons du bas.
+  - Ajout et retrait : l'erreur s'affiche sous le montant.
+  - Le champ montant n'a plus de cadre en trop.
+- **Corrections** :
+  - **Champ « Objectif »** : il était dans un `MergeSemantics` avec le suffixe « FCFA ». Flutter levait une assertion à la frappe, et l'arbre d'accessibilité du web restait figé (boutons introuvables pour les lecteurs d'écran). Le libellé est maintenant porté par le champ. **Même défaut, encore à corriger** : la création de tontine.
+  - **Survol des champs** (souris, web) : teinte bleutée légère au lieu du gris de Material 3, qui faisait paraître le champ désactivé.
+- **Revue visuelle** : `tests-e2e/visite-coffres.mjs` crée un coffre, y ajoute de l'argent et provoque une erreur de retrait (`captures/coffres-*.png`).
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)

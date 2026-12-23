@@ -57,4 +57,18 @@ void main() {
     expect(pourcentage(2.5), '2,5\u00a0%');
     expect(pourcentage(3), '3\u00a0%');
   });
+
+  test('épargne mensuelle conseillée pour un coffre', () {
+    final maintenant = DateTime(2026, 12, 23, 18);
+    // 12 mois : 500 000 / 12 = 41 667 → 41 700 (un jour de plus ne compte pas un mois de plus).
+    expect(epargneMensuelleConseillee(500000, DateTime(2027, 12, 23), maintenant), 41700);
+    expect(epargneMensuelleConseillee(500000, DateTime(2027, 12, 24), maintenant), 41700);
+    // 11 mois et quelques jours : 11 mois entiers.
+    expect(epargneMensuelleConseillee(110000, DateTime(2027, 12, 10), maintenant), 10000);
+    // Moins d'un mois : tout le reste en une fois.
+    expect(epargneMensuelleConseillee(20000, DateTime(2027, 1, 5), maintenant), 20000);
+    expect(epargneMensuelleConseillee(0, DateTime(2027, 12, 23), maintenant), isNull, reason: 'objectif atteint');
+    expect(epargneMensuelleConseillee(10000, DateTime(2026, 12, 23), maintenant), isNull, reason: 'date du jour');
+    expect(epargneMensuelleConseillee(10000, DateTime(2026, 1, 1), maintenant), isNull, reason: 'date dépassée');
+  });
 }

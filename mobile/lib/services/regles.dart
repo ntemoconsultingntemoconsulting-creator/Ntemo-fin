@@ -117,3 +117,17 @@ int? montantSaisi(String texte) {
 
 /// Pourcentage affiché : « 2,5 % », « 3 % ».
 String pourcentage(double p) => '${p == p.roundToDouble() ? p.toInt() : p.toString().replaceAll('.', ',')} %';
+
+/// Épargne mensuelle conseillée pour atteindre [reste] FCFA d'ici [cible] :
+/// reste ÷ nombre de mois entiers du calendrier restants (au moins 1), arrondi à la centaine supérieure.
+/// Null si rien ne reste à épargner ou si la date est dépassée.
+int? epargneMensuelleConseillee(int reste, DateTime cible, DateTime maintenant) {
+  if (reste <= 0) return null;
+  final jour = DateTime(maintenant.year, maintenant.month, maintenant.day);
+  if (!DateTime(cible.year, cible.month, cible.day).isAfter(jour)) return null;
+  var mois = (cible.year - jour.year) * 12 + cible.month - jour.month;
+  if (cible.day < jour.day) mois--;
+  mois = mois.clamp(1, 1200);
+  final brut = (reste / mois).ceil();
+  return ((brut + 99) ~/ 100) * 100;
+}

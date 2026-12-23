@@ -73,6 +73,8 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white,
+        // Survol (souris, web) : une teinte bleutée légère plutôt que le gris de Material 3.
+        hoverColor: const Color(0xFFF7F9FE),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),

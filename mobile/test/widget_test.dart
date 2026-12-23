@@ -415,6 +415,20 @@ void main() {
     expect(find.text('Annuler le déblocage'), findsOneWidget);
   });
 
+  testWidgets('coffre avec objectif et date : progression et épargne mensuelle conseillée', (tester) async {
+    final n = DateTime.now();
+    final etudes = CoffreClient(
+      id: 'k3', nom: 'Études', categorie: 'ETUDES', objectif: 120000, dateCible: DateTime(n.year + 2, n.month, n.day), bloque: false, libre: true, solde: 30000,
+    );
+    await tester.pumpWidget(_app(const CoffreScreen(coffreId: 'k3'), fiche: _ouvert, compte: _avecCoffres([etudes])));
+    expect(find.text('25 %'), findsOneWidget);
+    // 90 000 FCFA restants sur 24 mois : 3 750 → 3 800 FCFA par mois.
+    expect(find.textContaining('${fcfa(3800)} par mois', findRichText: true), findsOneWidget);
+    // Sans date, pas de conseil.
+    await tester.pumpWidget(_app(const CoffreScreen(coffreId: 'k2'), fiche: _ouvert, compte: _avecCoffres([_voyage])));
+    expect(find.textContaining('par mois', findRichText: true), findsNothing);
+  });
+
   testWidgets('nouveau coffre : un coffre bloqué exige une date', (tester) async {
     await tester.pumpWidget(_app(const NouveauCoffreScreen(), fiche: _ouvert, compte: _avecCoffres([])));
     await tester.enterText(find.byKey(const Key('champ-nom-coffre')), 'Terrain');

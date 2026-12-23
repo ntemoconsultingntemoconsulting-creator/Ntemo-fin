@@ -6,8 +6,9 @@ import '../../core/widgets/app_widgets.dart';
 import '../../models/argent.dart';
 import '../../services/argent_client.dart';
 import '../../services/client_service.dart';
-import '../security/clavier_pin.dart';
 import '../../services/regles.dart';
+import '../security/clavier_pin.dart';
+import 'coffre_carte.dart';
 
 /// Ajouter de l'argent à un coffre (depuis l'épargne) ou en retirer (vers l'épargne), en trois temps :
 /// le montant, le récapitulatif, le résultat. Un retrait d'un coffre bloqué avant sa date est un
@@ -107,9 +108,22 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
       title: titre,
       bottom: appButton('Continuer', onPressed: () => _continuer(c, k)),
       children: [
-        appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(_ajout ? 'Épargne disponible' : 'Dans le coffre « ${k.nom} »', style: const TextStyle(color: AppColors.muted, fontSize: 11)),
-          Text(fcfa(maxi), style: const TextStyle(color: AppColors.navy, fontSize: 24, fontWeight: FontWeight.w800)),
+        appCard(Row(children: [
+          _ajout
+              ? Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(14)),
+                  child: const Icon(Icons.account_balance_wallet_outlined, color: AppColors.blue, size: 22),
+                )
+              : PastilleCoffre(categorie: k.categorie),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_ajout ? 'Épargne disponible' : 'Dans le coffre « ${k.nom} »', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+              Text(fcfa(maxi), style: const TextStyle(color: AppColors.ink, fontSize: 22, fontWeight: FontWeight.w800)),
+            ]),
+          ),
         ])),
         sectionTitle(_ajout ? 'Montant à mettre de côté' : 'Montant à retirer'),
         appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -121,7 +135,15 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(9)],
               style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.navy),
-              decoration: const InputDecoration(border: InputBorder.none, hintText: '0', suffixText: 'FCFA'),
+              decoration: const InputDecoration(
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(vertical: 4),
+                hintText: '0',
+                suffixText: 'FCFA',
+              ),
             ),
           ),
           Wrap(spacing: 8, children: [
@@ -131,6 +153,7 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
           ]),
         ])),
         vGap(8),
+        appErreur(_erreur),
         Text(
           _ajout
               ? 'L’argent passe de votre épargne au coffre, sans frais. Il reste détenu par votre établissement.'
@@ -140,8 +163,6 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
                   : 'L’argent revient sur votre épargne tout de suite, sans frais.',
           style: const TextStyle(color: AppColors.muted, fontSize: 11),
         ),
-        vGap(12),
-        appErreur(_erreur),
       ],
     );
   }
@@ -155,6 +176,7 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
     return AppScrollPage(
       title: titre,
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
+        appErreur(_erreur),
         appButton(_occupe ? 'Envoi…' : (anticipe ? 'Demander le déblocage' : 'Confirmer'), onPressed: _occupe ? null : _confirmer),
         TextButton(onPressed: _occupe ? null : () => setState(() => _etape = _Etape.saisie), child: const Text('Modifier le montant')),
       ]),
@@ -184,11 +206,9 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
                   : 'Le déblocage est immédiat.',
               style: const TextStyle(fontSize: 12),
             ),
-            color: const Color(0xFFEAF0F8),
+            color: AppColors.bleuClair,
           ),
         ],
-        vGap(12),
-        appErreur(_erreur),
       ],
     );
   }
@@ -204,7 +224,7 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
             ? (Icons.hourglass_top, 'Déblocage demandé',
                 '${fcfa(net)} seront versés sur votre épargne le ${dispo == null ? '' : jourLisible(dispo)}. Vous pouvez annuler d’ici là.')
             : (Icons.check_circle, 'Retrait effectué', '${fcfa(net)} sont revenus sur votre épargne.');
-    final couleur = enDelai ? AppColors.blue : const Color(0xFF14743F);
+    final couleur = enDelai ? AppColors.blue : vertReussite;
     return AppScrollPage(
       title: titre,
       bottom: appButton('Terminé', onPressed: () => Navigator.of(context).pop()),

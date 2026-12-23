@@ -103,6 +103,53 @@ Widget appButton(String text, {VoidCallback? onPressed}) => SizedBox(
   ),
 );
 
+/// Bouton secondaire : contour en pilule, même hauteur que [appButton].
+Widget appButtonContour(String text, {VoidCallback? onPressed, IconData? icone}) => SizedBox(
+  width: double.infinity,
+  height: 54,
+  child: icone == null
+      ? OutlinedButton(onPressed: onPressed, child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)))
+      : OutlinedButton.icon(
+          onPressed: onPressed,
+          icon: Icon(icone, size: 20),
+          label: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        ),
+);
+
+/// Carte d'en-tête dans le dégradé de la marque, avec des cercles décoratifs.
+class CarteDegrade extends StatelessWidget {
+  final Widget child;
+  final List<Color> couleurs;
+  const CarteDegrade({
+    super.key,
+    required this.child,
+    this.couleurs = const [AppColors.navy, AppColors.blue, Color(0xFF1C6FE0)],
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(24),
+      gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: couleurs),
+      boxShadow: [BoxShadow(color: couleurs.last.withValues(alpha: .2), blurRadius: 24, offset: const Offset(0, 10))],
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Stack(
+      children: [
+        Positioned(right: -40, top: -50, child: _cercle(150, .07)),
+        Positioned(right: 40, bottom: -70, child: _cercle(130, .05)),
+        Padding(padding: const EdgeInsets.fromLTRB(20, 20, 20, 18), child: child),
+      ],
+    ),
+  );
+
+  static Widget _cercle(double taille, double opacite) => Container(
+    width: taille,
+    height: taille,
+    decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: opacite)),
+  );
+}
+
 Widget appPill(String text, {
   Color color = AppColors.green,
   Color? background,
@@ -243,6 +290,7 @@ InputDecoration appInputDecoration(String hint) => InputDecoration(
       counterText: '',
       filled: true,
       fillColor: Colors.white,
+      hoverColor: const Color(0xFFF7F9FE),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),

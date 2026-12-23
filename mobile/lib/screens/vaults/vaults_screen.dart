@@ -47,16 +47,33 @@ class VaultsScreen extends StatelessWidget {
       onRefresh: argent.rafraichir,
       bottom: c.peutCreerCoffre ? appButton('Nouveau coffre', onPressed: () => ouvrir(const NouveauCoffreScreen())) : null,
       children: [
-        appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Total dans les coffres', style: TextStyle(color: AppColors.muted, fontSize: 12)),
-          Text(fcfa(c.coffres), style: const TextStyle(color: AppColors.navy, fontSize: 26, fontWeight: FontWeight.w800)),
-          Text(
-            limite == null
-                ? '${c.listeCoffres.length} coffre${c.listeCoffres.length > 1 ? 's' : ''}'
-                : '${c.listeCoffres.length} coffre${c.listeCoffres.length > 1 ? 's' : ''} sur $limite permis par votre offre',
-            style: const TextStyle(color: AppColors.muted, fontSize: 11),
-          ),
-        ])),
+        CarteDegrade(
+          couleurs: degradeCoffres,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Row(children: [
+              Icon(Icons.savings_outlined, color: Colors.white70, size: 18),
+              SizedBox(width: 6),
+              Text('Total dans les coffres', style: TextStyle(color: Colors.white70, fontSize: 13)),
+            ]),
+            vGap(4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(fcfa(c.coffres), style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+            ),
+            vGap(12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: .16), borderRadius: BorderRadius.circular(20)),
+              child: Text(
+                limite == null
+                    ? '${c.listeCoffres.length} coffre${c.listeCoffres.length > 1 ? 's' : ''}'
+                    : '${c.listeCoffres.length} coffre${c.listeCoffres.length > 1 ? 's' : ''} sur $limite permis par votre offre',
+                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ]),
+        ),
         sectionTitle('Mes objectifs'),
         if (c.listeCoffres.isEmpty)
           appCard(const EmptyState(

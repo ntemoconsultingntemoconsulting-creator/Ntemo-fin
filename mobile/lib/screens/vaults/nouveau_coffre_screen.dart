@@ -83,7 +83,11 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
     final cond = ArgentPortee.of(context).compte?.conditionsCoffres ?? const ConditionsCoffres();
     return AppScrollPage(
       title: 'Nouveau coffre',
-      bottom: appButton(_occupe ? 'Création…' : 'Créer le coffre', onPressed: _occupe ? null : _creer),
+      // L'erreur juste au-dessus du bouton : toujours visible, même en bas d'un long formulaire.
+      bottom: Column(mainAxisSize: MainAxisSize.min, children: [
+        appErreur(_erreur),
+        appButton(_occupe ? 'Création…' : 'Créer le coffre', onPressed: _occupe ? null : _creer),
+      ]),
       children: [
         Form(
           key: _form,
@@ -98,11 +102,17 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
               validator: (v) => (v ?? '').trim().length < 2 ? 'Donnez un nom au coffre (2 caractères au moins).' : null,
             ),
             appLabel('Catégorie'),
-            Wrap(spacing: 8, runSpacing: 4, children: [
+            Wrap(spacing: 8, runSpacing: 8, children: [
               for (final e in categoriesCoffre.entries)
                 ChoiceChip(
-                  avatar: Icon(iconeCoffre(e.key), size: 16),
+                  avatar: Icon(iconeCoffre(e.key), size: 16, color: couleurCoffre(e.key)),
                   label: Text(e.value),
+                  selectedColor: couleurCoffre(e.key).withValues(alpha: .12),
+                  side: BorderSide(color: _categorie == e.key ? couleurCoffre(e.key) : AppColors.line),
+                  labelStyle: TextStyle(
+                    color: _categorie == e.key ? couleurCoffre(e.key) : AppColors.ink,
+                    fontWeight: _categorie == e.key ? FontWeight.w700 : FontWeight.w500,
+                  ),
                   selected: _categorie == e.key,
                   showCheckmark: false,
                   onSelected: (_) => setState(() => _categorie = e.key),
@@ -111,10 +121,14 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
             vGap(14),
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: MergeSemantics(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  appLabel('Objectif (facultatif)'),
-                  TextFormField(
+              // Pas de MergeSemantics : le suffixe « FCFA » a son propre nœud, qui ne se fusionne pas
+              // (assertion de Flutter à la saisie, arbre d'accessibilité figé sur le web). Le libellé
+              // est donc porté par le champ lui-même.
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  ExcludeSemantics(child: appLabel('Objectif (facultatif)')),
+                  Semantics(
+                    label: 'Objectif (facultatif), en FCFA',
+                    child: TextFormField(
                     key: const Key('champ-objectif'),
                     controller: _objectif,
                     keyboardType: TextInputType.number,
@@ -126,8 +140,8 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
                       return m == null || m < 1000 || m > 1000000000 ? 'Entre 1 000 et 1 000 000 000 FCFA.' : null;
                     },
                   ),
+                  ),
                 ]),
-              ),
             ),
             appLabel(_bloque ? 'Date de déblocage' : 'Date visée (facultative)'),
             appCard(
@@ -140,6 +154,36 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
                 TextButton(onPressed: _choisirDate, child: Text(_date == null ? 'Choisir' : 'Changer')),
               ]),
               padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+            ),
+            // Seul l'encadré du conseil suit la saisie de l'objectif (pas tout le formulaire).
+            ListenableBuilder(
+              listenable: _objectif,
+              builder: (context, _) {
+                final objectif = montantSaisi(_objectif.text);
+                final conseil = objectif == null || objectif < 1000 || _date == null
+                    ? null
+                    : epargneMensuelleConseillee(objectif, _date!, DateTime.now());
+                if (conseil == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: appCard(
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Icon(Icons.tips_and_updates_outlined, color: AppColors.blue, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(style: const TextStyle(fontSize: 13, color: AppColors.ink, height: 1.4), children: [
+                            const TextSpan(text: 'Soit environ '),
+                            TextSpan(text: '${fcfa(conseil)} par mois', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
+                            TextSpan(text: ' à mettre de côté d’ici le ${jourLisible(_date!)}.'),
+                          ]),
+                        ),
+                      ),
+                    ]),
+                    color: AppColors.bleuClair,
+                  ),
+                );
+              },
             ),
             vGap(12),
             appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -168,8 +212,6 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
                 style: const TextStyle(fontSize: 11, color: AppColors.muted),
               ),
             ])),
-            vGap(12),
-            appErreur(_erreur),
           ]),
         ),
       ],
