@@ -601,46 +601,8 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
     ),
   ];
 
-  /// Champ de date : même allure que les champs de saisie (blanc, bordure fine, icône de calendrier).
-  /// Le libellé annoncé commence par la valeur affichée (« Choisir » ou la date).
-  Widget _date(String libelle, DateTime? valeur, VoidCallback choisir, {String vide = 'Choisir'}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      ExcludeSemantics(child: appLabel(libelle)),
-      Semantics(
-        button: true,
-        label: '${valeur == null ? vide : jourLisible(valeur)}, $libelle',
-        excludeSemantics: true,
-        onTap: _occupe ? null : choisir,
-        child: Material(
-          color: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: AppColors.line)),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: _occupe ? null : choisir,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      valeur == null ? vide : jourLisible(valeur),
-                      style: TextStyle(
-                        fontSize: 15,
-                        color: valeur == null ? const Color(0xFF98A2B3) : AppColors.ink,
-                        fontWeight: valeur == null ? FontWeight.w400 : FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const Icon(Icons.calendar_today_outlined, size: 18, color: AppColors.blue),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ],
-  );
+  Widget _date(String libelle, DateTime? valeur, VoidCallback choisir, {String vide = 'Choisir'}) =>
+      ChampDate(libelle: libelle, valeur: valeur, onTap: _occupe ? null : choisir, vide: vide);
 
   Widget _photo(String type) {
     final f = _photos[type];

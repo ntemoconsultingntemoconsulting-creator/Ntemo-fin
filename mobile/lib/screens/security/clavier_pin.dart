@@ -66,7 +66,8 @@ class _ClavierPinState extends State<ClavierPin> {
   Widget _touche(String c) => _Touche(
         semantique: c,
         onTap: () => _taper(c),
-        child: Text(c, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: AppColors.navy)),
+        rond: true,
+        child: Text(c, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: AppColors.ink)),
       );
 
   Widget ligne(List<String> l) => Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: l.map(_touche).toList());
@@ -82,14 +83,16 @@ class _ClavierPinState extends State<ClavierPin> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(
             points,
-            (i) => Container(
-              width: 16,
-              height: 16,
-              margin: const EdgeInsets.symmetric(horizontal: 8),
+            // Point plein et un peu plus gros quand le chiffre est saisi ; rouge après une erreur.
+            (i) => AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              width: i < _saisie.length ? 18 : 16,
+              height: i < _saisie.length ? 18 : 16,
+              margin: const EdgeInsets.symmetric(horizontal: 9),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: i < _saisie.length ? AppColors.navy : Colors.transparent,
-                border: Border.all(color: AppColors.navy, width: 2),
+                color: i < _saisie.length ? AppColors.blue : Colors.white,
+                border: Border.all(color: erreur != null && _saisie.isEmpty ? AppColors.rouge : (i < _saisie.length ? AppColors.blue : const Color(0xFFB9C6E4)), width: 2),
               ),
             ),
           ),
@@ -97,20 +100,33 @@ class _ClavierPinState extends State<ClavierPin> {
       ),
       const SizedBox(height: 16),
       SizedBox(
-        height: 48,
+        height: 44,
         child: _occupe
             ? const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)))
             : erreur == null
                 ? null
-                : Text(erreur, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF8C1D18), fontSize: 12)),
+                : Semantics(
+                    liveRegion: true,
+                    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      const Icon(Icons.error_outline_rounded, color: AppColors.rouge, size: 18),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(erreur, textAlign: TextAlign.center,
+                            style: const TextStyle(color: AppColors.rouge, fontSize: 13, fontWeight: FontWeight.w600)),
+                      ),
+                    ]),
+                  ),
       ),
       ligne(['1', '2', '3']),
+      const SizedBox(height: 6),
       ligne(['4', '5', '6']),
+      const SizedBox(height: 6),
       ligne(['7', '8', '9']),
+      const SizedBox(height: 6),
       Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-        SizedBox(width: 72, height: 64, child: widget.toucheSupplementaire),
+        SizedBox(width: 72, height: 66, child: widget.toucheSupplementaire),
         _touche('0'),
-        _Touche(semantique: 'Effacer', onTap: _effacer, child: const Icon(Icons.backspace_outlined, color: AppColors.navy)),
+        _Touche(semantique: 'Effacer', onTap: _effacer, child: const Icon(Icons.backspace_outlined, color: AppColors.muted)),
       ]),
       if (widget.longueur == null) ...[
         const SizedBox(height: 12),
@@ -124,7 +140,9 @@ class _Touche extends StatelessWidget {
   final String semantique;
   final VoidCallback onTap;
   final Widget child;
-  const _Touche({required this.semantique, required this.onTap, required this.child});
+  /// Chiffre : rond blanc bordé. Effacer : sans fond.
+  final bool rond;
+  const _Touche({required this.semantique, required this.onTap, required this.child, this.rond = false});
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -134,9 +152,13 @@ class _Touche extends StatelessWidget {
         onTap: onTap,
         excludeSemantics: true,
         child: SizedBox(
-          width: 72,
-          height: 64,
-          child: InkWell(borderRadius: BorderRadius.circular(32), onTap: onTap, child: Center(child: child)),
+          width: 66,
+          height: 66,
+          child: Material(
+            color: rond ? Colors.white : Colors.transparent,
+            shape: CircleBorder(side: rond ? const BorderSide(color: AppColors.line) : BorderSide.none),
+            child: InkWell(customBorder: const CircleBorder(), splashColor: AppColors.bleuClair, onTap: onTap, child: Center(child: child)),
+          ),
         ),
       );
 }
@@ -162,14 +184,14 @@ class _ChoixPinState extends State<ChoixPin> {
     final confirmation = _premier != null;
     return Column(mainAxisSize: MainAxisSize.min, children: [
       Text(confirmation ? 'Confirmez votre code PIN' : widget.titre,
-          textAlign: TextAlign.center, style: const TextStyle(color: AppColors.navy, fontSize: 18, fontWeight: FontWeight.w800)),
+          textAlign: TextAlign.center, style: const TextStyle(color: AppColors.ink, fontSize: 20, fontWeight: FontWeight.w800)),
       const SizedBox(height: 6),
       Text(
         confirmation ? 'Saisissez-le une seconde fois.' : 'Il vous sera demandé à l’ouverture de l’application et avant chaque retrait ou paiement.',
         textAlign: TextAlign.center,
-        style: const TextStyle(color: AppColors.muted, fontSize: 12),
+        style: const TextStyle(color: AppColors.muted, fontSize: 13, height: 1.35),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 14),
       if (!confirmation)
         Wrap(spacing: 8, children: [
           for (final n in const [4, 6])
@@ -182,7 +204,7 @@ class _ChoixPinState extends State<ChoixPin> {
               }),
             ),
         ]),
-      const SizedBox(height: 12),
+      const SizedBox(height: 18),
       ClavierPin(
         key: ValueKey('choix-$confirmation-$_longueur'),
         longueur: _longueur,
@@ -229,15 +251,23 @@ Future<PreuvePin?> demanderPin(BuildContext context, {required String titre, Str
     isScrollControlled: true,
     showDragHandle: true,
     builder: (c) => SafeArea(
-      child: Padding(
+      // Défilable : le pavé tient aussi sur les petits écrans.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(titre, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.navy, fontSize: 17, fontWeight: FontWeight.w800)),
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(16)),
+            child: const Icon(Icons.lock_outline_rounded, color: AppColors.blue),
+          ),
+          const SizedBox(height: 10),
+          Text(titre, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.ink, fontSize: 18, fontWeight: FontWeight.w800)),
           if (detail != null) ...[
             const SizedBox(height: 4),
-            Text(detail, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+            Text(detail, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
           ],
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           ClavierPin(
             longueur: longueur,
             surValider: (pin) async {

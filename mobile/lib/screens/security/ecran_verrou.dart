@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../services/client_service.dart';
-import '../../services/regles.dart';
 import '../../services/session.dart';
 import '../../services/verrou.dart';
 import 'clavier_pin.dart';
@@ -25,7 +24,7 @@ class EcranVerrou extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.cloud_off_outlined, size: 48, color: AppColors.muted),
             const SizedBox(height: 12),
-            Text(v.erreur ?? 'Erreur', textAlign: TextAlign.center, style: const TextStyle(color: AppColors.navy)),
+            Text(v.erreur ?? 'Erreur', textAlign: TextAlign.center, style: const TextStyle(color: AppColors.ink, fontSize: 14)),
             const SizedBox(height: 16),
             appButton('Réessayer', onPressed: v.demarrer),
             TextButton(onPressed: ClientService.instance.deconnecter, child: const Text('Se déconnecter')),
@@ -44,6 +43,28 @@ Future<String?> _essayer(Future<void> Function() action) async {
   } on ErreurApp catch (e) {
     return e.message;
   }
+}
+
+/// Pastille en tête des écrans du verrou : dégradé de la marque, ou rouge pour une alerte.
+class _Pastille extends StatelessWidget {
+  final IconData icone;
+  final bool alerte;
+  const _Pastille(this.icone, {this.alerte = false});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 64,
+        height: 64,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: alerte ? const [Color(0xFF7A1A14), AppColors.rouge] : const [AppColors.navy, AppColors.blue],
+          ),
+          boxShadow: [BoxShadow(color: (alerte ? AppColors.rouge : AppColors.blue).withValues(alpha: .25), blurRadius: 18, offset: const Offset(0, 8))],
+        ),
+        child: Icon(icone, color: Colors.white, size: 30),
+      );
 }
 
 class _Cadre extends StatelessWidget {
@@ -88,18 +109,18 @@ class _SaisiePinState extends State<_SaisiePin> {
     final prenom = s.etat == EtatSession.pret ? s.fiche.prenoms.split(' ').first : '';
     return _Cadre(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const CircleAvatar(radius: 28, backgroundColor: Color(0xFFE8EEF9), child: Icon(Icons.lock_outline, color: AppColors.navy)),
-        const SizedBox(height: 12),
-        Text(prenom.isEmpty ? 'Bonjour' : 'Bonjour $prenom', style: const TextStyle(color: AppColors.navy, fontSize: 20, fontWeight: FontWeight.w800)),
+        const _Pastille(Icons.lock_outline_rounded),
+        const SizedBox(height: 16),
+        Text(prenom.isEmpty ? 'Bonjour' : 'Bonjour $prenom', style: const TextStyle(color: AppColors.ink, fontSize: 22, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
-        const Text('Saisissez votre code PIN', style: TextStyle(color: AppColors.muted, fontSize: 13)),
-        const SizedBox(height: 20),
+        const Text('Saisissez votre code PIN', style: TextStyle(color: AppColors.muted, fontSize: 14)),
+        const SizedBox(height: 24),
         ClavierPin(
           longueur: v.longueurPin,
           erreur: _erreur,
           surValider: v.saisirPin,
           toucheSupplementaire: v.biometriePrete
-              ? IconButton(tooltip: 'Utiliser l’empreinte', onPressed: _biometrie, icon: const Icon(Icons.fingerprint, size: 32, color: AppColors.navy))
+              ? IconButton(tooltip: 'Utiliser l’empreinte', onPressed: _biometrie, icon: const Icon(Icons.fingerprint, size: 34, color: AppColors.blue))
               : null,
         ),
         const SizedBox(height: 8),
@@ -118,14 +139,10 @@ class _Reconnexion extends StatelessWidget {
     final bloque = v.securite?.bloque == true;
     return _Cadre(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        CircleAvatar(
-          radius: 28,
-          backgroundColor: const Color(0xFFFDECEC),
-          child: Icon(bloque ? Icons.lock_person_outlined : Icons.login, color: const Color(0xFFB3261E)),
-        ),
-        const SizedBox(height: 12),
+        _Pastille(bloque ? Icons.lock_person_outlined : Icons.login_rounded, alerte: bloque),
+        const SizedBox(height: 16),
         Text(bloque ? 'Compte bloqué' : 'Reconnexion nécessaire',
-            style: const TextStyle(color: AppColors.navy, fontSize: 20, fontWeight: FontWeight.w800)),
+            style: const TextStyle(color: AppColors.ink, fontSize: 22, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
         Text(
           bloque
@@ -133,9 +150,9 @@ class _Reconnexion extends StatelessWidget {
                   'Pour choisir un nouveau code, reconnectez-vous (mot de passe ou Google), puis confirmez votre identité.'
               : 'Pour choisir un nouveau code PIN, reconnectez-vous (mot de passe ou Google), puis confirmez votre identité.',
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.muted, fontSize: 13),
+          style: const TextStyle(color: AppColors.muted, fontSize: 14, height: 1.4),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         appButton('Me reconnecter', onPressed: v.reconnecter),
         if (!bloque) TextButton(onPressed: v.annulerReinitialisation, child: const Text('J’ai retrouvé mon code')),
       ]),
@@ -205,22 +222,19 @@ class _ReinitialisationState extends State<_Reinitialisation> {
     }
     return _Cadre(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        const Text('Confirmez votre identité', textAlign: TextAlign.center, style: TextStyle(color: AppColors.navy, fontSize: 20, fontWeight: FontWeight.w800)),
+        const Center(child: _Pastille(Icons.verified_user_outlined)),
+        const SizedBox(height: 16),
+        const Text('Confirmez votre identité', textAlign: TextAlign.center, style: TextStyle(color: AppColors.ink, fontSize: 22, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
         Text(
           avecPiece
               ? 'Indiquez votre date de naissance et le numéro de la pièce d’identité de votre dossier.'
               : 'Indiquez votre date de naissance, telle que donnée à l’inscription.',
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.muted, fontSize: 13),
+          style: const TextStyle(color: AppColors.muted, fontSize: 14, height: 1.4),
         ),
         const SizedBox(height: 20),
-        appLabel('Date de naissance'),
-        OutlinedButton.icon(
-          onPressed: _choisirDate,
-          icon: const Icon(Icons.cake_outlined),
-          label: Text(_naissance == null ? 'Choisir la date' : jourLisible(_naissance!)),
-        ),
+        ChampDate(libelle: 'Date de naissance', valeur: _naissance, onTap: _choisirDate, vide: 'Choisir la date'),
         const SizedBox(height: 12),
         if (avecPiece) appTextField('Numéro de la pièce d’identité', controller: _piece, capitalization: TextCapitalization.characters, maxLength: 40),
         appErreur(_erreur),

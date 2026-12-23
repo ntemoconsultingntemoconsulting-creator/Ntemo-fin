@@ -323,3 +323,58 @@ Widget appErreur(String? message) => message == null
           Expanded(child: Text(message, style: const TextStyle(color: Color(0xFF8C1D18), fontSize: 12))),
         ]),
       );
+
+/// Champ de date : même allure que les champs de saisie (blanc, bordure fine, icône de calendrier).
+/// Le lecteur d'écran annonce la valeur affichée (« Choisir » ou la date), puis le libellé.
+class ChampDate extends StatelessWidget {
+  final String libelle;
+  final DateTime? valeur;
+  final VoidCallback? onTap;
+  final String vide;
+  const ChampDate({super.key, required this.libelle, required this.valeur, required this.onTap, this.vide = 'Choisir'});
+
+  static String _lisible(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  @override
+  Widget build(BuildContext context) {
+    final texte = valeur == null ? vide : _lisible(valeur!);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(child: appLabel(libelle)),
+        Semantics(
+          button: true,
+          label: '$texte, $libelle',
+          excludeSemantics: true,
+          onTap: onTap,
+          child: Material(
+            color: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: AppColors.line)),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        texte,
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: valeur == null ? const Color(0xFF98A2B3) : AppColors.ink,
+                          fontWeight: valeur == null ? FontWeight.w400 : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const Icon(Icons.calendar_today_outlined, size: 18, color: AppColors.blue),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

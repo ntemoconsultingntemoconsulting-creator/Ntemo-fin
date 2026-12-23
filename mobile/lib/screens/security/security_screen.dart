@@ -101,25 +101,44 @@ class _SecurityScreenState extends State<SecurityScreen> {
       title: 'Sécurité du compte',
       onRefresh: _charger,
       children: [
-        appCard(Row(children: [
-          const CircleAvatar(backgroundColor: Color(0xFFE5F5EC), child: Icon(Icons.shield_outlined, color: AppColors.green)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Compte protégé', style: TextStyle(color: AppColors.navy, fontWeight: FontWeight.w800)),
-              Text(
-                'Code PIN à ${s.etat.pinLongueur ?? 4} chiffres${biometrie ? ' et empreinte' : ''}. '
-                'Demandé à l’ouverture, après 5 minutes d’inactivité et avant chaque retrait ou paiement.',
-                style: const TextStyle(color: AppColors.muted, fontSize: 11),
-              ),
-            ]),
-          ),
-        ])),
+        CarteDegrade(
+          couleurs: const [Color(0xFF0B5E1F), AppColors.green, Color(0xFF2E9E3A)],
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(14)),
+              child: const Icon(Icons.verified_user_outlined, color: Colors.white, size: 24),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Compte protégé', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                vGap(4),
+                Text(
+                  'Code PIN à ${s.etat.pinLongueur ?? 4} chiffres${biometrie ? ' et empreinte' : ''}. '
+                  'Demandé à l’ouverture, après 5 minutes d’inactivité et avant chaque retrait ou paiement.',
+                  style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.35),
+                ),
+              ]),
+            ),
+          ]),
+        ),
         vGap(),
         if (_succes != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Text(_succes!, style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w600, fontSize: 12)),
+            child: Semantics(
+              liveRegion: true,
+              child: appCard(
+                Row(children: [
+                  const Icon(Icons.check_circle_outline, color: AppColors.green, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(_succes!, style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w700, fontSize: 13))),
+                ]),
+                color: AppColors.vertClair,
+              ),
+            ),
           ),
         appErreur(_erreur),
         sectionTitle('Méthodes de sécurité'),

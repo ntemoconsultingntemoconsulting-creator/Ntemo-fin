@@ -1776,6 +1776,28 @@ L'intérieur de l'application reprend la charte des écrans de connexion : bleu 
 
 ---
 
+## Application client : sécurité et code PIN (23/12/2026)
+
+- **Pavé du code PIN** (verrouillage, création du code, confirmation d'un retrait ou d'un paiement) :
+  - touches rondes, blanches et bordées, au lieu de chiffres sans forme ;
+  - les points se remplissent en bleu à chaque chiffre, et passent au rouge après un code refusé ;
+  - le message d'erreur est accompagné d'une icône et annoncé par le lecteur d'écran.
+  - Le pavé tient sur un écran de 600 points de haut (petits téléphones). La feuille de confirmation peut défiler.
+- **Écrans du verrou** :
+  - pastille en dégradé de la marque : cadenas, identité, reconnexion ;
+  - pastille rouge quand le compte est bloqué.
+- **Code PIN oublié** : la date de naissance est saisie dans le même champ de date que la vérification d'identité (`ChampDate`, désormais partagé dans `app_widgets.dart`).
+- **Sécurité du compte** :
+  - en-tête vert « Compte protégé » ;
+  - messages de réussite (empreinte activée, appareil déconnecté…) dans un bandeau vert.
+- **Vérification** : les parcours restent conformes :
+  - `parcours-connexion-mobile.mjs` : connexion, erreurs, pause, code oublié, déblocage à l'agence ;
+  - `parcours-app-mobile.mjs` : création du code PIN ;
+  - `parcours-tontines-app.mjs` : paiement avec code PIN ;
+  - `visite-app.mjs`.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)
