@@ -87,34 +87,59 @@ class _CollectesScreenState extends State<CollectesScreen> {
       );
     }
     final aDecider = l.fold<int>(0, (n, c) => n + c.aDecider.length);
+    final geres = l.where((c) => c.responsable).length;
+    final dons = l.fold<int>(0, (n, c) => n + c.mesContributions);
     return AppScrollPage(
       title: titre,
       onRefresh: _charger,
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: () => _ouvrir(const ContribuerScreen()),
-            icon: const Icon(Icons.vpn_key_outlined, size: 18),
-            label: const Text('Contribuer avec un code'),
-            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          ),
-        ),
-        vGap(8),
+        appButtonContour('Contribuer avec un code', icone: Icons.vpn_key_outlined, onPressed: () => _ouvrir(const ContribuerScreen())),
+        vGap(10),
         appButton('Créer une collecte', onPressed: () => _ouvrir(const NouvelleCollecteScreen())),
       ]),
       children: [
+        if (l.isNotEmpty) ...[
+          CarteDegrade(
+            couleurs: const [Color(0xFF7A0E3C), Color(0xFFAD1457), Color(0xFFD0457E)],
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Row(children: [
+                Icon(Icons.volunteer_activism_outlined, color: Colors.white70, size: 18),
+                SizedBox(width: 6),
+                Text('Mes dons', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              ]),
+              vGap(4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(fcfa(dons), style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+              ),
+              Text(
+                '${l.length} collecte${l.length > 1 ? 's' : ''}${geres > 0 ? ' · $geres que vous gérez' : ''}',
+                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ]),
+          ),
+          vGap(12),
+        ],
         if (aDecider > 0)
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: appCard(Row(children: [
-              const Icon(Icons.how_to_reg_outlined, color: AppColors.blue),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text('$aDecider retrait${aDecider > 1 ? 's' : ''} à valider en tant que validateur.',
-                    style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w700, fontSize: 12)),
-              ),
-            ])),
+            padding: const EdgeInsets.only(bottom: 12),
+            child: appCard(
+              Row(children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(color: AppColors.blue.withValues(alpha: .12), borderRadius: BorderRadius.circular(13)),
+                  child: const Icon(Icons.how_to_reg_outlined, color: AppColors.blue, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text('$aDecider retrait${aDecider > 1 ? 's' : ''} à valider en tant que validateur.',
+                      style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.w700, fontSize: 13)),
+                ),
+              ]),
+              color: AppColors.bleuClair,
+            ),
           ),
         if (l.isEmpty)
           appCard(const EmptyState(
@@ -123,8 +148,10 @@ class _CollectesScreenState extends State<CollectesScreen> {
             message: 'Une collecte rassemble l’argent de vos proches pour un mariage, un deuil, l’église ou un projet. '
                 'Créez-en une, ou contribuez à celle d’un proche avec son code.',
           ))
-        else
+        else ...[
+          sectionTitle('Mes collectes'),
           for (final c in l) _CarteCollecte(collecte: c, onTap: () => _ouvrir(CollecteDetailScreen(collecte: c))),
+        ],
         if (_erreur != null) ...[vGap(8), appErreur(_erreur)],
       ],
     );
@@ -148,37 +175,66 @@ class _CarteCollecte extends StatelessWidget {
     final detail = c.total != null
         ? '${fcfa(c.total!)} collectés${c.objectif != null ? ' sur ${fcfa(c.objectif!)}' : ''}'
         : 'Vous avez donné ${fcfa(c.mesContributions)}';
+    final teinte = couleurCollecte(c.categorie);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Semantics(
         button: true,
         label: '${c.titre}. $etiquette. $detail.',
         onTap: onTap,
         excludeSemantics: true,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              const CircleAvatar(backgroundColor: Color(0xFFEAF5EF), child: Icon(Icons.volunteer_activism_outlined, color: AppColors.green)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(c.titre, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, fontSize: 14)),
-                  vGap(2),
-                  Text('${categoriesCollecte[c.categorie] ?? c.categorie} · $detail', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+        child: Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: AppColors.line)),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  pastilleCollecte(c.categorie),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(c.titre,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink, fontSize: 15)),
+                      vGap(2),
+                      Text('${categoriesCollecte[c.categorie] ?? c.categorie} · $detail',
+                          maxLines: 2, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                    ]),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
                 ]),
-              ),
-              appPill(etiquette, color: couleur),
-            ]),
-            if (c.progression != null) ...[
-              vGap(10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(value: c.progression! / 100, minHeight: 6, color: AppColors.green, backgroundColor: AppColors.line),
-              ),
-            ],
-          ])),
+                vGap(12),
+                Row(children: [
+                  appPill(etiquette, color: couleur),
+                  const SizedBox(width: 10),
+                  if (c.progression != null) ...[
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: (c.progression! / 100).clamp(0.0, 1.0),
+                          minHeight: 6,
+                          color: teinte,
+                          backgroundColor: AppColors.line,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text('${c.progression!.floor()} %', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: teinte)),
+                  ] else if (c.dateCloture != null && c.ouverte)
+                    Expanded(
+                      child: Text('Clôture le ${jourLisible(c.dateCloture!)}',
+                          textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                    ),
+                ]),
+              ]),
+            ),
+          ),
         ),
       ),
     );

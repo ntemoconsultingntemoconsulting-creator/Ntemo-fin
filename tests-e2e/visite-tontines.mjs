@@ -51,7 +51,7 @@ try {
 
   await a.clic('Créer la tontine', 1, true);
   await a.accessibilite();
-  await ecran('03-detail', 'Copier');
+  await ecran('03-detail', 'Code d’invitation');
 } finally {
   await restaurerOffre();
 }

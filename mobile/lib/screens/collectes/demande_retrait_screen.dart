@@ -76,7 +76,11 @@ class _DemandeRetraitScreenState extends State<DemandeRetraitScreen> {
     final commission = m == null ? null : commissionRetrait(m, _c.tauxCommission);
     return AppScrollPage(
       title: 'Demander un retrait',
-      bottom: appButton(_occupe ? 'Envoi…' : 'Envoyer au validateur', onPressed: _occupe ? null : _demander),
+      // L'erreur juste au-dessus du bouton : toujours visible.
+      bottom: Column(mainAxisSize: MainAxisSize.min, children: [
+        appErreur(_erreur),
+        appButton(_occupe ? 'Envoi…' : 'Envoyer au validateur', onPressed: _occupe ? null : _demander),
+      ]),
       children: [
         appCard(Column(children: [
           infoRow('Disponible dans la collecte', fcfa(_c.solde ?? 0)),
@@ -84,7 +88,7 @@ class _DemandeRetraitScreenState extends State<DemandeRetraitScreen> {
           infoRow('Commission de l’établissement', pourcentage(_c.tauxCommission.toDouble())),
         ])),
         vGap(14),
-        appLabel('Montant versé sur votre épargne'),
+        ExcludeSemantics(child: appLabel('Montant versé sur votre épargne')),
         Semantics(
           label: 'Montant versé sur votre épargne, en FCFA',
           child: TextField(
@@ -105,10 +109,8 @@ class _DemandeRetraitScreenState extends State<DemandeRetraitScreen> {
         appCard(Text(
           '${_c.validateur} doit approuver ce retrait. Pour un gros montant, l’établissement l’approuve aussi. '
           'L’argent arrive ensuite sur votre épargne.',
-          style: const TextStyle(fontSize: 11, color: AppColors.muted),
-        )),
-        vGap(10),
-        appErreur(_erreur),
+          style: const TextStyle(fontSize: 12, color: AppColors.muted),
+        ), color: AppColors.bleuClair),
       ],
     );
   }

@@ -1728,6 +1728,37 @@ L'intérieur de l'application reprend la charte des écrans de connexion : bleu 
 
 ---
 
+## Application client : les collectes (23/12/2026)
+
+- **Une couleur et une icône par catégorie** :
+
+  | Catégorie | Couleur | Icône |
+  |---|---|---|
+  | Mariage | framboise | cœur |
+  | Deuil | ardoise, sobre | fleur |
+  | Église | violet | église |
+  | Association | bleu | groupe |
+  | Projet | vert | fusée |
+  | Urgence | rouge | secours |
+
+  On les retrouve dans les puces de la création, les cartes de la liste, l'aperçu avant de contribuer et l'en-tête de la collecte.
+- **Liste** :
+  - L'en-tête « Mes dons » montre le total donné, le nombre de collectes et celles que l'on gère.
+  - Les retraits à valider sont signalés dans un encadré bleu.
+  - Chaque carte affiche le pourcentage de l'objectif, ou la date de clôture.
+- **Page d'une collecte** :
+  - L'en-tête est en dégradé dans la couleur de la catégorie, en gris quand la collecte est close.
+  - Le code à partager est dans un encadré, avec un bouton « Copier ».
+  - Les messages de réussite s'affichent dans un bandeau vert.
+  - Pour le validateur, « Refuser » et « Approuver » sont deux boutons en pilule.
+- **Contribuer, demander un retrait, créer** :
+  - L'erreur s'affiche juste au-dessus du bouton du bas.
+  - Les libellés visibles ne sont plus lus deux fois par le lecteur d'écran, puisque le champ porte déjà son libellé.
+- **Accessibilité des codes d'invitation** (collectes et tontines) : un `SelectableText` n'apparaît pas dans l'arbre d'accessibilité de Flutter web, donc un lecteur d'écran ne pouvait pas lire le code. Le code est désormais un texte simple ; le bouton « Copier » suffit pour le partager. Les textes des CGU et de la politique de confidentialité sont encore en `SelectableText` : à vérifier sur Android.
+- **Vérification** : `parcours-collectes-app.mjs` reste conforme : création, contribution avec code PIN, demande de retrait, approbation par le validateur.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)

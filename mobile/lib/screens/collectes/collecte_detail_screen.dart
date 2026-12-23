@@ -11,6 +11,39 @@ import '../security/clavier_pin.dart';
 import 'contribuer_screen.dart';
 import 'demande_retrait_screen.dart';
 
+/// Icône de chaque catégorie de collecte.
+IconData iconeCollecte(String categorie) => switch (categorie) {
+  'MARIAGE' => Icons.favorite_border_rounded,
+  'DEUIL' => Icons.local_florist_outlined,
+  'EGLISE' => Icons.church_outlined,
+  'ASSOCIATION' => Icons.diversity_3_outlined,
+  'PROJET' => Icons.rocket_launch_outlined,
+  'URGENCE' => Icons.health_and_safety_outlined,
+  _ => Icons.volunteer_activism_outlined,
+};
+
+/// Couleur de chaque catégorie (sobre pour un deuil), assez foncée pour une icône sur fond clair.
+Color couleurCollecte(String categorie) => switch (categorie) {
+  'MARIAGE' => const Color(0xFFAD1457),
+  'DEUIL' => const Color(0xFF455A64),
+  'EGLISE' => const Color(0xFF6A3FD0),
+  'ASSOCIATION' => AppColors.blue,
+  'PROJET' => AppColors.green,
+  'URGENCE' => AppColors.rouge,
+  _ => AppColors.navy,
+};
+
+/// Pastille de la catégorie : icône sur fond teinté.
+Widget pastilleCollecte(String categorie, {double taille = 44}) {
+  final c = couleurCollecte(categorie);
+  return Container(
+    width: taille,
+    height: taille,
+    decoration: BoxDecoration(color: c.withValues(alpha: .11), borderRadius: BorderRadius.circular(taille * .32)),
+    child: Icon(iconeCollecte(categorie), color: c, size: taille * .5),
+  );
+}
+
 /// Une collecte vue par un membre [COT-02..06] : situation, code à partager, contributions et
 /// retraits ; demande de retrait (trésorier), décision (validateur), clôture.
 class CollecteDetailScreen extends StatefulWidget {
@@ -135,75 +168,118 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
   Widget _situation() {
     final c = _c;
     final role = switch (c.role) { 'TRESORIER' => 'Vous êtes le trésorier', 'VALIDATEUR' => 'Vous êtes le validateur', _ => 'Vous avez contribué' };
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(18)),
+    final teinte = c.ouverte ? couleurCollecte(c.categorie) : const Color(0xFF5A6478);
+    return CarteDegrade(
+      couleurs: [Color.lerp(teinte, Colors.black, .35)!, teinte, Color.lerp(teinte, Colors.white, .12)!],
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Text(c.titre, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800))),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(13)),
+            child: Icon(iconeCollecte(c.categorie), color: Colors.white, size: 22),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(categoriesCollecte[c.categorie] ?? c.categorie, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              Text(c.titre, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+            ]),
+          ),
           appPill(statutsCollecte[c.statut] ?? c.statut, color: Colors.white, background: Colors.white24),
         ]),
-        vGap(10),
-        Text(c.total != null ? fcfa(c.total!) : fcfa(c.mesContributions),
-            style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
+        vGap(16),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(c.total != null ? fcfa(c.total!) : fcfa(c.mesContributions),
+              style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+        ),
         Text(
-          c.total != null ? 'collectés${c.objectif != null ? ' sur ${fcfa(c.objectif!)}' : ''} · ${c.nbContributeurs} contributeur${c.nbContributeurs > 1 ? 's' : ''}' : 'donnés par vous (le total n’est pas affiché)',
-          style: const TextStyle(color: Colors.white70, fontSize: 11),
+          c.total != null
+              ? 'collectés${c.objectif != null ? ' sur ${fcfa(c.objectif!)}' : ''} · ${c.nbContributeurs} contributeur${c.nbContributeurs > 1 ? 's' : ''}'
+              : 'donnés par vous (le total n’est pas affiché)',
+          style: const TextStyle(color: Colors.white70, fontSize: 12),
         ),
         if (c.progression != null) ...[
-          vGap(10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(value: c.progression! / 100, minHeight: 6, color: const Color(0xFF7DDBA3), backgroundColor: Colors.white24),
-          ),
+          vGap(14),
+          Row(children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: (c.progression! / 100).clamp(0.0, 1.0),
+                  minHeight: 8,
+                  color: Colors.white,
+                  backgroundColor: Colors.white24,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text('${c.progression} %', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+          ]),
         ],
-        vGap(10),
+        vGap(12),
         Text(
-          '${categoriesCollecte[c.categorie] ?? c.categorie} · $role'
-          '${c.dateCloture != null ? ' · clôture le ${_date(c.dateCloture)}' : ''}',
-          style: const TextStyle(color: Colors.white70, fontSize: 11),
+          '$role${c.dateCloture != null ? ' · clôture le ${_date(c.dateCloture)}' : ''}',
+          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
         ),
       ]),
     );
   }
 
-  Widget _code() => appCard(Row(children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Code à partager', style: TextStyle(fontSize: 11, color: AppColors.muted)),
-            Text(_c.codeInvitation, style: const TextStyle(fontSize: 20, letterSpacing: 3, fontWeight: FontWeight.w800, color: AppColors.navy)),
-            const Text('Vos proches le saisissent dans « Contribuer avec un code ».', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+  Widget _code() => appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Code à partager', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+        vGap(6),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+          decoration: BoxDecoration(
+            color: AppColors.bleuClair,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.blue.withValues(alpha: .25)),
+          ),
+          child: Row(children: [
+            Expanded(
+              child: Text(_c.codeInvitation,
+                  style: const TextStyle(fontSize: 24, letterSpacing: 4, fontWeight: FontWeight.w800, color: AppColors.navy)),
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.copy_rounded, size: 18),
+              label: const Text('Copier', semanticsLabel: 'Copier le message à partager'),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(
+                    text: 'Participez à la collecte « ${_c.titre} » sur NTÊMO Fin : ouvrez Collectes > Contribuer avec un code, puis saisissez ${_c.codeInvitation}.'));
+                if (mounted) setState(() => _succes = 'Message copié : collez-le dans un SMS ou sur WhatsApp.');
+              },
+            ),
           ]),
         ),
-        IconButton(
-          tooltip: 'Copier le message à partager',
-          icon: const Icon(Icons.copy_outlined, color: AppColors.navy),
-          onPressed: () async {
-            await Clipboard.setData(ClipboardData(
-                text: 'Participez à la collecte « ${_c.titre} » sur NTÊMO Fin : ouvrez Collectes > Contribuer avec un code, puis saisissez ${_c.codeInvitation}.'));
-            if (mounted) setState(() => _succes = 'Message copié : collez-le dans un SMS ou sur WhatsApp.');
-          },
-        ),
+        vGap(6),
+        const Text('Vos proches le saisissent dans « Contribuer avec un code ».', style: TextStyle(fontSize: 12, color: AppColors.muted)),
       ]));
 
   Widget _aDecider(RetraitCollecte r) => appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Retrait à valider', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
+        const Row(children: [
+          Icon(Icons.how_to_reg_outlined, color: AppColors.blue, size: 20),
+          SizedBox(width: 8),
+          Text('Retrait à valider', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink)),
+        ]),
         vGap(6),
         infoRow('Montant pour ${r.beneficiaire}', fcfa(r.montant)),
         infoRow('Commission', fcfa(r.commission)),
         infoRow('Motif', r.motif),
-        vGap(8),
+        vGap(10),
         Row(children: [
-          Expanded(child: OutlinedButton(onPressed: _occupe ? null : () => _refuser(r), child: const Text('Refuser'))),
+          Expanded(child: appButtonContour('Refuser', onPressed: _occupe ? null : () => _refuser(r))),
           const SizedBox(width: 10),
-          Expanded(child: FilledButton(onPressed: _occupe ? null : () => _approuver(r), child: const Text('Approuver'))),
+          Expanded(child: appButton('Approuver', onPressed: _occupe ? null : () => _approuver(r))),
         ]),
-      ]));
+      ]), color: AppColors.bleuClair);
 
   Widget _retrait(RetraitCollecte r) {
     final couleur = switch (r.statut) {
       'EXECUTE' => AppColors.green,
-      'REJETE' => const Color(0xFFB42318),
+      'REJETE' => AppColors.rouge,
       _ => AppColors.blue,
     };
     return Padding(
@@ -218,7 +294,7 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
           '${r.validations.isEmpty ? '' : ' · validé par ${r.validations.map((v) => v.nom).join(' et ')}'}',
           style: const TextStyle(fontSize: 11, color: AppColors.muted),
         ),
-        if (r.motifRejet != null) Text(r.motifRejet!, style: const TextStyle(fontSize: 11, color: Color(0xFFB42318))),
+        if (r.motifRejet != null) Text(r.motifRejet!, style: const TextStyle(fontSize: 11, color: AppColors.rouge)),
       ]),
     );
   }
@@ -238,10 +314,20 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
         if (_succes != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Text(_succes!, style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w700, fontSize: 12)),
+            child: Semantics(
+              liveRegion: true,
+              child: appCard(
+                Row(children: [
+                  const Icon(Icons.check_circle_outline, color: AppColors.green, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(_succes!, style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w700, fontSize: 13))),
+                ]),
+                color: AppColors.vertClair,
+              ),
+            ),
           ),
         appErreur(_erreur),
-        if (c.description != null) ...[Text(c.description!, style: const TextStyle(fontSize: 12)), vGap(12)],
+        if (c.description != null) ...[Text(c.description!, style: const TextStyle(fontSize: 13, color: AppColors.ink, height: 1.4)), vGap(12)],
         for (final r in c.aDecider) ...[_aDecider(r), vGap(10)],
         if (c.ouverte) ...[_code(), vGap(10)],
         if (c.responsable)
@@ -261,13 +347,10 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
             ],
             if (c.peutRetirer) ...[
               vGap(10),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: _occupe ? null : () => _ouvrirPourResultat(DemandeRetraitScreen(collecte: c), 'Demande envoyée à ${c.validateur}.'),
-                  icon: const Icon(Icons.north_east, size: 18),
-                  label: const Text('Demander un retrait'),
-                ),
+              appButtonContour(
+                'Demander un retrait',
+                icone: Icons.north_east,
+                onPressed: _occupe ? null : () => _ouvrirPourResultat(DemandeRetraitScreen(collecte: c), 'Demande envoyée à ${c.validateur}.'),
               ),
             ],
           ]))

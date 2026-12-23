@@ -86,7 +86,11 @@ class _NouvelleCollecteScreenState extends State<NouvelleCollecteScreen> {
   @override
   Widget build(BuildContext context) => AppScrollPage(
         title: 'Nouvelle collecte',
-        bottom: appButton(_occupe ? 'Création…' : 'Créer la collecte', onPressed: _occupe ? null : _creer),
+        // L'erreur juste au-dessus du bouton : toujours visible.
+        bottom: Column(mainAxisSize: MainAxisSize.min, children: [
+          appErreur(_erreur),
+          appButton(_occupe ? 'Création…' : 'Créer la collecte', onPressed: _occupe ? null : _creer),
+        ]),
         children: [
           Form(
             key: _form,
@@ -94,9 +98,21 @@ class _NouvelleCollecteScreenState extends State<NouvelleCollecteScreen> {
               appTextField('Titre', controller: _titre, hint: 'Ex. : Mariage de Grâce et Paul', maxLength: 60, capitalization: TextCapitalization.sentences,
                   validator: (v) => (v ?? '').trim().length < 3 ? 'Le titre compte au moins 3 caractères.' : null),
               appLabel('Pour quelle occasion ?'),
-              Wrap(spacing: 8, runSpacing: 4, children: [
+              Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final e in categoriesCollecte.entries)
-                  ChoiceChip(label: Text(e.value), selected: _categorie == e.key, onSelected: (_) => setState(() => _categorie = e.key)),
+                  ChoiceChip(
+                    avatar: Icon(iconeCollecte(e.key), size: 16, color: couleurCollecte(e.key)),
+                    label: Text(e.value),
+                    showCheckmark: false,
+                    selectedColor: couleurCollecte(e.key).withValues(alpha: .12),
+                    side: BorderSide(color: _categorie == e.key ? couleurCollecte(e.key) : AppColors.line),
+                    labelStyle: TextStyle(
+                      color: _categorie == e.key ? couleurCollecte(e.key) : AppColors.ink,
+                      fontWeight: _categorie == e.key ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                    selected: _categorie == e.key,
+                    onSelected: (_) => setState(() => _categorie = e.key),
+                  ),
               ]),
               vGap(12),
               appTextField('Description (facultatif)', controller: _description, maxLength: 300, capitalization: TextCapitalization.sentences),
@@ -120,7 +136,7 @@ class _NouvelleCollecteScreenState extends State<NouvelleCollecteScreen> {
               vGap(4),
               const Text('Sans date, la collecte reste ouverte jusqu’à ce que vous la cloriez.', style: TextStyle(fontSize: 11, color: AppColors.muted)),
               vGap(16),
-              appLabel('Numéro du validateur'),
+              ExcludeSemantics(child: appLabel('Numéro du validateur')),
               // Pas de MergeSemantics ici : le préfixe +242 a son propre nœud, qui ne se fusionne pas.
               Semantics(
                 label: 'Numéro du validateur',
@@ -152,10 +168,8 @@ class _NouvelleCollecteScreenState extends State<NouvelleCollecteScreen> {
             'Les contributions arrivent sur un compte propre à la collecte, dans votre établissement. '
             'Les retraits vont sur votre épargne, après l’accord du validateur (et de l’établissement pour les gros montants). '
             'L’établissement prélève une commission sur chaque retrait.',
-            style: TextStyle(fontSize: 11, color: AppColors.muted),
-          )),
-          vGap(10),
-          appErreur(_erreur),
+            style: TextStyle(fontSize: 12, color: AppColors.muted),
+          ), color: AppColors.bleuClair),
         ],
       );
 }

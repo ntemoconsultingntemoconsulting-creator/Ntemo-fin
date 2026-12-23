@@ -145,7 +145,8 @@ void main() {
     await _grand(tester);
     await tester.pumpWidget(_app(ContribuerScreen(collecte: _collecte(role: 'CONTRIBUTEUR'))));
     await tester.pumpAndSettle();
-    expect(find.text('Pour « Mariage de Grâce »'), findsOneWidget);
+    expect(find.text('Pour la collecte'), findsOneWidget);
+    expect(find.text('Mariage de Grâce'), findsOneWidget);
     expect(find.textContaining('Disponible sur votre épargne : ${fcfa(50000)}'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '60000');
     await tester.tap(find.widgetWithText(FilledButton, 'Contribuer').hitTestable().last);
@@ -161,7 +162,8 @@ void main() {
     await _grand(tester);
     await tester.pumpWidget(_app(const NouvelleCollecteScreen()));
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Numéro du validateur'), findsOneWidget);
+    // Le champ lui-même porte le libellé (le texte au-dessus n'est pas relu une seconde fois).
+    expect(find.bySemanticsLabel(RegExp(r'^Numéro du validateur')), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).first, 'Mariage de Grâce');
     final validateur = find.byWidgetPredicate((w) => w is TextField && w.decoration?.prefixText == '+242 ');
     await tester.enterText(validateur, '07 123');

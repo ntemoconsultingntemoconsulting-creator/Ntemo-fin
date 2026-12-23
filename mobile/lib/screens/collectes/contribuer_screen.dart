@@ -96,7 +96,7 @@ class _ContribuerScreenState extends State<ContribuerScreen> {
   Widget _saisieMontant() {
     final solde = ArgentPortee.of(context).compte?.solde;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      appLabel('Montant de votre contribution'),
+      ExcludeSemantics(child: appLabel('Montant de votre contribution')),
       Semantics(
         label: 'Montant de votre contribution, en FCFA',
         child: TextField(
@@ -134,9 +134,14 @@ class _ContribuerScreenState extends State<ContribuerScreen> {
     final pret = !avecCode || (a != null && a.ouverte);
     return AppScrollPage(
       title: 'Contribuer',
-      bottom: !avecCode || a != null
-          ? (pret ? appButton(_occupe ? 'Envoi…' : 'Contribuer', onPressed: _occupe ? null : _contribuer) : null)
-          : appButton(_occupe ? 'Recherche…' : 'Voir la collecte', onPressed: _occupe ? null : _chercher),
+      // L'erreur juste au-dessus du bouton : toujours visible.
+      bottom: Column(mainAxisSize: MainAxisSize.min, children: [
+        appErreur(_erreur),
+        if (!avecCode || a != null) ...[
+          if (pret) appButton(_occupe ? 'Envoi…' : 'Contribuer', onPressed: _occupe ? null : _contribuer),
+        ] else
+          appButton(_occupe ? 'Recherche…' : 'Voir la collecte', onPressed: _occupe ? null : _chercher),
+      ]),
       children: [
         if (avecCode) ...[
           MergeSemantics(
@@ -161,8 +166,17 @@ class _ContribuerScreenState extends State<ContribuerScreen> {
         ],
         if (a != null)
           appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(a.titre, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
-            Text('${categoriesCollecte[a.categorie] ?? a.categorie} · organisée par ${a.createurNom}', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+            Row(children: [
+              pastilleCollecte(a.categorie),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(a.titre, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                  Text('${categoriesCollecte[a.categorie] ?? a.categorie} · organisée par ${a.createurNom}',
+                      style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                ]),
+              ),
+            ]),
             if (a.description != null) ...[vGap(6), Text(a.description!, style: const TextStyle(fontSize: 12))],
             const Divider(height: 22),
             if (a.total != null) infoRow('Déjà collecté', a.objectif != null ? '${fcfa(a.total!)} sur ${fcfa(a.objectif!)}' : fcfa(a.total!)),
@@ -171,14 +185,21 @@ class _ContribuerScreenState extends State<ContribuerScreen> {
             infoRow('Trésorier', a.tresorier),
             if (!a.ouverte) ...[
               vGap(8),
-              const Text('Cette collecte ne reçoit plus de contributions.', style: TextStyle(fontSize: 12, color: Color(0xFFB42318), fontWeight: FontWeight.w700)),
+              const Text('Cette collecte ne reçoit plus de contributions.', style: TextStyle(fontSize: 12, color: AppColors.rouge, fontWeight: FontWeight.w700)),
             ],
           ])),
         if (widget.collecte != null)
-          Text('Pour « ${widget.collecte!.titre} »', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy)),
+          appCard(Row(children: [
+            pastilleCollecte(widget.collecte!.categorie),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Pour la collecte', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                Text(widget.collecte!.titre, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink)),
+              ]),
+            ),
+          ])),
         if (pret) ...[vGap(14), _saisieMontant()],
-        vGap(10),
-        appErreur(_erreur),
       ],
     );
   }

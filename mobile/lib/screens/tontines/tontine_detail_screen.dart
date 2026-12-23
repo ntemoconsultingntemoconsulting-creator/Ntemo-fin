@@ -341,7 +341,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
           ),
           child: Row(children: [
             Expanded(
-              child: SelectableText(t.codeInvitation!,
+              child: Text(t.codeInvitation!,
                   style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: 4, color: AppColors.navy)),
             ),
             TextButton.icon(
