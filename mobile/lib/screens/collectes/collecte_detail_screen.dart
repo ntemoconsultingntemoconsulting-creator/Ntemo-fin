@@ -6,6 +6,7 @@ import '../../core/widgets/app_widgets.dart';
 import '../../models/collecte.dart';
 import '../../services/argent_client.dart';
 import '../../services/client_service.dart';
+import '../../services/notifications.dart';
 import '../../services/regles.dart';
 import '../security/clavier_pin.dart';
 import 'contribuer_screen.dart';
@@ -73,6 +74,13 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
     // La liste d'où l'on vient peut dater (contributions d'autres membres, liste en cours de
     // rechargement) : la fiche se met à jour dès son ouverture.
     if (widget.actualiser && !widget.nouvelle) WidgetsBinding.instance.addPostFrameCallback((_) => _rafraichir());
+    if (widget.actualiser) changementsCollectes.addListener(_rafraichir);
+  }
+
+  @override
+  void dispose() {
+    changementsCollectes.removeListener(_rafraichir);
+    super.dispose();
   }
 
   Future<void> _rafraichir() async {

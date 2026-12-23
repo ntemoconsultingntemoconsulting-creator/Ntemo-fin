@@ -17,11 +17,31 @@ export type TypeNotification =
   | 'COTISATION_RAPPEL'
   | 'COTISATION_DERNIER_JOUR'
   | 'GARANTIE_MOBILISEE'
-  | 'CAGNOTTE_VERSEE';
+  | 'CAGNOTTE_VERSEE'
+  | TypeCollecte
+  | TypeSecurite;
+
+export type TypeCollecte =
+  | 'COLLECTE_VALIDATEUR'
+  | 'COLLECTE_CONTRIBUTION'
+  | 'COLLECTE_RETRAIT_A_APPROUVER'
+  | 'COLLECTE_RETRAIT_TRANSMIS'
+  | 'COLLECTE_RETRAIT_PAYE'
+  | 'COLLECTE_RETRAIT_REFUSE'
+  | 'COLLECTE_CLOSE';
+
+export type TypeSecurite =
+  | 'SECURITE_NOUVEL_APPAREIL'
+  | 'SECURITE_COMPTE_BLOQUE'
+  | 'SECURITE_CONNEXION_SUSPENDUE'
+  | 'SECURITE_PIN_CHANGE'
+  | 'SECURITE_MOT_DE_PASSE_CHANGE'
+  | 'SECURITE_DEBLOQUE';
 
 /** Écran que l'application ouvre quand le client touche la notification. */
 export interface LienNotification {
-  ecran: 'TONTINE' | 'INVITATION';
+  ecran: 'TONTINE' | 'INVITATION' | 'COLLECTE' | 'SECURITE';
+  /** Tontine ou collecte ; vide pour l'écran Sécurité. */
   id: string;
 }
 
@@ -46,7 +66,9 @@ export interface DonneesTontine {
 export const dateLisible = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
 /** Texte de chaque notification de tontine. */
-export function notificationTontine(type: TypeNotification, d: DonneesTontine): Notification {
+export type TypeTontine = Exclude<TypeNotification, TypeCollecte | TypeSecurite>;
+
+export function notificationTontine(type: TypeTontine, d: DonneesTontine): Notification {
   const t = `« ${d.tontine} »`;
   const lien: LienNotification = { ecran: type === 'TONTINE_INVITATION' ? 'INVITATION' : 'TONTINE', id: d.tontineId };
   const [titre, corps] = ((): [string, string] => {
@@ -78,12 +100,69 @@ export function notificationTontine(type: TypeNotification, d: DonneesTontine): 
   return { type, titre, corps, lien };
 }
 
+export interface DonneesCollecte {
+  collecteId: string;
+  collecte: string;
+  /** Personne à l'origine de l'événement ; absente pour une contribution anonyme ou l'établissement. */
+  qui?: string;
+}
+
+/** Texte de chaque notification de collecte (sans montant). */
+export function notificationCollecte(type: TypeCollecte, d: DonneesCollecte): Notification {
+  const c = `« ${d.collecte} »`;
+  const [titre, corps] = ((): [string, string] => {
+    switch (type) {
+      case 'COLLECTE_VALIDATEUR':
+        return ['Vous êtes validateur', `${d.qui} vous a choisi comme validateur de la collecte ${c}. Chaque retrait attendra votre accord.`];
+      case 'COLLECTE_CONTRIBUTION':
+        return ['Nouvelle contribution', d.qui ? `${d.qui} a contribué à ${c}.` : `Une contribution anonyme est arrivée sur ${c}.`];
+      case 'COLLECTE_RETRAIT_A_APPROUVER':
+        return ['Retrait à approuver', `${d.qui} demande un retrait sur ${c} : approuvez-le ou refusez-le.`];
+      case 'COLLECTE_RETRAIT_TRANSMIS':
+        return ['Retrait approuvé', `${d.qui} a approuvé votre retrait sur ${c}. Votre établissement doit encore le valider.`];
+      case 'COLLECTE_RETRAIT_PAYE':
+        return ['Retrait versé', `Le retrait demandé sur ${c} est sur votre épargne.`];
+      case 'COLLECTE_RETRAIT_REFUSE':
+        return ['Retrait refusé', `Votre retrait sur ${c} a été refusé par ${d.qui ?? 'votre établissement'}. Le motif est indiqué dans la collecte.`];
+      case 'COLLECTE_CLOSE':
+        return ['Collecte close', `${d.qui} a clos la collecte ${c}. Merci pour votre participation.`];
+    }
+  })();
+  return { type, titre, corps, lien: { ecran: 'COLLECTE', id: d.collecteId } };
+}
+
+/**
+ * Alertes de sécurité. Elles partent sur tous les appareils connectés du client : si quelqu'un d'autre
+ * agit sur son compte, le vrai client est prévenu là où il est.
+ */
+export function notificationSecurite(type: TypeSecurite, d: { appareil?: string | null } = {}): Notification {
+  const appareil = d.appareil ? `« ${d.appareil} »` : 'un appareil';
+  const pasVous = 'Si ce n’est pas vous, prévenez tout de suite votre agence.';
+  const [titre, corps] = ((): [string, string] => {
+    switch (type) {
+      case 'SECURITE_NOUVEL_APPAREIL':
+        return ['Nouvel appareil connecté', `${appareil[0].toUpperCase()}${appareil.slice(1)} vient de se connecter à votre compte. Si ce n’est pas vous, déconnectez-le dans Profil, Sécurité, et prévenez votre agence.`];
+      case 'SECURITE_COMPTE_BLOQUE':
+        return ['Compte bloqué', `Cinq codes PIN erronés ont été saisis sur ${appareil}. Reconnectez-vous pour choisir un nouveau code. ${pasVous}`];
+      case 'SECURITE_CONNEXION_SUSPENDUE':
+        return ['Tentatives de connexion', `Plusieurs mots de passe erronés ont été saisis pour votre compte : les connexions sont suspendues quelques minutes. ${pasVous}`];
+      case 'SECURITE_PIN_CHANGE':
+        return ['Code PIN modifié', `Le code PIN de votre compte vient d’être modifié. ${pasVous}`];
+      case 'SECURITE_MOT_DE_PASSE_CHANGE':
+        return ['Mot de passe modifié', `Le mot de passe de votre compte vient d’être modifié. ${pasVous}`];
+      case 'SECURITE_DEBLOQUE':
+        return ['Compte débloqué', 'Votre agence a débloqué votre compte : vous pouvez de nouveau réinitialiser votre mot de passe ou votre code PIN.'];
+    }
+  })();
+  return { type, titre, corps, lien: { ecran: 'SECURITE', id: '' } };
+}
+
 /**
  * Identifiant stable d'une notification qui ne doit partir qu'une fois (rappels de la nuit,
  * mouvements automatiques) : relancer la tâche ne l'envoie pas deux fois.
  */
-export const cleNotification = (type: TypeNotification, tontineId: string, tour: number | null, uid: string) =>
-  `${type}-${tontineId}-${tour ?? 0}-${uid}`.slice(0, 200);
+export const cleNotification = (type: TypeNotification, objetId: string, tour: number | null, uid: string) =>
+  `${type}-${objetId}-${tour ?? 0}-${uid}`.slice(0, 200);
 
 /** Ajoute n jours à une date AAAA-MM-JJ. */
 function jourPlus(jour: string, n: number): string {
@@ -101,9 +180,9 @@ export function rappelsCotisation(
   etat: EtatCycle,
   uids: readonly string[],
   aujourdhui: string,
-): { uid: string; type: TypeNotification; cotisation: CotisationAPayer }[] {
+): { uid: string; type: TypeTontine; cotisation: CotisationAPayer }[] {
   const demain = jourPlus(aujourdhui, 1);
-  const rappels: { uid: string; type: TypeNotification; cotisation: CotisationAPayer }[] = [];
+  const rappels: { uid: string; type: TypeTontine; cotisation: CotisationAPayer }[] = [];
   for (const uid of uids) {
     const c = prochaineCotisation(etat, uid, aujourdhui);
     if (!c) continue;

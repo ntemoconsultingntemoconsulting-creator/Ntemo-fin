@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Écran ouvert quand le client touche une notification.
 class LienNotification {
-  /// TONTINE ou INVITATION.
+  /// TONTINE, INVITATION, COLLECTE ou SECURITE.
   final String ecran;
   final String id;
   const LienNotification({required this.ecran, required this.id});
@@ -11,7 +11,10 @@ class LienNotification {
     if (x is! Map) return null;
     final ecran = x['ecran'];
     final id = x['id'];
-    return ecran is String && id is String && id.isNotEmpty ? LienNotification(ecran: ecran, id: id) : null;
+    if (ecran is! String) return null;
+    // L'écran Sécurité n'a pas d'identifiant ; tontines et collectes en ont un.
+    if (ecran == 'SECURITE') return const LienNotification(ecran: 'SECURITE', id: '');
+    return id is String && id.isNotEmpty ? LienNotification(ecran: ecran, id: id) : null;
   }
 }
 
@@ -48,5 +51,6 @@ class NotificationClient {
     );
   }
 
+  bool get collecte => type.startsWith('COLLECTE_');
   bool get tontine => type.startsWith('TONTINE_') || type.startsWith('COTISATION_') || type == 'GARANTIE_MOBILISEE' || type == 'CAGNOTTE_VERSEE';
 }

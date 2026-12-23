@@ -1421,7 +1421,7 @@ Le client peut créer une tontine, inviter ses proches avec un code, verser sa g
 
 ### Plus tard
 - Exclusion d'un membre après plusieurs retards (le nombre est déjà réglé, il n'est pas encore appliqué).
-- Cotisations programmées, rappels par SMS ou notification avant la date du tour.
+- Cotisations programmées. ~~Rappels avant la date du tour~~ : faits (notifications, 23/12/2026).
 - Pénalités non couvertes par la garantie : à décider (prélèvement sur l'épargne, ou suivi par l'EMF).
 
 ---
@@ -1461,8 +1461,8 @@ Les fonctions exigent désormais le code PIN pour les retraits, cotisations et g
 
 ### Plus tard
 - ~~Code PIN pour les contributions et les retraits de collectes~~ : fait au lot 6.
-- Déblocage par l'agence depuis le portail EMF, après 5 erreurs d'identité.
-- Notification (SMS ou push) au client quand un nouvel appareil se connecte.
+- ~~Déblocage par l'agence depuis le portail EMF, après 5 erreurs d'identité~~ : fait.
+- ~~Notification au client quand un nouvel appareil se connecte~~ : faite (notifications, 23/12/2026).
 
 ---
 
@@ -1871,6 +1871,40 @@ Le client est prévenu de ce qui se passe dans ses tontines, application ouverte
      firebase deploy --only functions,firestore:rules,firestore:indexes --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com
      ```
   2. Recompiler l'APK, l'installer sur un téléphone, accepter les notifications, puis se faire inviter depuis un autre compte.
+
+---
+
+## Notifications des collectes et alertes de sécurité (23/12/2026)
+
+Les notifications couvrent maintenant les collectes et la sécurité du compte, avec la même cloche, la même liste, le même message en direct et les mêmes notifications push que les tontines.
+
+- **Collectes** :
+
+  | Événement | Qui est prévenu |
+  |---|---|
+  | Collecte créée | le validateur choisi |
+  | Contribution | le trésorier (« Une contribution anonyme… » si la personne a choisi l'anonymat : son nom n'apparaît pas) |
+  | Retrait demandé | le validateur, qui doit l'approuver ou le refuser |
+  | Retrait approuvé mais au-delà du seuil de l'établissement | le trésorier (« votre établissement doit encore le valider ») |
+  | Retrait versé (tout de suite, ou après l'accord de l'établissement) | le trésorier |
+  | Retrait refusé (par le validateur ou par l'établissement) | le trésorier |
+  | Collecte close | le validateur et les contributeurs |
+
+  Toucher la notification ouvre la collecte à jour (le validateur arrive directement sur « Retrait à valider »). L'onglet Collectes et la collecte ouverte se rechargent seuls quand une notification de collecte arrive.
+- **Sécurité** (elle part sur tous les appareils connectés du client : si quelqu'un d'autre agit sur le compte, le vrai client est prévenu là où il est) :
+  - un nouvel appareil se connecte (avec son nom) ;
+  - compte bloqué après 5 codes PIN erronés ;
+  - connexions suspendues après plusieurs mots de passe erronés ;
+  - code PIN changé ou réinitialisé ; mot de passe changé ou réinitialisé ;
+  - compte débloqué par l'agence.
+
+  Chaque alerte dit quoi faire si ce n'est pas le client (« prévenez tout de suite votre agence ») ; toucher l'alerte ouvre « Sécurité du compte », avec la liste des appareils.
+- **Toujours sans montant** dans les textes.
+- **Vérification** :
+  - serveur : 2 nouveaux tests (158 au total) ; application : 2 nouveaux tests (90 au total) ;
+  - nouveau parcours `parcours-notifications-collectes-securite.mjs` : chaque notification de collecte (anonymat compris), ouverture du retrait à valider depuis la liste, message en direct sur l'onglet Collectes, clôture, nouvel appareil (message, « Voir », écran Sécurité), code PIN changé ;
+  - restent conformes : `parcours-notifications-app.mjs` (adapté : la connexion du navigateur compte maintenant comme un nouvel appareil), `parcours-collectes-app.mjs`, `parcours-securite-mobile.mjs`, `parcours-invitations-app.mjs`.
+- **À faire par l'équipe** : le même déploiement que pour les notifications des tontines (fonctions, règles, index), puis l'APK.
 
 ---
 

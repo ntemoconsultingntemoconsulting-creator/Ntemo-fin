@@ -3,18 +3,34 @@ import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../models/notification.dart';
+import '../../services/client_service.dart';
 import '../../services/notifications.dart';
 import '../../services/regles.dart';
 import '../../services/tontines_suivi.dart';
+import '../collectes/collecte_detail_screen.dart';
+import '../collectes/collectes_screen.dart';
+import '../security/security_screen.dart';
 import '../tontines/invitation_tontine_screen.dart';
 import '../tontines/tontine_detail_screen.dart';
 import '../tontines/tontine_screen.dart';
 
 const _orange = Color(0xFFB54708);
 
-/// Ouvre l'écran visé par une notification (invitation, tontine). Les tontines sont relues d'abord
-/// si l'élément n'est pas encore dans la liste (invitation qui vient d'arriver, par exemple).
+/// Ouvre l'écran visé par une notification (invitation, tontine, collecte, sécurité). Les tontines
+/// sont relues d'abord si l'élément n'est pas encore dans la liste (invitation qui vient d'arriver).
 Future<void> ouvrirLien(NavigatorState nav, LienNotification lien, TontinesSuivi? suivi) async {
+  if (lien.ecran == 'SECURITE') {
+    await nav.push(MaterialPageRoute(builder: (_) => const SecurityScreen()));
+    return;
+  }
+  if (lien.ecran == 'COLLECTE') {
+    // La collecte à jour (contribution, retrait…) ; si elle n'est plus visible, la liste.
+    final collecte = await ClientService.instance.collectes().then((l) => l.where((c) => c.id == lien.id).firstOrNull, onError: (_) => null);
+    await nav.push(MaterialPageRoute(
+      builder: (_) => collecte != null ? CollecteDetailScreen(collecte: collecte) : const CollectesScreen(),
+    ));
+    return;
+  }
   if (suivi != null) {
     final d = suivi.donnees;
     final connu = d != null && (d.tontine(lien.id) != null || d.invitations.any((i) => i.id == lien.id));
@@ -46,6 +62,17 @@ Future<void> ouvrirLien(NavigatorState nav, LienNotification lien, TontinesSuivi
       'COTISATION_RAPPEL' => (Icons.event_outlined, AppColors.blue),
       'COTISATION_DERNIER_JOUR' || 'GARANTIE_MOBILISEE' => (Icons.warning_amber_rounded, _orange),
       'CAGNOTTE_VERSEE' => (Icons.savings_outlined, AppColors.green),
+      'COLLECTE_VALIDATEUR' => (Icons.verified_user_outlined, AppColors.blue),
+      'COLLECTE_CONTRIBUTION' => (Icons.volunteer_activism_outlined, AppColors.green),
+      'COLLECTE_RETRAIT_A_APPROUVER' => (Icons.pending_actions_outlined, _orange),
+      'COLLECTE_RETRAIT_TRANSMIS' => (Icons.account_balance_outlined, AppColors.blue),
+      'COLLECTE_RETRAIT_PAYE' => (Icons.savings_outlined, AppColors.green),
+      'COLLECTE_RETRAIT_REFUSE' => (Icons.block_outlined, AppColors.rouge),
+      'COLLECTE_CLOSE' => (Icons.lock_clock_outlined, AppColors.muted),
+      'SECURITE_NOUVEL_APPAREIL' => (Icons.phonelink_lock_outlined, _orange),
+      'SECURITE_COMPTE_BLOQUE' || 'SECURITE_CONNEXION_SUSPENDUE' => (Icons.gpp_maybe_outlined, AppColors.rouge),
+      'SECURITE_PIN_CHANGE' || 'SECURITE_MOT_DE_PASSE_CHANGE' => (Icons.key_outlined, AppColors.blue),
+      'SECURITE_DEBLOQUE' => (Icons.lock_open_outlined, AppColors.green),
       _ => (Icons.notifications_none_rounded, AppColors.blue),
     };
 
@@ -87,7 +114,7 @@ class NotificationsScreen extends StatelessWidget {
           appCard(const EmptyState(
             icon: Icons.notifications_none_rounded,
             title: 'Aucune notification',
-            message: 'Invitations, demandes, rappels de cotisation : tout ce qui concerne vos tontines s’affichera ici.',
+            message: 'Tontines, collectes, rappels de cotisation et alertes de sécurité : tout s’affichera ici.',
           ))
         else
           for (final n in liste)

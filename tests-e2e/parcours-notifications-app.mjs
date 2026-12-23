@@ -73,12 +73,13 @@ try {
 
   // ---------- Dan : la cloche, la liste, l'invitation ----------
   const d = await ouvrirApp(dan);
-  await d.visible('Notifications, 1 non lue');
+  // L'invitation, et l'alerte « nouvel appareil » de cette connexion par le navigateur.
+  await d.visible('Notifications, 2 non lues');
   await d.capture('01-cloche');
-  await d.clic('Notifications, 1 non lue');
+  await d.clic('Notifications, 2 non lues');
   await d.visible('Non lue. Invitation à une tontine');
   await d.capture('02-liste');
-  ok('Dan, connecté : la cloche annonce « 1 non lue » ; la liste montre l’invitation, marquée non lue');
+  ok('Dan, connecté : la cloche annonce « 2 non lues » (l’invitation et l’alerte de cette connexion) ; la liste montre l’invitation, marquée non lue');
   await d.clic('Non lue. Invitation à une tontine');
   await d.visible('Accepter et rejoindre');
   await d.capture('03-invitation-ouverte');
@@ -96,16 +97,16 @@ try {
 
   // ---------- Ben, application ouverte : demande d'Awa en direct ----------
   const b = await ouvrirApp(ben);
-  await b.visible('Notifications, 1 non lue');
+  await b.visible('Notifications, 2 non lues');
   await reussir(awa, 'clientRejoindreTontine', { code: quartier.code_invitation, accepte_reglement: true });
   await b.visible('Nouvelle demande', 30000);
   await b.capture('04-message-en-direct');
   ok('Ben a l’application ouverte quand Awa demande à rejoindre : le message « Nouvelle demande » s’affiche aussitôt');
-  await b.visible('Notifications, 2 non lues');
+  await b.visible('Notifications, 3 non lues');
   await b.clic('Voir', 1, true);
   await b.visible('Demandes à valider (1)');
   await b.capture('05-demande-depuis-message');
-  ok('« Voir » ouvre la tontine : « Demandes à valider (1) » ; la cloche est passée à 2 non lues');
+  ok('« Voir » ouvre la tontine : « Demandes à valider (1) » ; la cloche est passée à 3 non lues');
   await b.clic(`Accepter ${awa.nom}`);
   await b.visible('fait partie de la tontine');
   const membre = await attendreNotification(awa, 'TONTINE_DEMANDE_ACCEPTEE');
@@ -115,10 +116,10 @@ try {
   let n = [];
   for (let i = 0; i < 40; i++, await pause(500)) {
     n = await notifications(ben);
-    if (n.filter((x) => !x.lue).length === 1) break;
+    if (n.filter((x) => !x.lue && !x.type.startsWith('SECURITE_')).length === 1) break;
   }
-  verifier(n.filter((x) => !x.lue).length === 1, `Ben : une seule non lue (l’invitation acceptée) : ${JSON.stringify(n)}`);
-  ok('la demande ouverte depuis le message est marquée lue ; il reste 1 non lue chez Ben');
+  verifier(n.filter((x) => !x.lue && !x.type.startsWith('SECURITE_')).length === 1, `Ben : une seule non lue hors sécurité (l’invitation acceptée) : ${JSON.stringify(n)}`);
+  ok('la demande ouverte depuis le message est marquée lue ; il reste chez Ben l’invitation acceptée, non lue (hors alertes de sécurité)');
 
   verifier(erreurs.length === 0, `erreurs dans l’application :\n${erreurs.join('\n')}`);
 } finally {

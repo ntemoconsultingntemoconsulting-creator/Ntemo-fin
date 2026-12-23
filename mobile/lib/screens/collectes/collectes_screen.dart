@@ -5,6 +5,7 @@ import '../../core/widgets/app_widgets.dart';
 import '../../models/collecte.dart';
 import '../../services/argent_client.dart';
 import '../../services/client_service.dart';
+import '../../services/notifications.dart';
 import '../../services/regles.dart';
 import '../identity/identity_screen.dart';
 import 'collecte_detail_screen.dart';
@@ -23,6 +24,23 @@ class _CollectesScreenState extends State<CollectesScreen> {
   List<Collecte>? _collectes;
   String? _erreur;
   bool _demande = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Notification de collecte (contribution, retrait…) : la liste se recharge seule.
+    changementsCollectes.addListener(_surNotification);
+  }
+
+  void _surNotification() {
+    if (_demande) _charger();
+  }
+
+  @override
+  void dispose() {
+    changementsCollectes.removeListener(_surNotification);
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {

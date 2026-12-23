@@ -111,6 +111,7 @@ class _SessionPorteeState extends State<SessionPortee> with WidgetsBindingObserv
   /// Notification arrivée pendant que l'application est ouverte : listes relues, message en bas d'écran.
   void _nouvelleNotification(NotificationClient n) {
     if (n.tontine) _tontines.rafraichir();
+    if (n.collecte) changementsCollectes.value++;
     if (!_verrou.ouvert) return;
     final lien = n.lien;
     messagerNtemo.currentState

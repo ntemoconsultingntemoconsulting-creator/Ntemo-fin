@@ -131,4 +131,28 @@ void main() {
     expect(find.text('Aucune notification'), findsOneWidget);
     await flux.close();
   });
+
+  test('liens : tontine, invitation, collecte ; sécurité sans identifiant', () {
+    expect(LienNotification.depuis({'ecran': 'COLLECTE', 'id': 'col-1'})?.id, 'col-1');
+    expect(LienNotification.depuis({'ecran': 'SECURITE', 'id': ''})?.ecran, 'SECURITE');
+    expect(LienNotification.depuis({'ecran': 'TONTINE', 'id': ''}), isNull, reason: 'une tontine a toujours un identifiant');
+    expect(LienNotification.depuis('n’importe quoi'), isNull);
+    expect(_n('a', 'COLLECTE_CONTRIBUTION').collecte, isTrue);
+    expect(_n('a', 'COLLECTE_CONTRIBUTION').tontine, isFalse);
+    expect(_n('a', 'COTISATION_RAPPEL').tontine, isTrue);
+  });
+
+  test('chaque sorte de notification du serveur a son icône', () {
+    const types = [
+      'TONTINE_INVITATION', 'TONTINE_INVITATION_ACCEPTEE', 'TONTINE_DEMANDE', 'TONTINE_DEMANDE_ACCEPTEE', 'TONTINE_DEMANDE_REFUSEE',
+      'TONTINE_DEMARREE', 'TONTINE_ANNULEE', 'COTISATION_RAPPEL', 'COTISATION_DERNIER_JOUR', 'GARANTIE_MOBILISEE', 'CAGNOTTE_VERSEE',
+      'COLLECTE_VALIDATEUR', 'COLLECTE_CONTRIBUTION', 'COLLECTE_RETRAIT_A_APPROUVER', 'COLLECTE_RETRAIT_TRANSMIS', 'COLLECTE_RETRAIT_PAYE',
+      'COLLECTE_RETRAIT_REFUSE', 'COLLECTE_CLOSE', 'SECURITE_NOUVEL_APPAREIL', 'SECURITE_COMPTE_BLOQUE', 'SECURITE_CONNEXION_SUSPENDUE',
+      'SECURITE_PIN_CHANGE', 'SECURITE_MOT_DE_PASSE_CHANGE', 'SECURITE_DEBLOQUE',
+    ];
+    final parDefaut = apparenceNotification('INCONNU').$1;
+    for (final t in types) {
+      expect(apparenceNotification(t).$1, isNot(parDefaut), reason: t);
+    }
+  });
 }

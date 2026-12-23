@@ -11,6 +11,9 @@ import '../models/notification.dart';
 import 'client_service.dart';
 import 'environnement.dart';
 
+/// Prévient les écrans des collectes qu'une notification de collecte est arrivée : ils se rechargent.
+final changementsCollectes = ValueNotifier<int>(0);
+
 /// Notifications du client, lues en direct dans Firestore : la cloche de l'accueil, la liste et le
 /// message affiché quand une notification arrive pendant que l'application est ouverte.
 class NotificationsSuivi extends ChangeNotifier {

@@ -152,7 +152,10 @@ import {
   validerPin,
 } from './securiteClient.ts';
 import { mouvementTontine, paiementsTontine, type PaiementTontine } from './tontines.ts';
-import { cleNotification, notificationTontine, nouveauxInvites, rappelsCotisation, type Notification, type TypeNotification } from './notifications.ts';
+import {
+  cleNotification, notificationCollecte, notificationSecurite, notificationTontine, nouveauxInvites, rappelsCotisation,
+  type Notification, type TypeCollecte, type TypeSecurite, type TypeTontine,
+} from './notifications.ts';
 import { retirerCollecteVersEpargne, soldeCollecte } from './collectes.ts';
 import {
   collecteOuverte,
@@ -1159,6 +1162,7 @@ export const clientConnexion = appel(async (req) => {
       return r;
     });
     await traceSecurite(compte.uid, r.etat.mdp_bloque_jusqu ? 'CONNEXION_SUSPENDUE' : 'ECHEC_MOT_DE_PASSE', null);
+    if (r.etat.mdp_bloque_jusqu) await notifierSecurite(compte.uid, 'SECURITE_CONNEXION_SUSPENDUE');
     throw new HttpsError('permission-denied', r.message);
   }
   if (compte.s?.mdp_echecs || compte.s?.mdp_bloque_jusqu) await securiteRef(compte.uid).update({ mdp_echecs: 0, mdp_bloque_jusqu: null });
@@ -1199,6 +1203,7 @@ export const clientReinitialiserMotDePasse = appel(async (req) => {
   await getAuth().revokeRefreshTokens(compte.uid);
   await traceSecurite(compte.uid, 'MOT_DE_PASSE_REINITIALISE', null);
   await journalSecurite(compte.uid, typeof fiche.emf_id === 'string' ? fiche.emf_id : null, 'CLIENT_MOT_DE_PASSE_REINITIALISE', {});
+  await notifierSecurite(compte.uid, 'SECURITE_MOT_DE_PASSE_CHANGE');
   return { jeton: await jetonConnexion(compte.uid) };
 }, AVEC_TURNSTILE);
 
@@ -1216,6 +1221,7 @@ export const clientChangerMotDePasse = appel(async (req) => {
   const fiche = (await getFirestore().doc(`utilisateurs/${c.uid}`).get()).data();
   await traceSecurite(c.uid, 'MOT_DE_PASSE_CHANGE', null);
   await journalSecurite(c.uid, typeof fiche?.emf_id === 'string' ? fiche.emf_id : null, 'CLIENT_MOT_DE_PASSE_CHANGE', {});
+  await notifierSecurite(c.uid, 'SECURITE_MOT_DE_PASSE_CHANGE');
   return { ok: true };
 });
 
@@ -1784,7 +1790,10 @@ async function verifierPin(uid: string, emfId: string | null, appareilId: string
   });
   const nom = appareil.data()!.nom ?? null;
   await traceSecurite(uid, echecs >= ECHECS_MAX ? 'BLOCAGE' : 'ECHEC_PIN', { id: appareilId, nom });
-  if (echecs >= ECHECS_MAX) await journalSecurite(uid, emfId, 'CLIENT_COMPTE_BLOQUE_PIN', { echecs, appareil_id: appareilId });
+  if (echecs >= ECHECS_MAX) {
+    await journalSecurite(uid, emfId, 'CLIENT_COMPTE_BLOQUE_PIN', { echecs, appareil_id: appareilId });
+    await notifierSecurite(uid, 'SECURITE_COMPTE_BLOQUE', nom);
+  }
   throw new HttpsError('permission-denied', messageEchec(echecs), echecs >= ECHECS_MAX ? { raison: 'PIN_BLOQUE' } : { raison: 'PIN_ERRONE', restants: ECHECS_MAX - echecs });
 }
 
@@ -1828,6 +1837,8 @@ export const clientEnregistrerAppareil = appel(async (req) => {
     if (!autres.empty) {
       await traceSecurite(c.uid, 'NOUVEL_APPAREIL', { id, nom });
       await journalSecurite(c.uid, emfId, 'CLIENT_NOUVEL_APPAREIL', { appareil_id: id, nom, plateforme });
+      // Le nouvel appareil n'a pas encore de jeton : l'alerte arrive sur les autres.
+      await notifierSecurite(c.uid, 'SECURITE_NOUVEL_APPAREIL', nom);
     }
   } else {
     const revoque = d.data()!.revoque_le as Timestamp | null;
@@ -1882,6 +1893,7 @@ export const clientChangerPin = appel(async (req) => {
   await securiteRef(c.uid).update({ pin_sel: sel, pin_empreinte: empreinte, pin_longueur: nouveau.length, echecs: 0, maj_le: FieldValue.serverTimestamp() });
   await traceSecurite(c.uid, 'PIN_CHANGE', { id });
   await journalSecurite(c.uid, emfId, 'CLIENT_PIN_CHANGE', { appareil_id: id });
+  await notifierSecurite(c.uid, 'SECURITE_PIN_CHANGE');
   return etatSecurite(c.uid, id, req.auth);
 });
 
@@ -1918,6 +1930,7 @@ export const clientReinitialiserPin = appel(async (req) => {
   );
   await traceSecurite(c.uid, 'PIN_REINITIALISE', { id });
   await journalSecurite(c.uid, emfId, 'CLIENT_PIN_REINITIALISE', { appareil_id: id, etait_bloque: !!x.bloque_le });
+  await notifierSecurite(c.uid, 'SECURITE_PIN_CHANGE');
   return etatSecurite(c.uid, id, req.auth);
 });
 
@@ -1972,6 +1985,7 @@ export const emfDebloquerClient = appel(async (req) => {
     'SECURITE_CLIENT',
     { echecs_identite: avant.echecs_identite, mot_de_passe_suspendu: avant.mot_de_passe_suspendu_jusqu !== null },
   );
+  await notifierSecurite(uid, 'SECURITE_DEBLOQUE');
   return etatBlocages((await ref.get()).data(), Date.now());
 });
 
@@ -2130,7 +2144,12 @@ async function notifier(uid: string, n: Notification, cle?: string): Promise<voi
   }
 }
 
-const notifierTontine = (uid: string, type: TypeNotification, id: string, t: Pick<TontineDoc, 'nom'>, extra: { qui?: string; tour?: number; date?: string } = {}, cle?: string) =>
+const notifierCollecte = (uid: string, type: TypeCollecte, id: string, c: Pick<CollecteDoc, 'titre'>, qui?: string, cle?: string) =>
+  notifier(uid, notificationCollecte(type, { collecteId: id, collecte: c.titre, qui }), cle);
+
+const notifierSecurite = (uid: string, type: TypeSecurite, appareil?: string | null) => notifier(uid, notificationSecurite(type, { appareil }));
+
+const notifierTontine = (uid: string, type: TypeTontine, id: string, t: Pick<TontineDoc, 'nom'>, extra: { qui?: string; tour?: number; date?: string } = {}, cle?: string) =>
   notifier(uid, notificationTontine(type, { tontineId: id, tontine: t.nom, ...extra }), cle);
 
 /** L'application enregistre (ou retire, jeton null) le jeton de notification push de cet appareil. */
@@ -2211,7 +2230,7 @@ async function avancerTontine(id: string): Promise<{ t: TontineDoc; paiements: P
           await mouvementTontine(pool, {
             reference: referenceAction(id, x), emfId: t.emf_id, tontineId: id, type: x.type, tour: x.tour, membreUid: x.membre_uid, montant: x.montant, frais: x.frais,
           });
-          const type: TypeNotification | null = x.type === 'GARANTIE_MOBILISEE' ? 'GARANTIE_MOBILISEE' : x.type === 'VERSEMENT_TOUR' ? 'CAGNOTTE_VERSEE' : null;
+          const type: TypeTontine | null = x.type === 'GARANTIE_MOBILISEE' ? 'GARANTIE_MOBILISEE' : x.type === 'VERSEMENT_TOUR' ? 'CAGNOTTE_VERSEE' : null;
           if (type && x.tour !== null) await notifierTontine(x.membre_uid, type, id, t, { tour: x.tour }, cleNotification(type, id, x.tour, x.membre_uid));
         }
       } catch (e) {
@@ -2921,6 +2940,7 @@ export const clientCreerCollecte = appel(async (req) => {
   try {
     await ref.create({ ...c, created_at: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp() });
     await journalArgent(a, 'CLIENT_COLLECTE_CREEE', id, { titre: v.titre, categorie: v.categorie, objectif: v.montant_objectif, validateur: val.id }, 'COLLECTE');
+    await notifierCollecte(val.id, 'COLLECTE_VALIDATEUR', id, c, nom);
   } catch (e) {
     if ((e as { code?: number }).code !== 6) throw e;
   }
@@ -2983,7 +3003,14 @@ export const clientContribuer = appel(async (req) => {
     { merge: true },
   );
   if (!c.membres_uids.includes(a.c.uid)) await db.doc(`collectes/${id}`).update({ membres_uids: FieldValue.arrayUnion(a.c.uid), updated_at: FieldValue.serverTimestamp() });
-  if (!deja) await journalArgent(a, 'CLIENT_COLLECTE_CONTRIBUTION', operation.id, { collecte_id: id, montant }, 'OPERATION');
+  if (!deja) {
+    await journalArgent(a, 'CLIENT_COLLECTE_CONTRIBUTION', operation.id, { collecte_id: id, montant }, 'OPERATION');
+    // Contribution anonyme : le trésorier n'apprend pas le nom par la notification.
+    if (c.tresorier.uid !== a.c.uid) {
+      await notifierCollecte(c.tresorier.uid, 'COLLECTE_CONTRIBUTION', id, c, req.data?.anonyme === true ? undefined : nomFiche(a.fiche),
+        cleNotification('COLLECTE_CONTRIBUTION', operation.id, null, c.tresorier.uid));
+    }
+  }
   return vueCollectePour(id, a.c.uid);
 });
 
@@ -3030,6 +3057,7 @@ export const clientDemanderRetrait = appel(async (req) => {
   try {
     await ref.create({ ...r, cree_le: FieldValue.serverTimestamp() });
     await journalArgent(a, 'CLIENT_COLLECTE_RETRAIT_DEMANDE', rid, { collecte_id: id, montant, commission, motif }, 'COLLECTE');
+    await notifierCollecte(c.validateur.uid, 'COLLECTE_RETRAIT_A_APPROUVER', id, c, c.tresorier.nom, cleNotification('COLLECTE_RETRAIT_A_APPROUVER', rid, null, c.validateur.uid));
   } catch (e) {
     if ((e as { code?: number }).code !== 6) throw e;
   }
@@ -3063,6 +3091,7 @@ export const clientDeciderRetrait = appel(async (req) => {
       t.update(ref, { statut: 'REJETE', motif_rejet: `Refusé par ${c.validateur.nom} : ${motif}`, maj_le: FieldValue.serverTimestamp() });
     });
     await journalArgent(a, 'CLIENT_COLLECTE_RETRAIT_REFUSE', rid, { collecte_id: id, motif }, 'COLLECTE');
+    await notifierCollecte(r0.beneficiaire_uid, 'COLLECTE_RETRAIT_REFUSE', id, c, c.validateur.nom, cleNotification('COLLECTE_RETRAIT_REFUSE', rid, null, r0.beneficiaire_uid));
     return vueCollectePour(id, a.c.uid);
   }
 
@@ -3102,6 +3131,7 @@ export const clientDeciderRetrait = appel(async (req) => {
       expire_le: Timestamp.fromMillis(Date.now() + 48 * 3_600_000),
     });
     await journalArgent(a, 'CLIENT_COLLECTE_RETRAIT_A_VALIDER', rid, { collecte_id: id, montant: r0.montant_brut, seuil }, 'COLLECTE');
+    await notifierCollecte(r0.beneficiaire_uid, 'COLLECTE_RETRAIT_TRANSMIS', id, c, c.validateur.nom);
     return vueCollectePour(id, a.c.uid);
   }
   try {
@@ -3116,6 +3146,7 @@ export const clientDeciderRetrait = appel(async (req) => {
     });
     await ref.update({ statut: 'EXECUTE', operation_id: operation.id, maj_le: FieldValue.serverTimestamp() });
     await journalArgent(a, 'CLIENT_COLLECTE_RETRAIT_PAYE', operation.id, { collecte_id: id, retrait_id: rid, montant: r0.montant, commission: r0.commission }, 'OPERATION');
+    await notifierCollecte(r0.beneficiaire_uid, 'COLLECTE_RETRAIT_PAYE', id, c, undefined, cleNotification('COLLECTE_RETRAIT_PAYE', rid, null, r0.beneficiaire_uid));
   } catch (e) {
     const message = e instanceof ErreurRegistre ? e.message : 'erreur du registre';
     await ref.update({ statut: 'REJETE', motif_rejet: `Paiement impossible : ${message}`, maj_le: FieldValue.serverTimestamp() });
@@ -3138,6 +3169,7 @@ export const clientCloturerCollecte = appel(async (req) => {
   const statut = contribs.empty ? 'ANNULEE' : solde === 0 ? 'SOLDEE' : 'CLOTUREE';
   await db.doc(`collectes/${id}`).update({ statut, cloturee_le: FieldValue.serverTimestamp(), updated_at: FieldValue.serverTimestamp() });
   await journalArgent(a, 'CLIENT_COLLECTE_CLOSE', id, { statut, solde }, 'COLLECTE');
+  for (const uid of c.membres_uids.filter((u) => u !== a.c.uid)) await notifierCollecte(uid, 'COLLECTE_CLOSE', id, c, c.tresorier.nom);
   return vueCollectePour(id, a.c.uid);
 });
 
@@ -3145,6 +3177,13 @@ export const clientCloturerCollecte = appel(async (req) => {
 export const onValidationApprouvee = onDocumentUpdated('validations/{validationId}', async (event) => {
   const avant = event.data?.before.data();
   const apres = event.data?.after.data();
+  // Retrait de collecte refusé par l'établissement : le trésorier est prévenu.
+  const objetRetrait = apres?.objet as { collecte_id?: string; collecte_titre?: string; retrait_id?: string; beneficiaire_uid?: string } | undefined;
+  if (apres?.type === 'RETRAIT_COLLECTE' && apres.statut === 'REJETEE' && avant?.statut !== 'REJETEE' && objetRetrait?.collecte_id && objetRetrait.beneficiaire_uid) {
+    await notifierCollecte(objetRetrait.beneficiaire_uid, 'COLLECTE_RETRAIT_REFUSE', objetRetrait.collecte_id, { titre: objetRetrait.collecte_titre ?? 'votre collecte' }, undefined,
+      cleNotification('COLLECTE_RETRAIT_REFUSE', objetRetrait.retrait_id ?? event.params.validationId, null, objetRetrait.beneficiaire_uid));
+    return;
+  }
   if (!apres || apres.statut !== 'APPROUVEE' || avant?.statut === 'APPROUVEE') return;
   if (apres.execution) return;
   if (!registreConfigure()) return;
@@ -3174,6 +3213,10 @@ export const onValidationApprouvee = onDocumentUpdated('validations/{validationI
     const objet = apres.objet as { collecte_id?: string; retrait_id?: string } | undefined;
     if (type === 'RETRAIT_COLLECTE' && objet?.collecte_id && objet.retrait_id) {
       await db.doc(`collectes/${objet.collecte_id}/retraits/${objet.retrait_id}`).update({ statut: 'EXECUTE', operation_id: res.operation_id, maj_le: FieldValue.serverTimestamp() });
+      if (objetRetrait?.beneficiaire_uid) {
+        await notifierCollecte(objetRetrait.beneficiaire_uid, 'COLLECTE_RETRAIT_PAYE', objet.collecte_id, { titre: objetRetrait.collecte_titre ?? 'votre collecte' }, undefined,
+          cleNotification('COLLECTE_RETRAIT_PAYE', objet.retrait_id, null, objetRetrait.beneficiaire_uid));
+      }
     }
     await db.collection('journal_audit').add({
       horodatage: FieldValue.serverTimestamp(),

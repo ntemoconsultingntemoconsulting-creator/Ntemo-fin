@@ -2,7 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { etatCycle, type Paiement } from '../src/moteurTontine.ts';
 import { parametresMoteur, type TontineDoc } from '../src/tontineClient.ts';
-import { cleNotification, dateLisible, notificationTontine, nouveauxInvites, rappelsCotisation, type TypeNotification } from '../src/notifications.ts';
+import {
+  cleNotification, dateLisible, notificationCollecte, notificationSecurite, notificationTontine, nouveauxInvites, rappelsCotisation,
+  type TypeCollecte, type TypeSecurite, type TypeTontine,
+} from '../src/notifications.ts';
 
 // 3 membres, 10 000 par semaine à partir du lundi 04/01/2027, 2 jours de grâce.
 const tontine: TontineDoc = {
@@ -29,7 +32,7 @@ test('rappels : la veille du tour pour qui n’a pas cotisé, puis le dernier jo
 });
 
 test('textes : sans montant, avec la tontine et l’écran à ouvrir', () => {
-  const types: TypeNotification[] = [
+  const types: TypeTontine[] = [
     'TONTINE_INVITATION', 'TONTINE_INVITATION_ACCEPTEE', 'TONTINE_DEMANDE', 'TONTINE_DEMANDE_ACCEPTEE', 'TONTINE_DEMANDE_REFUSEE', 'TONTINE_DEMARREE',
     'TONTINE_ANNULEE', 'COTISATION_RAPPEL', 'COTISATION_DERNIER_JOUR', 'GARANTIE_MOBILISEE', 'CAGNOTTE_VERSEE',
   ];
@@ -52,4 +55,36 @@ test('clé stable (une seule notification par événement) et nouveaux invités'
   assert.deepEqual(nouveauxInvites(['+242061'], ['+242061', '+242052']), ['+242052']);
   assert.deepEqual(nouveauxInvites(undefined, ['+242061']), ['+242061']);
   assert.deepEqual(nouveauxInvites(['+242061'], []), []);
+});
+
+test('collectes : textes sans montant, contribution anonyme sans nom, lien vers la collecte', () => {
+  const types: TypeCollecte[] = [
+    'COLLECTE_VALIDATEUR', 'COLLECTE_CONTRIBUTION', 'COLLECTE_RETRAIT_A_APPROUVER', 'COLLECTE_RETRAIT_TRANSMIS', 'COLLECTE_RETRAIT_PAYE',
+    'COLLECTE_RETRAIT_REFUSE', 'COLLECTE_CLOSE',
+  ];
+  for (const type of types) {
+    const n = notificationCollecte(type, { collecteId: 'col-1', collecte: 'Mariage', qui: 'Awa MAMPOUYA' });
+    assert.ok(n.titre && n.corps.includes('« Mariage »'), type);
+    assert.ok(!/FCFA|\d{3} \d{3}|undefined/.test(n.corps), type);
+    assert.deepEqual(n.lien, { ecran: 'COLLECTE', id: 'col-1' });
+  }
+  assert.equal(notificationCollecte('COLLECTE_CONTRIBUTION', { collecteId: 'c', collecte: 'Mariage' }).corps, 'Une contribution anonyme est arrivée sur « Mariage ».');
+  assert.match(notificationCollecte('COLLECTE_RETRAIT_REFUSE', { collecteId: 'c', collecte: 'Mariage' }).corps, /par votre établissement/);
+  assert.match(notificationCollecte('COLLECTE_RETRAIT_REFUSE', { collecteId: 'c', collecte: 'Mariage', qui: 'Paul' }).corps, /par Paul/);
+});
+
+test('sécurité : chaque alerte dit quoi faire, avec ou sans nom d’appareil', () => {
+  const types: TypeSecurite[] = [
+    'SECURITE_NOUVEL_APPAREIL', 'SECURITE_COMPTE_BLOQUE', 'SECURITE_CONNEXION_SUSPENDUE', 'SECURITE_PIN_CHANGE', 'SECURITE_MOT_DE_PASSE_CHANGE', 'SECURITE_DEBLOQUE',
+  ];
+  for (const type of types) {
+    for (const appareil of ['Pixel 8', null]) {
+      const n = notificationSecurite(type, { appareil });
+      assert.ok(n.titre && n.corps && !n.corps.includes('undefined') && !n.corps.includes('null'), `${type} ${appareil}`);
+      assert.deepEqual(n.lien, { ecran: 'SECURITE', id: '' });
+    }
+  }
+  assert.match(notificationSecurite('SECURITE_NOUVEL_APPAREIL', { appareil: 'Pixel 8' }).corps, /^« Pixel 8 » vient de se connecter/);
+  assert.match(notificationSecurite('SECURITE_NOUVEL_APPAREIL').corps, /^Un appareil vient de se connecter/);
+  assert.match(notificationSecurite('SECURITE_PIN_CHANGE').corps, /prévenez tout de suite votre agence/);
 });
