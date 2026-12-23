@@ -106,6 +106,19 @@ void main() {
     semantique.dispose();
   });
 
+  testWidgets('liste : l’en-tête résume la cotisation la plus urgente, en rouge si elle est en retard', (tester) async {
+    await tester.pumpWidget(_app(const TontineScreen(), TontinesClient(tontines: [_enCours()])));
+    expect(find.text('Prochaine cotisation'), findsOneWidget);
+    expect(find.text('Famille · tour 2 · le 08/12/2026'), findsOneWidget);
+    expect(find.text('En retard'), findsNothing);
+    await tester.pumpWidget(_app(const TontineScreen(), TontinesClient(tontines: [_enCours(statut: 'EN_RETARD')])));
+    expect(find.text('En retard'), findsOneWidget);
+    expect(find.text('Famille · tour 2 · depuis le 10/12/2026'), findsOneWidget);
+    // Sans cotisation due : le nombre de groupes.
+    await tester.pumpWidget(_app(const TontineScreen(), TontinesClient(tontines: [_enPreparation()])));
+    expect(find.text('1 groupe'), findsOneWidget);
+  });
+
   testWidgets('préparation : code, demandes à valider, démarrage bloqué tant qu’une garantie manque', (tester) async {
     await _grand(tester);
     final t = _enPreparation();

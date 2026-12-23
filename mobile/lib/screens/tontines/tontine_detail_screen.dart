@@ -10,7 +10,7 @@ import '../../services/regles.dart';
 import '../../services/tontines_suivi.dart';
 import '../security/clavier_pin.dart';
 
-const _rouge = Color(0xFFB42318);
+const _rouge = AppColors.rouge;
 const _orange = Color(0xFFB54708);
 
 /// Une tontine : code à partager, membres et demandes, garantie, démarrage, cotisations et tours.
@@ -211,26 +211,73 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
     );
   }
 
-  Widget _entete(Tontine t) => appCard(
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text(t.nom, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800))),
-            appPill(statutsTontine[t.statut] ?? t.statut, color: Colors.white, background: Colors.white24),
-          ]),
-          if (t.description != null) Text(t.description!, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-          vGap(10),
-          Text(fcfa(t.netParTour), style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
-          Text('reçus par le bénéficiaire de chaque tour (cagnotte de ${fcfa(t.cagnotte)}, moins la commission)',
-              style: const TextStyle(color: Colors.white70, fontSize: 11)),
-          vGap(8),
-          Text(
-            '${fcfa(t.cotisation)} · ${frequencesTontine[t.frequence]?.toLowerCase() ?? ''} · ${t.nbMembres} membres'
-            '${t.enCours && t.tourCourant != null ? ' · tour ${t.tourCourant} sur ${t.nbMembres}' : ''}',
-            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+  /// En-tête : ce que reçoit le bénéficiaire de chaque tour, le rythme et l'avancement du cycle.
+  Widget _entete(Tontine t) {
+    final double? avancement = t.enCours && t.tourCourant != null
+        ? ((t.tourCourant! - 1) / t.nbMembres).clamp(0.0, 1.0)
+        : t.enRecrutement
+            ? (t.membres.length / t.nbMembres).clamp(0.0, 1.0)
+            : null;
+    final suivi = t.enCours && t.tourCourant != null
+        ? 'Tour ${t.tourCourant} sur ${t.nbMembres}'
+        : t.enRecrutement
+            ? '${t.membres.length} membre${t.membres.length > 1 ? 's' : ''} sur ${t.nbMembres}'
+            : null;
+    return CarteDegrade(
+      couleurs: t.enCours
+          ? const [Color(0xFF0B5E1F), AppColors.green, Color(0xFF2E9E3A)]
+          : t.enRecrutement
+              ? const [AppColors.navy, AppColors.blue, Color(0xFF1C6FE0)]
+              : const [Color(0xFF3B4357), Color(0xFF5A6478), Color(0xFF7A8396)],
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(13)),
+            child: const Icon(Icons.groups_outlined, color: Colors.white, size: 22),
           ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Organisée par ${t.createurNom}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              Text(
+                '${fcfa(t.cotisation)} · ${frequencesTontine[t.frequence]?.toLowerCase() ?? ''}',
+                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ]),
+          ),
+          appPill(statutsTontine[t.statut] ?? t.statut, color: Colors.white, background: Colors.white24),
         ]),
-        color: AppColors.navy,
-      );
+        if (t.description != null) ...[vGap(8), Text(t.description!, style: const TextStyle(color: Colors.white70, fontSize: 12))],
+        vGap(16),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(fcfa(t.netParTour), style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+        ),
+        Text(
+          'reçus à chaque tour par le bénéficiaire (cagnotte de ${fcfa(t.cagnotte)}, moins la commission)',
+          style: const TextStyle(color: Colors.white70, fontSize: 12),
+        ),
+        if (avancement != null && suivi != null) ...[
+          vGap(14),
+          Row(children: [
+            Expanded(
+              child: ExcludeSemantics(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(value: avancement, minHeight: 8, backgroundColor: Colors.white24, color: Colors.white),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(suivi, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+          ]),
+        ],
+      ]),
+    );
+  }
 
   Widget _bandeau(String texte, Color couleur, IconData icone) => Semantics(
         liveRegion: true,
@@ -249,7 +296,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
     final c = moi.prochaineCotisation;
     final tour = moi.monTour;
     return appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Ma situation', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+      const Text('Ma situation', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink)),
       vGap(4),
       if (c == null)
         infoRow('Cotisations', 'À jour pour tout le cycle', valueColor: AppColors.green)
@@ -284,23 +331,33 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
     return appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (t.codeInvitation != null) ...[
         const Text('Code d’invitation', style: TextStyle(fontSize: 12, color: AppColors.muted)),
-        Row(children: [
-          Expanded(
-            child: SelectableText(t.codeInvitation!,
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: 4, color: AppColors.navy)),
+        vGap(6),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+          decoration: BoxDecoration(
+            color: AppColors.bleuClair,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.blue.withValues(alpha: .25)),
           ),
-          IconButton(
-            tooltip: 'Copier le code',
-            icon: const Icon(Icons.copy_outlined),
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: 'Rejoins ma tontine « ${t.nom} » sur NTÊMO avec le code ${t.codeInvitation}'));
-              if (mounted) setState(() => _succes = 'Invitation copiée : collez-la dans un SMS ou WhatsApp.');
-            },
-          ),
-        ]),
+          child: Row(children: [
+            Expanded(
+              child: SelectableText(t.codeInvitation!,
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: 4, color: AppColors.navy)),
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.copy_rounded, size: 18),
+              label: const Text('Copier'),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: 'Rejoins ma tontine « ${t.nom} » sur NTÊMO avec le code ${t.codeInvitation}'));
+                if (mounted) setState(() => _succes = 'Invitation copiée : collez-la dans un SMS ou WhatsApp.');
+              },
+            ),
+          ]),
+        ),
+        vGap(6),
         const Text('Partagez ce code avec les personnes que vous voulez inviter. Le créateur accepte chaque demande.',
-            style: TextStyle(fontSize: 11, color: AppColors.muted)),
-        const Divider(height: 22),
+            style: TextStyle(fontSize: 12, color: AppColors.muted)),
+        const Divider(height: 24, color: AppColors.line),
       ],
       infoRow('Ma garantie', moi.garantieAVerser > 0 ? 'À verser : ${fcfa(moi.garantieAVerser)}' : 'Versée (${fcfa(moi.garantie)})',
           valueColor: moi.garantieAVerser > 0 ? _orange : AppColors.green),
@@ -351,7 +408,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
       child: Row(children: [
         CircleAvatar(
           radius: 15,
-          backgroundColor: m.estMoi ? AppColors.navy : const Color(0xFFEAF0F8),
+          backgroundColor: m.estMoi ? AppColors.blue : AppColors.bleuClair,
           child: Text('${m.rang}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: m.estMoi ? Colors.white : AppColors.navy)),
         ),
         const SizedBox(width: 10),

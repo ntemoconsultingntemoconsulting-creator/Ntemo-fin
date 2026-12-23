@@ -1710,6 +1710,24 @@ L'intérieur de l'application reprend la charte des écrans de connexion : bleu 
 
 ---
 
+## Application client : les tontines (23/12/2026)
+
+- **Liste** :
+  - L'en-tête en dégradé montre la **cotisation la plus urgente**, toutes tontines confondues : montant, tontine, tour et date. Il passe au rouge, avec la mention « En retard », si elle est en retard. Il ouvre la tontine concernée.
+  - Sans cotisation due, l'en-tête indique le nombre de groupes.
+  - Chaque carte affiche sa pastille, sa prochaine échéance (en rouge si elle est en retard), son étiquette (tour ou membres) et la cagnotte.
+  - La barre d'avancement suit les tours passés pendant le cycle, les places prises pendant la préparation.
+  - Les boutons « Rejoindre avec un code » et « Créer une tontine » sont en pilule.
+- **Page d'une tontine** :
+  - L'en-tête change de couleur selon l'état : vert en cours, bleu en préparation, gris si la tontine est terminée ou annulée. Il montre l'organisateur, le rythme, ce que reçoit chaque bénéficiaire et l'avancement.
+  - Le code d'invitation est dans un encadré, avec un bouton « Copier ».
+- **Création et adhésion** :
+  - L'erreur s'affiche juste au-dessus du bouton du bas.
+  - **Champ « Cotisation par tour »** : il avait le même défaut d'accessibilité que l'objectif des coffres (`MergeSemantics` et suffixe « FCFA »). C'est corrigé de la même façon.
+- **Revue visuelle** : `tests-e2e/visite-tontines.mjs` crée une tontine dans l'interface. Elle ouvre l'offre gratuite le temps de la visite, puis la remet en état. Le parcours `parcours-tontines-app.mjs` (paiement, adhésion, acceptation) reste conforme.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)

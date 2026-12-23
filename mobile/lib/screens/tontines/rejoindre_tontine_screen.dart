@@ -87,7 +87,11 @@ class _RejoindreTontineScreenState extends State<RejoindreTontineScreen> {
     }
     return AppScrollPage(
       title: 'Rejoindre une tontine',
-      bottom: bas,
+      // L'erreur juste au-dessus du bouton : toujours visible.
+      bottom: Column(mainAxisSize: MainAxisSize.min, children: [
+        appErreur(_erreur),
+        ?bas,
+      ]),
       children: [
         MergeSemantics(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -122,7 +126,7 @@ class _RejoindreTontineScreenState extends State<RejoindreTontineScreen> {
           ])),
           vGap(10),
           appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Règlement', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+            const Text('Règlement', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink)),
             vGap(6),
             _regle('Je cotise ${fcfa(a.cotisation)} à chaque tour, ${frequencesTontine[a.frequence]?.toLowerCase() ?? ''}, '
                 'pendant ${a.nbMembres} tours, depuis mon épargne NTÊMO.'),
@@ -138,7 +142,7 @@ class _RejoindreTontineScreenState extends State<RejoindreTontineScreen> {
             Text(a.dejaMembre ? 'Vous êtes déjà membre de cette tontine.' : 'Votre demande est déjà envoyée : le créateur doit l’accepter.',
                 style: const TextStyle(fontSize: 12, color: AppColors.blue, fontWeight: FontWeight.w700))
           else if (!a.ouverte)
-            const Text('Cette tontine n’accepte plus de nouveaux membres.', style: TextStyle(fontSize: 12, color: Color(0xFFB42318), fontWeight: FontWeight.w700))
+            const Text('Cette tontine n’accepte plus de nouveaux membres.', style: TextStyle(fontSize: 12, color: AppColors.rouge, fontWeight: FontWeight.w700))
           else
             MergeSemantics(
               child: CheckboxListTile(
@@ -151,8 +155,6 @@ class _RejoindreTontineScreenState extends State<RejoindreTontineScreen> {
               ),
             ),
         ],
-        vGap(8),
-        appErreur(_erreur),
       ],
     );
   }

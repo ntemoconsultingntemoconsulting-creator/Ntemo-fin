@@ -78,7 +78,11 @@ class _NouvelleTontineScreenState extends State<NouvelleTontineScreen> {
     final valide = cotisation != null && cotisation >= 500 && cotisation <= 1000000;
     return AppScrollPage(
       title: 'Nouvelle tontine',
-      bottom: appButton(_occupe ? 'Création…' : 'Créer la tontine', onPressed: _occupe ? null : _creer),
+      // L'erreur juste au-dessus du bouton : toujours visible.
+      bottom: Column(mainAxisSize: MainAxisSize.min, children: [
+        appErreur(_erreur),
+        appButton(_occupe ? 'Création…' : 'Créer la tontine', onPressed: _occupe ? null : _creer),
+      ]),
       children: [
         Form(
           key: _form,
@@ -101,10 +105,13 @@ class _NouvelleTontineScreenState extends State<NouvelleTontineScreen> {
             ),
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: MergeSemantics(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  appLabel('Cotisation par tour'),
-                  TextFormField(
+              // Pas de MergeSemantics : le suffixe « FCFA » a son propre nœud, qui ne se fusionne pas
+              // (assertion de Flutter à la saisie). Le libellé est porté par le champ lui-même.
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  ExcludeSemantics(child: appLabel('Cotisation par tour')),
+                  Semantics(
+                    label: 'Cotisation par tour, en FCFA',
+                    child: TextFormField(
                     key: const Key('champ-cotisation'),
                     controller: _cotisation,
                     keyboardType: TextInputType.number,
@@ -115,8 +122,8 @@ class _NouvelleTontineScreenState extends State<NouvelleTontineScreen> {
                       return m == null || m < 500 || m > 1000000 ? 'Entre 500 et 1 000 000 FCFA.' : null;
                     },
                   ),
+                  ),
                 ]),
-              ),
             ),
             appLabel('Fréquence'),
             Wrap(spacing: 8, runSpacing: 4, children: [
@@ -166,7 +173,7 @@ class _NouvelleTontineScreenState extends State<NouvelleTontineScreen> {
             ),
             vGap(14),
             appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Règles appliquées', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy)),
+              const Text('Règles appliquées', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink)),
               vGap(4),
               infoRow('Cagnotte de chaque tour', valide ? fcfa(cotisation * _membres) : '—'),
               infoRow('Garantie de chaque membre', valide ? fcfa(cotisation) : 'une cotisation'),
@@ -176,11 +183,9 @@ class _NouvelleTontineScreenState extends State<NouvelleTontineScreen> {
               const Text(
                 'La garantie est versée par chaque membre avant le démarrage. Elle couvre une cotisation en retard, puis elle est rendue '
                 'en fin de cycle, moins les pénalités éventuelles. Votre établissement prélève une petite commission sur chaque cagnotte versée.',
-                style: TextStyle(fontSize: 11, color: AppColors.muted),
+                style: TextStyle(fontSize: 12, color: AppColors.muted),
               ),
             ])),
-            vGap(12),
-            appErreur(_erreur),
           ]),
         ),
       ],

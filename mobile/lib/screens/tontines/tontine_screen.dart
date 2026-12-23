@@ -66,22 +66,20 @@ class _TontineScreenState extends State<TontineScreen> {
       );
     }
 
+    final prochaine = d.prochaineCotisation;
+    final enCours = d.tontines.where((t) => t.enCours).length;
     return AppScrollPage(
       title: 'Mes tontines',
       onRefresh: suivi.rafraichir,
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: () => ouvrir(const RejoindreTontineScreen()),
-            icon: const Icon(Icons.vpn_key_outlined, size: 18),
-            label: const Text('Rejoindre avec un code'),
-            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          ),
-        ),
-        if (d.peutCreer) ...[vGap(8), appButton('Créer une tontine', onPressed: () => ouvrir(const NouvelleTontineScreen()))],
+        appButtonContour('Rejoindre avec un code', icone: Icons.vpn_key_outlined, onPressed: () => ouvrir(const RejoindreTontineScreen())),
+        if (d.peutCreer) ...[vGap(10), appButton('Créer une tontine', onPressed: () => ouvrir(const NouvelleTontineScreen()))],
       ]),
       children: [
+        if (d.tontines.isNotEmpty) ...[
+          _Resume(prochaine: prochaine, enCours: enCours, total: d.tontines.length, onTap: prochaine == null ? null : () => ouvrir(TontineDetailScreen(tontineId: prochaine.tontine.id))),
+          sectionTitle('Mes groupes'),
+        ],
         if (d.tontines.isEmpty)
           appCard(const EmptyState(
             icon: Icons.groups_outlined,
@@ -97,11 +95,71 @@ class _TontineScreenState extends State<TontineScreen> {
             d.creerMax == 0
                 ? 'Votre offre ne permet pas encore de créer une tontine : vous pouvez rejoindre celle d’un proche avec son code.'
                 : 'Votre offre permet ${d.creerMax} tontine${(d.creerMax ?? 0) > 1 ? 's' : ''} créée${(d.creerMax ?? 0) > 1 ? 's' : ''} à la fois.',
-            style: const TextStyle(color: AppColors.muted, fontSize: 11),
+            style: const TextStyle(color: AppColors.muted, fontSize: 12),
           ),
         ],
         if (suivi.erreur != null) ...[vGap(8), appErreur(suivi.erreur)],
       ],
+    );
+  }
+}
+
+/// En-tête de la liste : la cotisation la plus urgente, sinon le nombre de tontines.
+class _Resume extends StatelessWidget {
+  final ({Tontine tontine, CotisationDue cotisation})? prochaine;
+  final int enCours;
+  final int total;
+  final VoidCallback? onTap;
+  const _Resume({required this.prochaine, required this.enCours, required this.total, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = prochaine;
+    final retard = p?.cotisation.statut == 'EN_RETARD';
+    final contenu = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Icon(p == null ? Icons.groups_outlined : Icons.event_available_outlined, color: Colors.white70, size: 18),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(p == null ? 'Mes tontines' : 'Prochaine cotisation', style: const TextStyle(color: Colors.white70, fontSize: 13)),
+        ),
+        if (retard)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(color: AppColors.rouge, borderRadius: BorderRadius.circular(20)),
+            child: const Text('En retard', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+          ),
+      ]),
+      vGap(4),
+      if (p == null) ...[
+        Text('$total groupe${total > 1 ? 's' : ''}', style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
+        Text(
+          enCours == 0 ? 'Aucune tontine en cours pour l’instant.' : '$enCours en cours · vos cotisations sont à jour.',
+          style: const TextStyle(color: Colors.white70, fontSize: 13),
+        ),
+      ] else ...[
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(fcfa(p.tontine.cotisation), style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+        ),
+        Text(
+          '${p.tontine.nom} · tour ${p.cotisation.tour} · ${retard ? 'depuis le' : 'le'} ${jourLisible(retard ? p.cotisation.limite : p.cotisation.jour)}',
+          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+      ],
+    ]);
+    return Semantics(
+      button: onTap != null,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: CarteDegrade(
+          couleurs: retard ? const [Color(0xFF7A1A14), AppColors.rouge, Color(0xFFD0453B)] : const [AppColors.navy, AppColors.blue, Color(0xFF1C6FE0)],
+          child: contenu,
+        ),
+      ),
     );
   }
 }
@@ -115,6 +173,7 @@ class _CarteTontine extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = tontine;
     final c = t.moi?.prochaineCotisation;
+    final retard = c?.statut == 'EN_RETARD' && t.enCours;
     final (etiquette, couleur) = t.demandeEnAttente
         ? ('Demande envoyée', AppColors.blue)
         : switch (t.statut) {
@@ -123,35 +182,83 @@ class _CarteTontine extends StatelessWidget {
             _ => (statutsTontine[t.statut] ?? t.statut, AppColors.muted),
           };
     final detail = c != null && t.enCours
-        ? (c.statut == 'EN_RETARD'
-            ? 'Cotisation du tour ${c.tour} en retard'
-            : 'Prochaine cotisation : ${jourLisible(c.jour)}')
+        ? (retard ? 'Cotisation du tour ${c.tour} en retard' : 'Prochaine cotisation : ${jourLisible(c.jour)}')
         : t.moi?.garantieAVerser != null && t.moi!.garantieAVerser > 0 && t.enRecrutement
             ? 'Garantie à verser : ${fcfa(t.moi!.garantieAVerser)}'
             : '${fcfa(t.cotisation)} · ${frequencesTontine[t.frequence]?.toLowerCase() ?? ''}';
+    // Avancement : tours passés pendant le cycle, places prises pendant la préparation.
+    final double? avancement = t.enCours && t.tourCourant != null
+        ? ((t.tourCourant! - 1) / t.nbMembres).clamp(0.0, 1.0)
+        : t.enRecrutement && !t.demandeEnAttente
+            ? (t.membres.length / t.nbMembres).clamp(0.0, 1.0)
+            : null;
+    final fond = t.enCours ? AppColors.vertClair : AppColors.bleuClair;
+    final icone = t.enCours ? AppColors.green : t.enRecrutement ? AppColors.blue : AppColors.muted;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Semantics(
         button: true,
         label: '${t.nom}. $etiquette. $detail.',
         onTap: onTap,
         excludeSemantics: true,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: appCard(Row(children: [
-            const CircleAvatar(backgroundColor: Color(0xFFEAF5EF), child: Icon(Icons.groups_outlined, color: AppColors.green)),
-            const SizedBox(width: 12),
-            Expanded(
+        child: Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: retard ? AppColors.rouge.withValues(alpha: .35) : AppColors.line),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t.nom, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy, fontSize: 14)),
-                vGap(2),
-                Text(detail,
-                    style: TextStyle(fontSize: 11, color: c?.statut == 'EN_RETARD' ? const Color(0xFFB42318) : AppColors.muted)),
+                Row(children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(14)),
+                    child: Icon(Icons.groups_outlined, color: icone, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(t.nom,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink, fontSize: 15)),
+                      vGap(2),
+                      Text(detail,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: retard ? AppColors.rouge : AppColors.muted,
+                            fontWeight: retard ? FontWeight.w700 : FontWeight.w400,
+                          )),
+                    ]),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                ]),
+                vGap(12),
+                Row(children: [
+                  appPill(etiquette, color: couleur),
+                  const SizedBox(width: 10),
+                  if (avancement != null)
+                    Expanded(
+                      child: ExcludeSemantics(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: LinearProgressIndicator(value: avancement, minHeight: 6, backgroundColor: AppColors.line, color: couleur),
+                        ),
+                      ),
+                    )
+                  else
+                    const Spacer(),
+                  const SizedBox(width: 10),
+                  Text('Cagnotte ${fcfa(t.cagnotte)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                ]),
               ]),
             ),
-            appPill(etiquette, color: couleur),
-          ])),
+          ),
         ),
       ),
     );
