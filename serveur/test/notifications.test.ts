@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { etatCycle, type Paiement } from '../src/moteurTontine.ts';
+import { parametresMoteur, type TontineDoc } from '../src/tontineClient.ts';
+import { cleNotification, dateLisible, notificationTontine, nouveauxInvites, rappelsCotisation, type TypeNotification } from '../src/notifications.ts';
+
+// 3 membres, 10 000 par semaine à partir du lundi 04/01/2027, 2 jours de grâce.
+const tontine: TontineDoc = {
+  emf_id: 'emf-a', nom: 'T', description: null, createur_uid: 'a', createur_nom: 'A', montant_cotisation: 10_000, frequence: 'HEBDOMADAIRE',
+  nb_membres: 3, date_debut: '2027-01-04', mode_ordre: 'FIXE', graine_tirage: null, montant_garantie: 10_000, taux_commission: 1,
+  penalite_retard: 500, delai_grace_jours: 2, nb_retards_avant_exclusion: 3, code_invitation: 'ABCDEFGH', reference_creation: 'r', statut: 'EN_COURS',
+  membres: ['a', 'b', 'c'].map((uid, i) => ({ uid, nom: uid, telephone: null, rang: i + 1, statut: 'ACTIF' as const, accepte_le: '2027-01-01' })),
+  membres_uids: ['a', 'b', 'c'], demandes: [], demandes_uids: [],
+};
+const garanties: Paiement[] = ['a', 'b', 'c'].map((uid) => ({ type: 'GARANTIE_DEPOT', tour: null, membre_uid: uid, montant: 10_000, date: '2027-01-02' }));
+const etat = (paiements: Paiement[], jour: string) => etatCycle(parametresMoteur(tontine), paiements, jour);
+
+test('rappels : la veille du tour pour qui n’a pas cotisé, puis le dernier jour de grâce', () => {
+  // Veille du tour 1 : a a déjà payé, b et c reçoivent un rappel.
+  const payeA: Paiement[] = [...garanties, { type: 'COTISATION', tour: 1, membre_uid: 'a', montant: 10_000, date: '2027-01-02' }];
+  const veille = rappelsCotisation(etat(payeA, '2027-01-03'), ['a', 'b', 'c'], '2027-01-03');
+  assert.deepEqual(veille.map((r) => [r.uid, r.type, r.cotisation.tour]), [['b', 'COTISATION_RAPPEL', 1], ['c', 'COTISATION_RAPPEL', 1]]);
+  // Pendant le délai de grâce (04 → 06/01), rien avant le dernier jour.
+  assert.deepEqual(rappelsCotisation(etat(payeA, '2027-01-05'), ['a', 'b', 'c'], '2027-01-05'), []);
+  const dernier = rappelsCotisation(etat(payeA, '2027-01-06'), ['a', 'b', 'c'], '2027-01-06');
+  assert.deepEqual(dernier.map((r) => [r.uid, r.type]), [['b', 'COTISATION_DERNIER_JOUR'], ['c', 'COTISATION_DERNIER_JOUR']]);
+  // Deux jours avant : pas encore de rappel.
+  assert.deepEqual(rappelsCotisation(etat(garanties, '2027-01-02'), ['a', 'b', 'c'], '2027-01-02'), []);
+});
+
+test('textes : sans montant, avec la tontine et l’écran à ouvrir', () => {
+  const types: TypeNotification[] = [
+    'TONTINE_INVITATION', 'TONTINE_INVITATION_ACCEPTEE', 'TONTINE_DEMANDE', 'TONTINE_DEMANDE_ACCEPTEE', 'TONTINE_DEMANDE_REFUSEE', 'TONTINE_DEMARREE',
+    'TONTINE_ANNULEE', 'COTISATION_RAPPEL', 'COTISATION_DERNIER_JOUR', 'GARANTIE_MOBILISEE', 'CAGNOTTE_VERSEE',
+  ];
+  for (const type of types) {
+    const n = notificationTontine(type, { tontineId: 'ton-1', tontine: 'Amis', qui: 'Paul NGOMA', tour: 2, date: '2027-01-04' });
+    assert.ok(n.titre && n.corps.includes('« Amis »'), type);
+    assert.ok(!/FCFA|\d{3} \d{3}/.test(n.corps), `${type} : pas de montant sur l’écran verrouillé`);
+    assert.ok(!n.corps.includes('undefined'), type);
+    assert.deepEqual(n.lien, { ecran: type === 'TONTINE_INVITATION' ? 'INVITATION' : 'TONTINE', id: 'ton-1' });
+  }
+  assert.equal(notificationTontine('TONTINE_INVITATION', { tontineId: 'x', tontine: 'Amis', qui: 'Paul NGOMA' }).corps,
+    'Paul NGOMA vous invite à rejoindre « Amis ». Lisez le règlement avant de répondre.');
+  assert.match(notificationTontine('TONTINE_DEMARREE', { tontineId: 'x', tontine: 'Amis', date: '2027-01-04' }).corps, /04\/01\/2027/);
+  assert.equal(dateLisible('2026-12-24'), '24/12/2026');
+});
+
+test('clé stable (une seule notification par événement) et nouveaux invités', () => {
+  assert.equal(cleNotification('COTISATION_RAPPEL', 'ton-1', 2, 'u1'), cleNotification('COTISATION_RAPPEL', 'ton-1', 2, 'u1'));
+  assert.notEqual(cleNotification('COTISATION_RAPPEL', 'ton-1', 2, 'u1'), cleNotification('COTISATION_RAPPEL', 'ton-1', 3, 'u1'));
+  assert.deepEqual(nouveauxInvites(['+242061'], ['+242061', '+242052']), ['+242052']);
+  assert.deepEqual(nouveauxInvites(undefined, ['+242061']), ['+242061']);
+  assert.deepEqual(nouveauxInvites(['+242061'], []), []);
+});

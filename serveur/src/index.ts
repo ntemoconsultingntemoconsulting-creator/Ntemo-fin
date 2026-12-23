@@ -11,6 +11,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { getMessaging } from 'firebase-admin/messaging';
 import { getStorage } from 'firebase-admin/storage';
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall, onRequest, type CallableOptions, type CallableRequest } from 'firebase-functions/v2/https';
@@ -151,6 +152,7 @@ import {
   validerPin,
 } from './securiteClient.ts';
 import { mouvementTontine, paiementsTontine, type PaiementTontine } from './tontines.ts';
+import { cleNotification, notificationTontine, nouveauxInvites, rappelsCotisation, type Notification, type TypeNotification } from './notifications.ts';
 import { retirerCollecteVersEpargne, soldeCollecte } from './collectes.ts';
 import {
   collecteOuverte,
@@ -2089,6 +2091,100 @@ async function refleterPaiements(id: string, paiements: PaiementTontine[]): Prom
   }
 }
 
+// ---------------------------------------------------------------- Notifications du client [NOT-01]
+// Chaque notification est gardée dans utilisateurs/{uid}/notifications (l'application l'affiche en
+// direct), puis envoyée en notification push aux appareils connectés du client. Une notification ne
+// fait jamais échouer l'action qui l'a provoquée.
+
+const ERREURS_JETON_PERIME = new Set(['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument']);
+
+/**
+ * Notifie un client. `cle` : identifiant stable pour les événements qui ne doivent partir qu'une fois
+ * (rappels de la nuit, mouvements automatiques) ; sans clé, un identifiant est tiré au hasard.
+ */
+async function notifier(uid: string, n: Notification, cle?: string): Promise<void> {
+  try {
+    const ref = getFirestore().collection(`utilisateurs/${uid}/notifications`).doc(cle ?? randomUUID());
+    try {
+      await ref.create({ ...n, lue: false, cree_le: FieldValue.serverTimestamp() });
+    } catch (e) {
+      if ((e as { code?: number }).code === 6) return; // ALREADY_EXISTS : déjà envoyée.
+      throw e;
+    }
+    // Pas de service d'envoi dans les émulateurs : la notification reste dans l'application.
+    if (process.env.FUNCTIONS_EMULATOR === 'true') return;
+    const appareils = await securiteRef(uid).collection('appareils').where('fcm_jeton', '!=', null).get();
+    const actifs = appareils.docs.filter((d) => !d.data().revoque_le && typeof d.data().fcm_jeton === 'string');
+    if (!actifs.length) return;
+    const r = await getMessaging().sendEachForMulticast({
+      tokens: actifs.map((d) => d.data().fcm_jeton as string),
+      notification: { title: n.titre, body: n.corps },
+      data: { notification_id: ref.id, type: n.type, ecran: n.lien.ecran, id: n.lien.id },
+      android: { priority: 'high', notification: { channelId: 'ntemo', icon: 'ic_notification', color: '#0045BE' } },
+    });
+    // Jetons périmés (application désinstallée…) : on les oublie.
+    await Promise.all(r.responses.map((x, i) =>
+      !x.success && ERREURS_JETON_PERIME.has(x.error?.code ?? '') ? actifs[i].ref.update({ fcm_jeton: null }) : null));
+  } catch (e) {
+    console.error('Notification non envoyée', uid, n.type, e);
+  }
+}
+
+const notifierTontine = (uid: string, type: TypeNotification, id: string, t: Pick<TontineDoc, 'nom'>, extra: { qui?: string; tour?: number; date?: string } = {}, cle?: string) =>
+  notifier(uid, notificationTontine(type, { tontineId: id, tontine: t.nom, ...extra }), cle);
+
+/** L'application enregistre (ou retire, jeton null) le jeton de notification push de cet appareil. */
+export const clientJetonNotifications = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const id = validerAppareilId(req.data?.appareil_id);
+  const jeton = req.data?.jeton;
+  if (jeton !== null && (typeof jeton !== 'string' || jeton.length < 20 || jeton.length > 4096)) throw new HttpsError('invalid-argument', 'Jeton de notification invalide.');
+  await exigerAppareil(c.uid, id);
+  // Un même téléphone ne reçoit les notifications que d'un seul compte : le dernier connecté.
+  if (jeton) {
+    const autres = await getFirestore().collectionGroup('appareils').where('fcm_jeton', '==', jeton).get();
+    await Promise.all(autres.docs.filter((d) => d.ref.path !== appareilRef(c.uid, id).path).map((d) => d.ref.update({ fcm_jeton: null })));
+  }
+  await appareilRef(c.uid, id).update({ fcm_jeton: jeton, fcm_maj_le: FieldValue.serverTimestamp() });
+  return { ok: true };
+});
+
+/** Marque des notifications comme lues (toutes si `ids` est absent). */
+export const clientNotificationsLues = appel(async (req) => {
+  const c = lireClient(req.auth);
+  const col = getFirestore().collection(`utilisateurs/${c.uid}/notifications`);
+  const ids = req.data?.ids;
+  let refs;
+  if (Array.isArray(ids)) {
+    if (ids.length > 100 || ids.some((x) => typeof x !== 'string' || !/^[\w+-]{1,200}$/.test(x))) throw new HttpsError('invalid-argument', 'Notifications invalides.');
+    refs = (ids as string[]).map((x) => col.doc(x));
+  } else {
+    refs = (await col.where('lue', '==', false).limit(400).get()).docs.map((d) => d.ref);
+  }
+  const lot = getFirestore().batch();
+  for (const r of refs) lot.set(r, { lue: true }, { merge: true });
+  if (refs.length) await lot.commit();
+  return { lues: refs.length };
+});
+
+/**
+ * Invitation par numéro : la personne est prévenue par un déclencheur, après la réponse au créateur.
+ * Ainsi, le temps de réponse ne trahit pas si le numéro a un compte NTÊMO.
+ */
+export const onTontineInvitation = onDocumentUpdated('tontines/{id}', async (event) => {
+  const avant = event.data?.before.data() as TontineDoc | undefined;
+  const apres = event.data?.after.data() as TontineDoc | undefined;
+  if (!apres || apres.statut !== 'RECRUTEMENT') return;
+  for (const tel of nouveauxInvites(avant?.invitations_tel, apres.invitations_tel)) {
+    const fiches = await getFirestore().collection('utilisateurs')
+      .where('telephone', '==', telephoneLisible(tel)).where('emf_id', '==', apres.emf_id).limit(2).get();
+    for (const f of fiches.docs) {
+      if (f.data().statut !== 'ACTIF' || apres.membres_uids.includes(f.id)) continue;
+      await notifierTontine(f.id, 'TONTINE_INVITATION', event.params.id, apres, { qui: apres.createur_nom }, cleNotification('TONTINE_INVITATION', event.params.id, null, f.id));
+    }
+  }
+});
+
 /**
  * Fait avancer le cycle d'une tontine en cours (voir actionsAutomatiques) et recopie les paiements.
  * Sans danger si deux appels se croisent : chaque mouvement a une référence unique.
@@ -2115,6 +2211,8 @@ async function avancerTontine(id: string): Promise<{ t: TontineDoc; paiements: P
           await mouvementTontine(pool, {
             reference: referenceAction(id, x), emfId: t.emf_id, tontineId: id, type: x.type, tour: x.tour, membreUid: x.membre_uid, montant: x.montant, frais: x.frais,
           });
+          const type: TypeNotification | null = x.type === 'GARANTIE_MOBILISEE' ? 'GARANTIE_MOBILISEE' : x.type === 'VERSEMENT_TOUR' ? 'CAGNOTTE_VERSEE' : null;
+          if (type && x.tour !== null) await notifierTontine(x.membre_uid, type, id, t, { tour: x.tour }, cleNotification(type, id, x.tour, x.membre_uid));
         }
       } catch (e) {
         // Ex. compte du bénéficiaire gelé : le cycle reprendra plus tard, l'EMF le voit dans le portail.
@@ -2365,15 +2463,20 @@ export const clientRejoindreTontine = appel(async (req) => {
   exigerCompteUtilisable(a);
   const { id } = await tontineParCode(code, a.emfId);
   const ref = getFirestore().doc(`tontines/${id}`);
+  let nouvelle: TontineDoc | null = null;
   await getFirestore().runTransaction(async (tx) => {
+    nouvelle = null;
     const t = (await tx.get(ref)).data() as TontineDoc;
     if (t.membres_uids.includes(a.c.uid) || t.demandes_uids.includes(a.c.uid)) return;
     if (t.statut !== 'RECRUTEMENT') throw new HttpsError('failed-precondition', 'Cette tontine n’accepte plus de nouveaux membres.');
     if (t.membres.length >= t.nb_membres) throw new HttpsError('failed-precondition', 'Cette tontine est complète.');
     const d: DemandeDoc = { uid: a.c.uid, nom: nomFiche(a.fiche), telephone: telephoneLisible(a.c.telephone), accepte_le: aujourdhuiBrazzaville() };
     tx.update(ref, { demandes: [...t.demandes, d], demandes_uids: [...t.demandes_uids, a.c.uid], updated_at: FieldValue.serverTimestamp() });
+    nouvelle = t;
   });
   await journalArgent(a, 'CLIENT_TONTINE_DEMANDE', id, { code }, 'TONTINE');
+  const tn = nouvelle as TontineDoc | null;
+  if (tn) await notifierTontine(tn.createur_uid, 'TONTINE_DEMANDE', id, tn, { qui: nomFiche(a.fiche) });
   return vuePour(id, a.c.uid);
 });
 
@@ -2384,11 +2487,14 @@ export const clientDeciderMembre = appel(async (req) => {
   const accepter = req.data?.accepter === true;
   const a = await lireClientActif(req);
   const ref = getFirestore().doc(`tontines/${id}`);
+  let decidee: TontineDoc | null = null;
   await getFirestore().runTransaction(async (tx) => {
+    decidee = null;
     const t = (await tx.get(ref)).data() as TontineDoc | undefined;
     if (!t || t.emf_id !== a.emfId || t.createur_uid !== a.c.uid) throw new HttpsError('permission-denied', 'Seul le créateur de la tontine décide des membres.');
     const d = t.demandes.find((x) => x.uid === uid);
     if (!d) return;
+    decidee = t;
     const demandes = t.demandes.filter((x) => x.uid !== uid);
     const maj: Record<string, unknown> = { demandes, demandes_uids: demandes.map((x) => x.uid), updated_at: FieldValue.serverTimestamp() };
     if (accepter) {
@@ -2401,6 +2507,8 @@ export const clientDeciderMembre = appel(async (req) => {
     tx.update(ref, maj);
   });
   await journalArgent(a, accepter ? 'CLIENT_TONTINE_MEMBRE_ACCEPTE' : 'CLIENT_TONTINE_MEMBRE_REFUSE', id, { membre_uid: uid }, 'TONTINE');
+  const td = decidee as TontineDoc | null;
+  if (td) await notifierTontine(uid, accepter ? 'TONTINE_DEMANDE_ACCEPTEE' : 'TONTINE_DEMANDE_REFUSEE', id, td);
   return vuePour(id, a.c.uid);
 });
 
@@ -2447,9 +2555,11 @@ export const clientRepondreInvitation = appel(async (req) => {
   if (accepter) exigerCompteUtilisable(a);
   if (!a.c.telephone) throw new HttpsError('failed-precondition', 'Aucun numéro sur votre compte.');
   const ref = getFirestore().doc(`tontines/${id}`);
+  let invitante: TontineDoc | null = null;
   await getFirestore().runTransaction(async (tx) => {
     const t = (await tx.get(ref)).data() as TontineDoc | undefined;
     if (!t || !(t.invitations_tel ?? []).includes(a.c.telephone)) throw new HttpsError('not-found', 'Cette invitation n’existe plus.');
+    invitante = t;
     if (t.emf_id !== a.emfId) throw new HttpsError('failed-precondition', 'Cette tontine est dans un autre établissement que le vôtre.');
     const maj = accepter
       ? accepterInvitation(t, { uid: a.c.uid, nom: nomFiche(a.fiche), telephone: a.c.telephone }, aujourdhuiBrazzaville())
@@ -2457,6 +2567,8 @@ export const clientRepondreInvitation = appel(async (req) => {
     tx.update(ref, { ...maj, updated_at: FieldValue.serverTimestamp() });
   });
   await journalArgent(a, accepter ? 'CLIENT_TONTINE_INVITATION_ACCEPTEE' : 'CLIENT_TONTINE_INVITATION_REFUSEE', id, {}, 'TONTINE');
+  const ti = invitante as TontineDoc | null;
+  if (accepter && ti) await notifierTontine(ti.createur_uid, 'TONTINE_INVITATION_ACCEPTEE', id, ti, { qui: nomFiche(a.fiche) });
   return accepter ? vuePour(id, a.c.uid) : { refusee: true };
 });
 
@@ -2513,6 +2625,9 @@ export const clientQuitterTontine = appel(async (req) => {
     await mouvementTontine(pool, { reference: `${id}-depart-${uid}-${n}`, emfId: a.emfId, tontineId: id, type: 'RESTITUTION_GARANTIE', tour: null, membreUid: uid, montant });
   }
   await journalArgent(a, createur ? 'CLIENT_TONTINE_ANNULEE' : 'CLIENT_TONTINE_QUITTEE', id, null, 'TONTINE');
+  if (createur) {
+    for (const uid of partants.filter((u) => u !== a.c.uid)) await notifierTontine(uid, 'TONTINE_ANNULEE', id, t, { qui: nomFiche(a.fiche) });
+  }
   await refleterPaiements(id, await paiementsTontine(pool, id));
   return { statut: createur ? 'ANNULEE' : 'QUITTEE' };
 });
@@ -2550,6 +2665,7 @@ export const clientDemarrerTontine = appel(async (req) => {
     });
   });
   await journalArgent(a, 'CLIENT_TONTINE_DEMARREE', id, { date_debut: debut }, 'TONTINE');
+  for (const uid of t.membres_uids.filter((u) => u !== a.c.uid)) await notifierTontine(uid, 'TONTINE_DEMARREE', id, t, { date: debut });
   return vuePour(id, a.c.uid);
 });
 
@@ -3141,9 +3257,15 @@ export const lbcAnalyserNuit = onMessagePublished(SUJET_LBC_NUIT, async () => {
 export const tontinesNuit = onMessagePublished(SUJET_LBC_NUIT, async () => {
   if (!registreConfigure()) return;
   const enCours = await getFirestore().collection('tontines').where('statut', '==', 'EN_COURS').get();
+  const jour = aujourdhuiBrazzaville();
   for (const d of enCours.docs) {
     try {
-      await avancerTontine(d.id);
+      const { t, paiements } = await avancerTontine(d.id);
+      if (t.statut !== 'EN_COURS' || !t.date_debut) continue;
+      // Rappels : la veille du tour, puis le dernier jour du délai de grâce.
+      for (const r of rappelsCotisation(etatCycle(parametresMoteur(t), paiements, jour), t.membres_uids, jour)) {
+        await notifierTontine(r.uid, r.type, d.id, t, { tour: r.cotisation.tour }, cleNotification(r.type, d.id, r.cotisation.tour, r.uid));
+      }
     } catch (e) {
       console.error('Tontine non avancée', d.id, e);
     }

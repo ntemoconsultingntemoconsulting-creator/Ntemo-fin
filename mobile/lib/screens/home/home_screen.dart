@@ -11,6 +11,7 @@ import '../../services/regles.dart';
 import '../vaults/coffre_carte.dart';
 import '../vaults/coffre_screen.dart';
 import '../vaults/vaults_screen.dart';
+import '../notifications/notifications_screen.dart';
 import '../tontines/invitation_tontine_screen.dart';
 import '../tontines/tontine_detail_screen.dart';
 import '../../services/tontines_suivi.dart';
@@ -62,6 +63,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
+                const ClocheNotifications(),
+                const SizedBox(width: 8),
                 IconButton(
                   tooltip: _masque ? 'Afficher les montants' : 'Masquer les montants',
                   onPressed: () => setState(() => _masque = !_masque),

@@ -5,7 +5,9 @@ class AppPage extends StatelessWidget {
   final String title;
   final Widget child;
   final Widget? bottom;
-  const AppPage({super.key, required this.title, required this.child, this.bottom});
+  /// Boutons à droite du titre (facultatif).
+  final List<Widget>? actions;
+  const AppPage({super.key, required this.title, required this.child, this.bottom, this.actions});
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -13,6 +15,7 @@ class AppPage extends StatelessWidget {
       title: Text(title, style: const TextStyle(
         fontWeight: FontWeight.w700, color: AppColors.navy,
       )),
+      actions: actions,
     ),
     body: SafeArea(child: child),
     bottomNavigationBar: bottom == null
@@ -30,7 +33,8 @@ class AppScrollPage extends StatelessWidget {
   final Widget? bottom;
   /// Tirer vers le bas pour actualiser (facultatif).
   final Future<void> Function()? onRefresh;
-  const AppScrollPage({super.key, required this.title, required this.children, this.bottom, this.onRefresh});
+  final List<Widget>? actions;
+  const AppScrollPage({super.key, required this.title, required this.children, this.bottom, this.onRefresh, this.actions});
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +46,7 @@ class AppScrollPage extends StatelessWidget {
     return AppPage(
       title: title,
       bottom: bottom,
+      actions: actions,
       child: onRefresh == null ? liste : RefreshIndicator(onRefresh: onRefresh!, child: liste),
     );
   }

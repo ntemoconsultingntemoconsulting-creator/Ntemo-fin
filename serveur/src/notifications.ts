@@ -1,0 +1,119 @@
+// Notifications du client [NOT-01] : ce qu'on lui dit, et quand. Chaque notification est gardée dans
+// utilisateurs/{uid}/notifications (lisible par lui seul, écrite par le serveur seulement), puis envoyée
+// en notification push sur ses appareils connectés. Les textes ne contiennent aucun montant : ils
+// peuvent s'afficher sur l'écran verrouillé du téléphone.
+
+import { prochaineCotisation, type CotisationAPayer } from './tontineClient.ts';
+import type { EtatCycle } from './moteurTontine.ts';
+
+export type TypeNotification =
+  | 'TONTINE_INVITATION'
+  | 'TONTINE_INVITATION_ACCEPTEE'
+  | 'TONTINE_DEMANDE'
+  | 'TONTINE_DEMANDE_ACCEPTEE'
+  | 'TONTINE_DEMANDE_REFUSEE'
+  | 'TONTINE_DEMARREE'
+  | 'TONTINE_ANNULEE'
+  | 'COTISATION_RAPPEL'
+  | 'COTISATION_DERNIER_JOUR'
+  | 'GARANTIE_MOBILISEE'
+  | 'CAGNOTTE_VERSEE';
+
+/** Écran que l'application ouvre quand le client touche la notification. */
+export interface LienNotification {
+  ecran: 'TONTINE' | 'INVITATION';
+  id: string;
+}
+
+export interface Notification {
+  type: TypeNotification;
+  titre: string;
+  corps: string;
+  lien: LienNotification;
+}
+
+export interface DonneesTontine {
+  tontineId: string;
+  tontine: string;
+  /** Personne à l'origine de l'événement (créateur, demandeur…). */
+  qui?: string;
+  tour?: number;
+  /** Date AAAA-MM-JJ (premier tour, cotisation). */
+  date?: string;
+}
+
+/** « 2026-12-24 » → « 24/12/2026 ». */
+export const dateLisible = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+
+/** Texte de chaque notification de tontine. */
+export function notificationTontine(type: TypeNotification, d: DonneesTontine): Notification {
+  const t = `« ${d.tontine} »`;
+  const lien: LienNotification = { ecran: type === 'TONTINE_INVITATION' ? 'INVITATION' : 'TONTINE', id: d.tontineId };
+  const [titre, corps] = ((): [string, string] => {
+    switch (type) {
+      case 'TONTINE_INVITATION':
+        return ['Invitation à une tontine', `${d.qui} vous invite à rejoindre ${t}. Lisez le règlement avant de répondre.`];
+      case 'TONTINE_INVITATION_ACCEPTEE':
+        return ['Invitation acceptée', `${d.qui} a rejoint ${t}.`];
+      case 'TONTINE_DEMANDE':
+        return ['Nouvelle demande', `${d.qui} demande à rejoindre ${t}.`];
+      case 'TONTINE_DEMANDE_ACCEPTEE':
+        return ['Demande acceptée', `Vous faites partie de ${t}. Versez votre garantie pour que la tontine puisse démarrer.`];
+      case 'TONTINE_DEMANDE_REFUSEE':
+        return ['Demande refusée', `Votre demande pour rejoindre ${t} n’a pas été acceptée.`];
+      case 'TONTINE_DEMARREE':
+        return ['La tontine démarre', `${t} a démarré : premier tour le ${dateLisible(d.date!)}.`];
+      case 'TONTINE_ANNULEE':
+        return ['Tontine annulée', `${d.qui} a annulé ${t}. Votre garantie revient sur votre épargne.`];
+      case 'COTISATION_RAPPEL':
+        return ['Cotisation demain', `Votre cotisation du tour ${d.tour} de ${t} est attendue demain.`];
+      case 'COTISATION_DERNIER_JOUR':
+        return ['Dernier jour pour cotiser', `Cotisez aujourd’hui pour le tour ${d.tour} de ${t} : demain, votre garantie paiera à votre place.`];
+      case 'GARANTIE_MOBILISEE':
+        return ['Garantie utilisée', `Votre garantie a payé votre cotisation du tour ${d.tour} de ${t}. Pensez à la reconstituer.`];
+      case 'CAGNOTTE_VERSEE':
+        return ['Cagnotte reçue', `La cagnotte du tour ${d.tour} de ${t} est sur votre épargne.`];
+    }
+  })();
+  return { type, titre, corps, lien };
+}
+
+/**
+ * Identifiant stable d'une notification qui ne doit partir qu'une fois (rappels de la nuit,
+ * mouvements automatiques) : relancer la tâche ne l'envoie pas deux fois.
+ */
+export const cleNotification = (type: TypeNotification, tontineId: string, tour: number | null, uid: string) =>
+  `${type}-${tontineId}-${tour ?? 0}-${uid}`.slice(0, 200);
+
+/** Ajoute n jours à une date AAAA-MM-JJ. */
+function jourPlus(jour: string, n: number): string {
+  const d = new Date(`${jour}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Rappels de cotisation du jour, pour chaque membre :
+ * - la veille de la date du tour, s'il n'a pas encore cotisé ;
+ * - le dernier jour du délai de grâce, s'il n'a toujours pas cotisé (la nuit suivante, la garantie paie).
+ */
+export function rappelsCotisation(
+  etat: EtatCycle,
+  uids: readonly string[],
+  aujourdhui: string,
+): { uid: string; type: TypeNotification; cotisation: CotisationAPayer }[] {
+  const demain = jourPlus(aujourdhui, 1);
+  const rappels: { uid: string; type: TypeNotification; cotisation: CotisationAPayer }[] = [];
+  for (const uid of uids) {
+    const c = prochaineCotisation(etat, uid, aujourdhui);
+    if (!c) continue;
+    if (c.statut === 'A_VENIR' && c.date === demain) rappels.push({ uid, type: 'COTISATION_RAPPEL', cotisation: c });
+    // Délai de grâce : A_PAYER jusqu'à date_limite incluse, puis la garantie paie dans la nuit.
+    else if (c.statut === 'A_PAYER' && c.date_limite === aujourdhui) rappels.push({ uid, type: 'COTISATION_DERNIER_JOUR', cotisation: c });
+  }
+  return rappels;
+}
+
+/** Numéros nouvellement invités entre deux versions d'une tontine. */
+export const nouveauxInvites = (avant: readonly string[] | undefined, apres: readonly string[] | undefined) =>
+  (apres ?? []).filter((n) => !(avant ?? []).includes(n));

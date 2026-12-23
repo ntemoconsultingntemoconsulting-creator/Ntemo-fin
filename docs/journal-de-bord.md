@@ -1823,6 +1823,55 @@ Comme dans un groupe WhatsApp ou Telegram, le créateur invite directement les p
   - `parcours-tontines-app.mjs` reste conforme (adhésion par code).
 - **À faire par l'équipe** : déployer les fonctions (les trois nouvelles s'ajoutent à `emfEtatBlocagesClient` et `emfDebloquerClient`), puis recompiler l'APK.
 
+## Notifications du client (23/12/2026)
+
+Le client est prévenu de ce qui se passe dans ses tontines, application ouverte ou fermée.
+
+- **Quand** :
+
+  | Événement | Qui est prévenu |
+  |---|---|
+  | Invitation par numéro | la personne invitée |
+  | Invitation acceptée | le créateur |
+  | Demande avec le code | le créateur |
+  | Demande acceptée ou refusée | la personne qui a demandé |
+  | Tontine démarrée, tontine annulée | les membres |
+  | Veille du tour, sans cotisation | le membre |
+  | Dernier jour du délai de grâce, sans cotisation | le membre (la nuit suivante, sa garantie paie) |
+  | Garantie utilisée, cagnotte reçue | le membre concerné |
+
+  Un refus d'invitation ne prévient personne : l'invitation disparaît simplement de la liste du créateur.
+- **Dans l'application** :
+  - une cloche sur l'accueil, avec le nombre de notifications non lues ;
+  - la liste des 50 dernières (les non lues sur fond bleu, avec un point) ; toucher une notification ouvre l'invitation ou la tontine et la marque lue ; « Tout marquer comme lu » ;
+  - application ouverte : un message en bas de l'écran (« Nouvelle demande · Awa … demande à rejoindre … ») avec « Voir », et les listes de tontines se mettent à jour seules.
+- **Notifications push (Android)** :
+  - au premier déverrouillage, l'application demande l'autorisation (Android 13 et plus), puis envoie le jeton de l'appareil au serveur ;
+  - canal « Tontines et rappels », icône de cloche aux couleurs de NTÊMO ;
+  - toucher la notification ouvre l'application ; l'écran visé s'ouvre après le code PIN ;
+  - à la déconnexion, l'appareil ne reçoit plus rien pour ce compte. Un téléphone ne reçoit les notifications que du dernier compte connecté.
+- **Confidentialité et sécurité** :
+  - les textes ne contiennent **aucun montant** : ils peuvent s'afficher sur l'écran verrouillé ;
+  - l'invitation est notifiée par un déclencheur, après la réponse au créateur : le temps de réponse ne trahit pas si le numéro a un compte ;
+  - les notifications (`utilisateurs/{uid}/notifications`) ne sont lisibles que par leur client ; seul le serveur les écrit (règle testée) ;
+  - une notification qui échoue ne fait jamais échouer l'action qui l'a provoquée ;
+  - les rappels et les mouvements automatiques ont un identifiant stable : relancer la tâche de nuit n'envoie rien deux fois.
+- **Serveur** : `serveur/src/notifications.ts` (textes, rappels), `notifier()` dans `index.ts`, nouvelles fonctions `clientJetonNotifications`, `clientNotificationsLues` et le déclencheur `onTontineInvitation`. Les rappels partent avec `tontinesNuit`.
+- **Limites connues** :
+  - pas de notification push sur le web ni sur iPhone pour l'instant (le web demande une clé VAPID, l'iPhone une clé APNs) ; les notifications restent visibles dans l'application ;
+  - les émulateurs n'envoient pas de push : la cloche, la liste et le message sont vérifiés, l'envoi réel se vérifie sur un téléphone après déploiement.
+- **Vérification** :
+  - serveur : 3 nouveaux tests (156 au total) ; règles : 1 nouveau test (102 au total) ;
+  - application : 6 nouveaux tests (88 au total) ; l'APK de test se construit ;
+  - nouveau parcours `parcours-notifications-app.mjs` : invitation notifiée, cloche, liste, ouverture et lecture, message en direct et « Voir », acceptation notifiée ;
+  - `parcours-invitations-app.mjs` et `parcours-tontines-app.mjs` restent conformes.
+- **À faire par l'équipe** :
+  1. Déployer les fonctions, les règles et les index :
+     ```bash
+     firebase deploy --only functions,firestore:rules,firestore:indexes --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com
+     ```
+  2. Recompiler l'APK, l'installer sur un téléphone, accepter les notifications, puis se faire inviter depuis un autre compte.
+
 ---
 
 ## Outils pour l'équipe technique

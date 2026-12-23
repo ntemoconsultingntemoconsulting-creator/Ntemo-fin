@@ -711,6 +711,18 @@ describe('Clients et KYC (étape 4)', () => {
     await assertFails(getDoc(doc(db({ uid: 'client-2', claims: {} }), 'dossiers_kyc/d1')));
   });
 
+  test('notifications : le client lit les siennes, personne d’autre ; seul le serveur écrit', async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), 'utilisateurs/client-1/notifications/n1'), { type: 'TONTINE_INVITATION', titre: 'T', corps: 'C', lue: false });
+    });
+    await assertSucceeds(getDoc(doc(db(CLIENT), 'utilisateurs/client-1/notifications/n1')));
+    await assertFails(getDoc(doc(db({ uid: 'client-2', claims: {} }), 'utilisateurs/client-1/notifications/n1')));
+    await assertFails(getDoc(doc(db(GESTIONNAIRE_A), 'utilisateurs/client-1/notifications/n1')));
+    await assertFails(getDoc(doc(db(ADMIN), 'utilisateurs/client-1/notifications/n1')));
+    await assertFails(updateDoc(doc(db(CLIENT), 'utilisateurs/client-1/notifications/n1'), { lue: true }));
+    await assertFails(setDoc(doc(db(CLIENT), 'utilisateurs/client-1/notifications/n2'), { type: 'X', titre: 'faux', corps: 'faux', lue: false }));
+  });
+
   describe('Pièces d’identité (Storage)', () => {
     const chemin = 'kyc/emf-a/client-1/d1/recto.jpg';
     const image = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);

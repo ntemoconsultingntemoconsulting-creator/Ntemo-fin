@@ -338,6 +338,12 @@ service cloud.firestore {
         && compteEpargneValide()
         && request.resource.data.statut in ['EN_INSCRIPTION', 'ACTIF'];
       allow create, delete: if false;
+      // Notifications du client [NOT-01] : lues par lui seul, écrites par le serveur seulement
+      // (même « lue » : passer par clientNotificationsLues).
+      match /notifications/{nid} {
+        allow read: if connecte() && request.auth.uid == uid;
+        allow write: if false;
+      }
     }
 
     // Un niveau ne monte que si un dossier VALIDÉ de ce niveau, pour ce client, est écrit dans le même lot.

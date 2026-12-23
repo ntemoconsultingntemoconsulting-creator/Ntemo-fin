@@ -10,6 +10,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../models/argent.dart';
 import '../models/client.dart';
 import '../models/collecte.dart';
+import '../models/notification.dart';
 import '../models/securite.dart';
 import '../models/tontine.dart';
 import 'environnement.dart';
@@ -82,6 +83,21 @@ class ClientService {
       .doc('utilisateurs/$uid')
       .snapshots()
       .map((d) => d.exists ? FicheClient.depuis(d) : null);
+
+  /// Les 50 dernières notifications du client, des plus récentes aux plus anciennes [NOT-01].
+  Stream<List<NotificationClient>> notifications(String uid) => _db
+      .collection('utilisateurs/$uid/notifications')
+      .orderBy('cree_le', descending: true)
+      .limit(50)
+      .snapshots()
+      .map((s) => [for (final d in s.docs) NotificationClient.depuis(d.id, d.data())]);
+
+  /// Marque des notifications comme lues (toutes si [ids] est null).
+  Future<void> notificationsLues([List<String>? ids]) => _appeler('clientNotificationsLues', {'ids': ?ids});
+
+  /// Jeton de notification push de cet appareil (null : ne plus rien recevoir ici).
+  Future<void> jetonNotifications({required String appareilId, required String? jeton}) =>
+      _appeler('clientJetonNotifications', {'appareil_id': appareilId, 'jeton': jeton});
 
   /// Dossiers KYC du client, du plus récent au plus ancien.
   Stream<List<DossierKyc>> dossiers(String uid) => _db
@@ -408,7 +424,13 @@ class ClientService {
   Future<void> deconnecterAppareil({required String appareilId, required String cible}) =>
       _appeler('clientDeconnecterAppareil', {'appareil_id': appareilId, 'cible': cible});
 
+  /// Appelé avant la déconnexion (retrait du jeton de notification de cet appareil).
+  Future<void> Function()? avantDeconnexion;
+
   Future<void> deconnecter() async {
+    final avant = avantDeconnexion;
+    avantDeconnexion = null;
+    if (avant != null) await avant().timeout(const Duration(seconds: 5), onTimeout: () {});
     // Compte Google : on oublie aussi le compte choisi, pour pouvoir en choisir un autre.
     if (!kIsWeb && _googlePret) await GoogleSignIn.instance.signOut().catchError((_) {});
     await FirebaseAuth.instance.signOut();

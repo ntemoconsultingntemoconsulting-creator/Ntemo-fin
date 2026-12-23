@@ -1,12 +1,16 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
+import '../core/cles.dart';
 import '../models/client.dart';
+import '../models/notification.dart';
+import '../screens/notifications/notifications_screen.dart';
 import '../screens/security/ecran_verrou.dart';
 import 'argent_client.dart';
 import 'client_service.dart';
+import 'notifications.dart';
 import 'tontines_suivi.dart';
 import 'verrou.dart';
 
@@ -72,6 +76,8 @@ class _SessionPorteeState extends State<SessionPortee> with WidgetsBindingObserv
   TontinesSuivi _tontines = TontinesSuivi(source: () async => throw StateError('non connecté'));
   // Code PIN, empreinte, inactivité : un verrou par client connecté.
   Verrou _verrou = Verrou();
+  // Notifications : la liste en direct, un suivi par client connecté.
+  NotificationsSuivi _notifications = NotificationsSuivi();
 
   @override
   void initState() {
@@ -80,9 +86,54 @@ class _SessionPorteeState extends State<SessionPortee> with WidgetsBindingObserv
     _verrou.addListener(_verrouChange);
     ClientService.instance.surCompteBloque = () => _verrou.compteBloque();
     _auth = FirebaseAuth.instance.authStateChanges().listen(_changementUtilisateur);
+    Push.instance.lienEnAttente.addListener(_ouvrirLienEnAttente);
   }
 
-  void _verrouChange() => setState(() {});
+  void _verrouChange() {
+    setState(() {});
+    if (!_verrou.ouvert) return;
+    // Application déverrouillée : notifications push branchées, puis l'écran d'une notification touchée.
+    final id = _verrou.appareilId;
+    if (id != null) Push.instance.brancher(id);
+    _ouvrirLienEnAttente();
+  }
+
+  void _ouvrirLienEnAttente() {
+    final lien = Push.instance.lienEnAttente.value;
+    if (lien == null || !_verrou.ouvert) return;
+    Push.instance.lienEnAttente.value = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final nav = navigateurNtemo.currentState;
+      if (nav != null) ouvrirLien(nav, lien, _tontines);
+    });
+  }
+
+  /// Notification arrivée pendant que l'application est ouverte : listes relues, message en bas d'écran.
+  void _nouvelleNotification(NotificationClient n) {
+    if (n.tontine) _tontines.rafraichir();
+    if (!_verrou.ouvert) return;
+    final lien = n.lien;
+    messagerNtemo.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(n.titre, style: const TextStyle(fontWeight: FontWeight.w800)),
+          Text(n.corps, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+        ]),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 6),
+        action: lien == null
+            ? null
+            : SnackBarAction(
+                label: 'Voir',
+                onPressed: () {
+                  _notifications.marquerLues([n.id]);
+                  final nav = navigateurNtemo.currentState;
+                  if (nav != null) ouvrirLien(nav, lien, _tontines);
+                },
+              ),
+      ));
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState etat) {
@@ -97,6 +148,10 @@ class _SessionPorteeState extends State<SessionPortee> with WidgetsBindingObserv
     _argent = u == null ? ArgentClient(source: () async => throw StateError('non connecté')) : ArgentClient();
     _tontines.dispose();
     _tontines = u == null ? TontinesSuivi(source: () async => throw StateError('non connecté')) : TontinesSuivi();
+    _notifications.dispose();
+    _notifications = u == null
+        ? NotificationsSuivi()
+        : NotificationsSuivi(source: ClientService.instance.notifications(u.uid), surNouvelle: _nouvelleNotification);
     _verrou.removeListener(_verrouChange);
     _verrou.dispose();
     _verrou = Verrou()..addListener(_verrouChange);
@@ -107,7 +162,10 @@ class _SessionPorteeState extends State<SessionPortee> with WidgetsBindingObserv
       _erreur = null;
       _etat = u == null ? EtatSession.deconnecte : EtatSession.chargement;
     });
-    if (u == null) return;
+    if (u == null) {
+      Push.instance.oublier();
+      return;
+    }
     final service = ClientService.instance;
     _fiche = service.fiche(u.uid).listen(
       (f) {
@@ -139,6 +197,8 @@ class _SessionPorteeState extends State<SessionPortee> with WidgetsBindingObserv
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     ClientService.instance.surCompteBloque = null;
+    Push.instance.lienEnAttente.removeListener(_ouvrirLienEnAttente);
+    _notifications.dispose();
     _verrou.dispose();
     _auth?.cancel();
     _fiche?.cancel();
@@ -164,7 +224,10 @@ class _SessionPorteeState extends State<SessionPortee> with WidgetsBindingObserv
           argent: _argent,
           child: TontinesPortee(
             suivi: _tontines,
-            child: CoucheVerrou(verrou: _verrou, verrouille: verrouille, child: widget.child),
+            child: NotificationsPortee(
+              suivi: _notifications,
+              child: CoucheVerrou(verrou: _verrou, verrouille: verrouille, child: widget.child),
+            ),
           ),
         ),
       ),
