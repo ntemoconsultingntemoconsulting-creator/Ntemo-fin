@@ -1622,6 +1622,55 @@ Le détail et les raisons sont dans la [décision 003](decisions/003-inscription
 - **Application** : l'écran de création du compte garde son en-tête et le lien de connexion. À la place du formulaire, un encadré annonce « Les inscriptions ouvrent très bientôt », avec un bouton « Vérifier à nouveau » qui recharge sans quitter l'écran.
 - **Clé Turnstile** : la clé de site, qui est publique, est inscrite dans l'application. Plus besoin de `--dart-define=TURNSTILE_SITE_KEY` (l'option reste possible pour une autre clé). Dans les émulateurs, c'est toujours la clé de test de Cloudflare. La connexion Google sur Android lit son identifiant dans `google-services.json`, et `GOOGLE_CLIENT_ID_SERVEUR` est facultatif.
 
+## Déblocage d'un client à l'agence (23/12/2026)
+
+Après 5 erreurs de date de naissance ou de numéro de pièce (mot de passe oublié ou code PIN oublié), le client ne peut plus rien réinitialiser seul. L'application lui dit : « Rendez-vous dans votre agence avec votre pièce d'identité ».
+
+- **Portail EMF**, fiche du client : un encadré « Accès à l'application » montre :
+  - les vérifications d'identité échouées (sur 5) ;
+  - une connexion suspendue après des mots de passe erronés ;
+  - un code PIN bloqué.
+- **Déblocage**, par le gestionnaire ou la conformité de l'EMF du client uniquement :
+  1. demander la pièce d'identité originale et vérifier la photo ;
+  2. recopier le numéro et la date de naissance lus sur la pièce ;
+  3. cocher « J'ai vérifié en personne la pièce originale et le visage du client » ;
+  4. cliquer sur « Débloquer l'accès ».
+- **Contrôles du serveur** (`emfDebloquerClient`) :
+  - la date de naissance doit être celle du dossier ;
+  - si l'identité a été vérifiée, le numéro doit être celui de la pièce du dossier validé ;
+  - un client d'un autre EMF est refusé, sans dire s'il existe ;
+  - un client qui n'est pas bloqué est refusé.
+- **Effet** : les compteurs sont remis à zéro. Le client refait lui-même « Mot de passe oublié » ou « Code PIN oublié » : **l'agence ne connaît jamais ses codes**.
+- **Traces** :
+  - journal d'audit `CLIENT_DEBLOQUE_AGENCE`, avec la personne, l'EMF, l'état avant et seulement les 3 derniers caractères de la pièce ;
+  - « Accès débloqué à l'agence » dans l'historique de sécurité du client.
+- **Limite** : un client inscrit sans avoir choisi d'établissement n'est visible par aucun EMF. Il n'a pas encore de compte d'épargne ; son cas sera traité avec le support NTÊMO.
+- **Tests** :
+  - unitaires (état des blocages, saisie, droits) ;
+  - parcours `parcours-connexion-mobile.mjs` : valideur et autre EMF refusés, date ou pièce fausses refusées, déblocage, journal, puis le client réinitialise son mot de passe.
+
+## Application client : charte harmonisée, onglet Profil, accueil (23/12/2026)
+
+L'intérieur de l'application reprend la charte des écrans de connexion : bleu et vert du logo, boutons « pilule », cartes blanches arrondies sur un fond légèrement bleuté.
+
+- **Navigation** : cinq onglets, Accueil, Coffres, Tontines, Collectes et **Profil**.
+  - Le petit bouton « … » et son menu disparaissent.
+  - « Espace agent », une maquette vide sans données, est retiré de l'application client : les agents travaillent dans le portail EMF.
+- **Profil** :
+  - en-tête avec initiales, nom, numéro, « Identité vérifiée » et numéro de compte ;
+  - vérification d'identité, historique des opérations, sécurité du compte ;
+  - CGU et politique de confidentialité, dans leur version en vigueur ;
+  - se déconnecter.
+- **Accueil** :
+  - carte du solde dans le dégradé de la marque, avec **Déposer** et **Retirer** directement dessus ;
+  - un œil pour masquer les montants (dans un lieu public, par exemple) ;
+  - dernières opérations, coffres et prochaine cotisation, avec « Tout voir ».
+  - La rangée « Accès rapides » est retirée : elle répétait les onglets.
+- **Corrections** :
+  - Les cartes (`appCard`) sont des `Material` : l'erreur Flutter « ListTile background color… » de l'écran Sécurité a disparu.
+  - Sur Déposer et Retirer, l'erreur (« Solde insuffisant… ») s'affiche sous le montant, et non plus hors de l'écran.
+- **Revue visuelle** : `tests-e2e/visite-app.mjs` capture chaque écran principal (`captures/visite-*.png`).
+
 ---
 
 ## Outils pour l'équipe technique

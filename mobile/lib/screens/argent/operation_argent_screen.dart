@@ -184,7 +184,15 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(9)],
                 style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.navy),
-                decoration: const InputDecoration(border: InputBorder.none, hintText: '0', suffixText: 'FCFA'),
+                decoration: const InputDecoration(
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(vertical: 4),
+                  hintText: '0',
+                  suffixText: 'FCFA',
+                ),
               ),
             ),
             Wrap(spacing: 8, children: [
@@ -192,6 +200,8 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
                 ActionChip(label: Text(fcfa(m)), onPressed: () => setState(() => _montant.text = '$m')),
             ]),
           ])),
+          // Juste sous le montant : le message reste visible sans défiler.
+          if (_erreur != null) ...[vGap(10), appErreur(_erreur)],
           sectionTitle(_depot ? 'Depuis' : 'Vers'),
           appCard(appItemTile(
             Icons.phone_android,
@@ -203,10 +213,8 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
             _depot
                 ? 'L’argent arrive sur votre compte d’épargne, détenu par votre établissement.'
                 : 'Vous recevez l’argent sur votre numéro mobile money. Au-delà d’un certain montant, votre établissement valide le retrait.',
-            style: const TextStyle(color: AppColors.muted, fontSize: 11),
+            style: const TextStyle(color: AppColors.muted, fontSize: 12),
           ),
-          vGap(12),
-          appErreur(_erreur),
         ],
       );
 

@@ -278,6 +278,48 @@ void main() {
     expect(find.text('ÉCHOUÉ'), findsOneWidget);
   });
 
+  testWidgets('accueil : montants masqués à la demande ; Déposer et Retirer sur la carte du solde', (tester) async {
+    await tester.pumpWidget(_app(const MainNavigation(), fiche: _ouvert, compte: _compte));
+    expect(find.text('Déposer'), findsOneWidget);
+    expect(find.text('Retirer'), findsOneWidget);
+    await tester.tap(find.byTooltip('Masquer les montants'));
+    await tester.pump();
+    expect(find.text('15\u202f500\u00a0FCFA'), findsNothing);
+    expect(find.text('••••• FCFA'), findsNWidgets(3));
+    await tester.tap(find.byTooltip('Afficher les montants'));
+    await tester.pump();
+    expect(find.text('15\u202f500\u00a0FCFA'), findsOneWidget);
+  });
+
+  testWidgets('navigation : cinq onglets ; Profil regroupe identité, historique, sécurité, textes et déconnexion', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_app(const MainNavigation(), fiche: _ouvert, compte: _compte));
+    for (final onglet in ['Accueil', 'Coffres', 'Tontines', 'Collectes', 'Profil']) {
+      expect(find.widgetWithText(NavigationDestination, onglet), findsOneWidget, reason: onglet);
+    }
+    expect(find.byTooltip('Plus d’options'), findsNothing);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Profil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nadia MOBILE'), findsOneWidget);
+    expect(find.text('Identité vérifiée'), findsOneWidget);
+    expect(find.text('Compte d’épargne n° EMFD-001'), findsOneWidget);
+    for (final x in [
+      'Vérification d’identité',
+      'Historique des opérations',
+      'Sécurité du compte',
+      'Conditions générales d’utilisation',
+      'Politique de confidentialité',
+      'Se déconnecter',
+    ]) {
+      expect(find.text(x), findsOneWidget, reason: x);
+    }
+    expect(find.text('Espace agent'), findsNothing);
+    await tester.tap(find.text('Historique des opérations'));
+    await tester.pumpAndSettle();
+    expect(find.text('Historique'), findsWidgets);
+  });
+
   testWidgets('historique : retrait échoué barré, motif et restitution expliqués', (tester) async {
     await tester.pumpWidget(_app(const HistoriqueScreen(), fiche: _ouvert, compte: _compte));
     expect(find.text('Numéro inactif'), findsOneWidget);

@@ -50,10 +50,10 @@ class AppScrollPage extends StatelessWidget {
 Widget vGap([double height = 12]) => SizedBox(height: height);
 
 Widget sectionTitle(String title, {String? action, VoidCallback? onAction}) => Padding(
-  padding: EdgeInsets.only(bottom: onAction == null ? 10 : 2, top: 8),
+  padding: EdgeInsets.only(bottom: onAction == null ? 10 : 2, top: 14),
   child: Row(children: [
     Expanded(child: Text(title, style: const TextStyle(
-      fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.navy,
+      fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink,
     ))),
     if (action != null && onAction != null)
       TextButton(onPressed: onAction, child: Text(action, style: const TextStyle(fontWeight: FontWeight.w600)))
@@ -63,18 +63,19 @@ Widget sectionTitle(String title, {String? action, VoidCallback? onAction}) => P
   ]),
 );
 
+/// Carte blanche arrondie. C'est une Material : les ListTile et effets d'encre à l'intérieur
+/// s'affichent correctement (un simple fond peint les cacherait).
 Widget appCard(Widget child, {
-  EdgeInsets padding = const EdgeInsets.all(14),
+  EdgeInsets padding = const EdgeInsets.all(16),
   Color color = Colors.white,
-}) => Container(
-  width: double.infinity,
-  padding: padding,
-  decoration: BoxDecoration(
-    color: color,
-    borderRadius: BorderRadius.circular(16),
-    border: Border.all(color: AppColors.line),
+}) => Material(
+  color: color,
+  shape: RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(20),
+    side: BorderSide(color: color == Colors.white ? AppColors.line : Colors.transparent),
   ),
-  child: child,
+  clipBehavior: Clip.antiAlias,
+  child: Container(width: double.infinity, padding: padding, child: child),
 );
 
 Widget appLabel(String text) => Padding(
@@ -84,17 +85,20 @@ Widget appLabel(String text) => Padding(
   )),
 );
 
+/// Bouton principal : bleu, en pilule (comme sur les écrans de connexion).
 Widget appButton(String text, {VoidCallback? onPressed}) => SizedBox(
   width: double.infinity,
-  height: 50,
+  height: 54,
   child: FilledButton(
     style: FilledButton.styleFrom(
-      backgroundColor: AppColors.green,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      backgroundColor: AppColors.blue,
+      disabledBackgroundColor: AppColors.blue.withValues(alpha: .45),
+      disabledForegroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
     ),
     onPressed: onPressed,
     child: Text(text, style: const TextStyle(
-      fontSize: 15, fontWeight: FontWeight.w700,
+      fontSize: 16, fontWeight: FontWeight.w700,
     )),
   ),
 );
@@ -159,14 +163,14 @@ Widget appItemTile(IconData icon, String title, String subtitle, {Widget? traili
   ListTile(
     contentPadding: EdgeInsets.zero,
     leading: CircleAvatar(
-      backgroundColor: const Color(0xFFEAF5EF),
-      child: Icon(icon, color: AppColors.green, size: 20),
+      backgroundColor: AppColors.bleuClair,
+      child: Icon(icon, color: AppColors.blue, size: 20),
     ),
     title: Text(title, style: const TextStyle(
-      fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink,
+      fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.ink,
     )),
     subtitle: Text(subtitle, style: const TextStyle(
-      fontSize: 11, color: AppColors.muted,
+      fontSize: 12, color: AppColors.muted,
     )),
     trailing: trailing,
   );
@@ -182,17 +186,17 @@ class EmptyState extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 12),
     child: Column(children: [
       CircleAvatar(
-        radius: 27,
-        backgroundColor: const Color(0xFFEAF0F8),
-        child: Icon(icon, color: AppColors.blue, size: 25),
+        radius: 30,
+        backgroundColor: AppColors.bleuClair,
+        child: Icon(icon, color: AppColors.blue, size: 27),
       ),
-      vGap(10),
+      vGap(12),
       Text(title, textAlign: TextAlign.center, style: const TextStyle(
-        color: AppColors.navy, fontWeight: FontWeight.w700,
+        color: AppColors.ink, fontWeight: FontWeight.w800, fontSize: 15,
       )),
-      vGap(5),
+      vGap(6),
       Text(message, textAlign: TextAlign.center, style: const TextStyle(
-        color: AppColors.muted, fontSize: 11,
+        color: AppColors.muted, fontSize: 13, height: 1.4,
       )),
     ]),
   );
@@ -235,17 +239,22 @@ Widget appTextField(
 
 InputDecoration appInputDecoration(String hint) => InputDecoration(
       hintText: hint,
+      hintStyle: const TextStyle(color: Color(0xFF98A2B3)),
       counterText: '',
       filled: true,
       fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         borderSide: const BorderSide(color: AppColors.line),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         borderSide: const BorderSide(color: AppColors.line),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: AppColors.blue, width: 1.6),
       ),
     );
 
