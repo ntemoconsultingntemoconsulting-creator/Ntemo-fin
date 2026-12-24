@@ -2,6 +2,28 @@ import 'package:flutter/material.dart';
 import '../app_theme.dart';
 import '../app_icones.dart';
 
+/// Retour à l'écran précédent : un bouton rond blanc, posé sur le fond.
+class BoutonRetour extends StatelessWidget {
+  const BoutonRetour({super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 16),
+    child: Center(
+      child: IconButton(
+        tooltip: 'Retour',
+        onPressed: () => Navigator.of(context).maybePop(),
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.white,
+          fixedSize: const Size(44, 44),
+          elevation: 2,
+          shadowColor: const Color(0x33003DA5),
+        ),
+        icon: const Icon(AppIcones.retour, size: 20, color: AppColors.ink),
+      ),
+    ),
+  );
+}
+
 class AppPage extends StatelessWidget {
   final String title;
   final Widget child;
@@ -13,9 +35,9 @@ class AppPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(title, style: const TextStyle(
-        fontWeight: FontWeight.w700, color: AppColors.navy,
-      )),
+      leading: Navigator.of(context).canPop() ? const BoutonRetour() : null,
+      leadingWidth: 68,
+      title: Text(title),
       actions: actions,
     ),
     body: SafeArea(child: child),

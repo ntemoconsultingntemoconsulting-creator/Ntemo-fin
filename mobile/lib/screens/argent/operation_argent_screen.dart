@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/argent_widgets.dart';
+import '../../core/widgets/mouvement.dart';
 import '../../models/argent.dart';
 import '../../services/argent_client.dart';
 import '../../services/client_service.dart';
@@ -166,61 +167,53 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
     };
   }
 
-  Widget _saisie(String titre, CompteClient c) => AppScrollPage(
-        title: titre,
-        bottom: appButton(_occupe ? 'Calcul des frais…' : 'Continuer', onPressed: _occupe ? null : _continuer),
-        children: [
-          if (!_depot)
-            appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Disponible', style: TextStyle(color: AppColors.muted, fontSize: 11)),
-              Text(fcfa(c.solde), style: const TextStyle(color: AppColors.navy, fontSize: 24, fontWeight: FontWeight.w800)),
-            ])),
-          sectionTitle(_depot ? 'Montant à déposer' : 'Montant à retirer'),
-          appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Semantics(
-              label: 'Montant en FCFA',
-              child: TextField(
-                key: const Key('champ-montant'),
-                controller: _montant,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(9)],
-                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.navy),
-                decoration: const InputDecoration(
-                  filled: false,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(vertical: 4),
-                  hintText: '0',
-                  suffixText: 'FCFA',
-                ),
+  Widget _saisie(String titre, CompteClient c) {
+    final numero = SessionClient.of(context).fiche.telephone;
+    var rang = 0;
+    Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
+    return AppScrollPage(
+      title: titre,
+      bottom: appButton(_occupe ? 'Calcul des frais…' : 'Continuer', onPressed: _occupe ? null : _continuer),
+      children: [
+        if (!_depot)
+          bloc(Center(
+            child: Container(
+              margin: const EdgeInsets.only(bottom: AppSpace.m),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(20)),
+              child: Text.rich(
+                TextSpan(children: [
+                  const TextSpan(text: 'Disponible : '),
+                  TextSpan(text: fcfa(c.solde), style: const TextStyle(fontWeight: FontWeight.w800, fontFeatures: [FontFeature.tabularFigures()])),
+                ]),
+                style: const TextStyle(fontSize: 13, color: AppColors.navy),
               ),
             ),
-            Wrap(spacing: 8, children: [
-              for (final m in const [1000, 5000, 10000, 25000])
-                ActionChip(label: Text(fcfa(m)), onPressed: () => setState(() => _montant.text = '$m')),
-            ]),
-          ])),
-          // Juste sous le montant : le message reste visible sans défiler.
-          if (_erreur != null) ...[vGap(10), appErreur(_erreur)],
-          sectionTitle(_depot ? 'Depuis' : 'Vers'),
-          appCard(appItemTile(
-            AppIcones.telephone,
-            libellesOperateur[c.operateur] ?? c.operateur!,
-            '${SessionClient.of(context).fiche.telephone} · votre numéro confirmé par votre établissement',
           )),
-          vGap(8),
-          Text(
-            _depot
-                ? 'L’argent arrive sur votre compte d’épargne, détenu par votre établissement.'
-                : 'Vous recevez l’argent sur votre numéro mobile money. Au-delà d’un certain montant, votre établissement valide le retrait.',
-            style: const TextStyle(color: AppColors.muted, fontSize: 12),
-          ),
-        ],
-      );
+        bloc(SaisieMontant(
+          controller: _montant,
+          champ: const Key('champ-montant'),
+          libelle: _depot ? 'Montant à déposer' : 'Montant à retirer',
+          montants: const [5000, 10000, 20000, 50000],
+        )),
+        // Juste sous le montant : le message reste visible sans défiler.
+        if (_erreur != null) ...[vGap(AppSpace.m), appErreur(_erreur)],
+        bloc(sectionTitle(_depot ? 'Depuis' : 'Vers')),
+        bloc(CarteOperateur(operateur: c.operateur, numero: numero, detail: 'votre numéro confirmé')),
+        vGap(AppSpace.l),
+        bloc(NoteInfo(
+          icone: _depot ? AppIcones.info : AppIcones.cadenas,
+          texte: _depot
+              ? 'L’argent arrive sur votre compte d’épargne, détenu par votre établissement. Dépôt en espèces : à votre agence.'
+              : 'Vous recevez l’argent sur votre numéro mobile money. Votre code PIN vous sera demandé ; au-delà d’un certain montant, votre établissement valide le retrait.',
+        )),
+      ],
+    );
+  }
 
   Widget _recapitulatif(String titre) {
     final a = _apercu!;
+    final operateur = '${libellesOperateur[a.operateur] ?? a.operateur} · ${a.numero}';
     return AppScrollPage(
       title: titre,
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -231,31 +224,39 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
         ),
       ]),
       children: [
-        sectionTitle('Récapitulatif'),
-        appCard(Column(children: [
-          infoRow(_depot ? 'Vous déposez' : 'Vous recevez', fcfa(_valeur!)),
-          infoRow('Frais', a.frais == 0 ? 'Gratuit' : fcfa(a.frais)),
-          const Divider(color: AppColors.line),
-          if (_depot) infoRow('Crédité sur votre épargne', fcfa(a.credit ?? _valeur!), valueColor: AppColors.navy),
-          if (!_depot) infoRow('Débité de votre épargne', fcfa(a.debit ?? _valeur!), valueColor: AppColors.navy),
-          infoRow(_depot ? 'Depuis' : 'Vers', '${libellesOperateur[a.operateur] ?? a.operateur} · ${a.numero}'),
-        ])),
-        vGap(12),
-        if (a.doubleValidation)
-          appCard(
-            Text(
-              'Ce retrait dépasse ${fcfa(a.seuil ?? 0)} : il sera envoyé à votre établissement, où deux personnes le valideront '
-              '(48 h au plus). Vous serez payé ensuite sur votre numéro.',
-              style: const TextStyle(fontSize: 12),
-            ),
-            color: const Color(0xFFEAF0F8),
-          )
-        else
-          Text(
-            'Après confirmation, ${libellesOperateur[a.operateur]} vous demandera de valider sur votre téléphone avec votre code secret.',
-            style: const TextStyle(color: AppColors.muted, fontSize: 11),
-          ),
-        vGap(12),
+        Apparition(
+          child: Column(children: [
+            vGap(AppSpace.s),
+            Text(_depot ? 'Vous déposez' : 'Vous recevez', style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+            vGap(AppSpace.xs),
+            Text(fcfa(_valeur!), style: AppTexte.montant(36)),
+            vGap(AppSpace.xl),
+          ]),
+        ),
+        Apparition(
+          rang: 1,
+          child: CarteRecapitulatif(lignes: [
+            ligneRecap('Frais', a.frais == 0 ? 'Gratuit' : fcfa(a.frais)),
+            ligneRecap(_depot ? 'Depuis' : 'Vers', operateur),
+            if (_depot) ligneRecap('Crédité sur votre épargne', fcfa(a.credit ?? _valeur!), total: true),
+            if (!_depot) ligneRecap('Débité de votre épargne', fcfa(a.debit ?? _valeur!), total: true),
+          ]),
+        ),
+        vGap(AppSpace.l),
+        Apparition(
+          rang: 2,
+          child: a.doubleValidation
+              ? EncadreInfo(
+                  icone: AppIcones.etablissement,
+                  texte: 'Ce retrait dépasse ${fcfa(a.seuil ?? 0)} : il sera envoyé à votre établissement, où deux personnes le valideront '
+                      '(48 h au plus). Vous serez payé ensuite sur votre numéro.',
+                )
+              : NoteInfo(
+                  icone: AppIcones.telephone,
+                  texte: 'Après confirmation, ${libellesOperateur[a.operateur]} vous demandera de valider sur votre téléphone avec votre code secret.',
+                ),
+        ),
+        vGap(AppSpace.m),
         appErreur(_erreur),
       ],
     );
@@ -269,32 +270,53 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
         ? (AppIcones.enAttente, AppColors.blue, 'Retrait envoyé à votre établissement',
             'Deux personnes de votre établissement vont le valider. Vous serez payé ensuite sur votre numéro ; suivez-le dans l’historique.')
         : reussi
-            ? (AppIcones.succesPlein, const Color(0xFF14743F), _depot ? 'Dépôt reçu' : 'Retrait payé',
+            ? (AppIcones.succesPlein, AppColors.green, _depot ? 'Dépôt reçu' : 'Retrait payé',
                 _depot ? '${fcfa(op.effet)} ont été crédités sur votre épargne.' : '${fcfa(op.montant)} ont été envoyés sur votre numéro.')
             : (op?.echouee ?? false)
-                ? (AppIcones.annule, const Color(0xFFB3261E), _depot ? 'Dépôt non abouti' : 'Retrait non abouti',
+                ? (AppIcones.annule, AppColors.rouge, _depot ? 'Dépôt non abouti' : 'Retrait non abouti',
                     '${op!.motif ?? 'L’opérateur a refusé l’opération.'}${_depot ? '' : ' Le montant vous a été restitué.'}')
                 : (AppIcones.telephone, AppColors.blue, 'Validez sur votre téléphone',
                     '${libellesOperateur[_apercu?.operateur] ?? 'Votre opérateur'} vous demande de confirmer le ${_depot ? 'paiement' : 'retrait'} de '
                         '${fcfa(_valeur!)} avec votre code secret. Cet écran se met à jour tout seul.');
+    final attente = enCours && !_enValidation;
     return AppScrollPage(
       title: titre,
-      bottom: enCours && !_enValidation ? null : appButton('Terminé', onPressed: () => Navigator.of(context).pop()),
+      bottom: attente ? null : appButton('Terminé', onPressed: () => Navigator.of(context).pop()),
       children: [
-        vGap(12),
-        appCard(Column(children: [
-          Icon(icone, size: 44, color: couleur),
-          vGap(10),
-          Text(texteTitre, textAlign: TextAlign.center, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: couleur)),
-          vGap(6),
-          Text(texte, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
-          if (enCours && !_enValidation) ...[
-            vGap(14),
-            const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
-          ],
-        ])),
-        if (enCours && !_enValidation && c.mobileMoney == 'SIMULATEUR' && _operationId != null) ...[
-          vGap(16),
+        vGap(AppSpace.xl),
+        // Changement d'état (en attente → reçu, refusé) : l'icône et le texte se remplacent en fondu.
+        AnimatedSwitcher(
+          duration: Mouvement.reduit(context) ? Duration.zero : Mouvement.moyen,
+          child: Column(
+            key: ValueKey(texteTitre),
+            children: [
+              Container(
+                width: 88,
+                height: 88,
+                decoration: BoxDecoration(color: couleur.withValues(alpha: .1), shape: BoxShape.circle),
+                child: Icon(icone, size: 42, color: couleur),
+              ),
+              vGap(AppSpace.l),
+              Text(texteTitre, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -.3)),
+              vGap(AppSpace.s),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.l),
+                child: Text(texte, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: AppColors.muted, height: 1.45)),
+              ),
+              if (attente) ...[
+                vGap(AppSpace.l),
+                const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
+              ],
+            ],
+          ),
+        ),
+        vGap(AppSpace.xl),
+        CarteRecapitulatif(lignes: [
+          ligneRecap('Montant', fcfa(_valeur!)),
+          if (_apercu != null) ligneRecap(_depot ? 'Depuis' : 'Vers', '${libellesOperateur[_apercu!.operateur] ?? _apercu!.operateur} · ${_apercu!.numero}'),
+        ]),
+        if (attente && c.mobileMoney == 'SIMULATEUR' && _operationId != null) ...[
+          vGap(AppSpace.l),
           appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             appPill('MODE TEST · SIMULATEUR D’OPÉRATEUR', color: const Color(0xFFB26A00)),
             vGap(8),
@@ -308,7 +330,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
             ]),
           ])),
         ],
-        vGap(12),
+        vGap(AppSpace.m),
         appErreur(_erreur),
       ],
     );

@@ -340,6 +340,20 @@ void main() {
     expect(find.text('Vérifier mon identité'), findsOneWidget);
   });
 
+  testWidgets('dépôt : montant groupé par milliers, montants rapides, opérateur du numéro confirmé', (tester) async {
+    await tester.pumpWidget(_app(const OperationArgentScreen(depot: true), fiche: _ouvert, compte: _compte));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('champ-montant')), '125000');
+    await tester.pump();
+    expect(find.text('125\u202f000'), findsOneWidget);
+    expect(montantSaisi('125\u202f000'), 125000);
+    await tester.tap(find.text('20\u202f000'));
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byKey(const Key('champ-montant'))).controller!.text, '20\u202f000');
+    expect(find.text('MTN Mobile Money'), findsOneWidget);
+    expect(find.text('Airtel Money'), findsNothing, reason: 'pas d’autre opérateur que celui du numéro confirmé');
+  });
+
   testWidgets('retrait : montant au-delà du solde refusé avant tout appel', (tester) async {
     await tester.pumpWidget(_app(const OperationArgentScreen(depot: false), fiche: _ouvert, compte: _compte));
     await tester.enterText(find.byKey(const Key('champ-montant')), '20000');

@@ -1963,6 +1963,18 @@ Maquettes de la refonte (10 écrans reliés) validées avant le travail : accuei
 - **Accessibilité** : chaque onglet est un bouton annoncé avec son nom et son état « sélectionné », et il réagit au toucher du lecteur d'écran.
 - **Vérification** : 93 tests de l'application ; sur les émulateurs, `visite-accueil.mjs`, `parcours-app-mobile.mjs`, `parcours-tontines-app.mjs`, `parcours-collectes-app.mjs`, `parcours-notifications-app.mjs`, `parcours-invitations-app.mjs` et `parcours-exclusion-app.mjs` conformes.
 
+## Refonte de l'application : Déposer et Retirer (24/12/2026)
+
+Mêmes règles qu'avant (montant minimal, solde, frais calculés par le serveur, code PIN pour un retrait, validation par l'établissement au-delà du seuil) ; seule l'apparence change.
+
+- **Composants réutilisables** (`lib/core/widgets/argent_widgets.dart`) : `SaisieMontant` (montant en grand, centré, groupé par milliers pendant la saisie, montants rapides 5 000 / 10 000 / 20 000 / 50 000 surlignés quand ils correspondent), `CarteOperateur`, `CarteRecapitulatif`, `NoteInfo`, `EncadreInfo`. Ils serviront aussi aux coffres.
+- **Un seul opérateur affiché** : l'argent part toujours du numéro confirmé par l'établissement (ou y arrive), il n'y a donc pas de choix MTN / Airtel. L'opérateur a une pastille à sa couleur, avec son nom écrit.
+- **Montant** : pour un retrait, le disponible s'affiche dans une pastille au-dessus. Une note explique d'où vient l'argent et où il va.
+- **Récapitulatif** : le montant en grand, puis les frais, l'opérateur et le total crédité ou débité.
+- **Suivi** : grande pastille d'état (en attente sur le téléphone, reçu, refusé, envoyé à l'établissement), qui change en fondu, et rappel du montant et de l'opérateur.
+- **Retour** : sur tous les écrans, un bouton rond blanc (même libellé « Retour » pour le lecteur d'écran).
+- **Vérification** : 94 tests de l'application (nouveau : saisie groupée, montants rapides, opérateur unique) ; nouveau parcours `parcours-argent-app.mjs` (dépôt MTN de 12 500 FCFA, retrait Airtel de 10 000 FCFA avec code PIN, captures `argent-app-*.png`) ; les autres parcours de l'application rejoués, conformes.
+
 ---
 
 ## Outils pour l'équipe technique
