@@ -55,11 +55,9 @@ class AppScrollPage extends StatelessWidget {
 Widget vGap([double height = 12]) => SizedBox(height: height);
 
 Widget sectionTitle(String title, {String? action, VoidCallback? onAction}) => Padding(
-  padding: EdgeInsets.only(bottom: onAction == null ? 10 : 2, top: 14),
+  padding: EdgeInsets.only(bottom: onAction == null ? 12 : 4, top: AppSpace.xl),
   child: Row(children: [
-    Expanded(child: Text(title, style: const TextStyle(
-      fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink,
-    ))),
+    Expanded(child: Semantics(header: true, child: Text(title, style: AppTexte.titreSection))),
     if (action != null && onAction != null)
       TextButton(onPressed: onAction, child: Text(action, style: const TextStyle(fontWeight: FontWeight.w600)))
     else if (action != null) Text(action, style: const TextStyle(
@@ -68,19 +66,22 @@ Widget sectionTitle(String title, {String? action, VoidCallback? onAction}) => P
   ]),
 );
 
-/// Carte blanche arrondie. C'est une Material : les ListTile et effets d'encre à l'intérieur
-/// s'affichent correctement (un simple fond peint les cacherait).
+/// Carte blanche arrondie, posée sur une ombre douce (pas de bordure grise). C'est une Material :
+/// les ListTile et effets d'encre à l'intérieur s'affichent correctement.
 Widget appCard(Widget child, {
-  EdgeInsets padding = const EdgeInsets.all(16),
+  EdgeInsets padding = const EdgeInsets.all(AppSpace.l),
   Color color = Colors.white,
-}) => Material(
-  color: color,
-  shape: RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(20),
-    side: BorderSide(color: color == Colors.white ? AppColors.line : Colors.transparent),
+}) => DecoratedBox(
+  decoration: BoxDecoration(
+    borderRadius: BorderRadius.circular(22),
+    boxShadow: color == Colors.white ? AppOmbres.carte : null,
   ),
-  clipBehavior: Clip.antiAlias,
-  child: Container(width: double.infinity, padding: padding, child: child),
+  child: Material(
+    color: color,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+    clipBehavior: Clip.antiAlias,
+    child: Container(width: double.infinity, padding: padding, child: child),
+  ),
 );
 
 Widget appLabel(String text) => Padding(

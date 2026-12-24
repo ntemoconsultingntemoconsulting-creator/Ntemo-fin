@@ -1929,6 +1929,26 @@ Décisions prises le 24/12/2026 : exclusion « tour retiré », décidée par le
   - restent conformes : `parcours-tontines-mobile.mjs`, `parcours-tontines.mjs` (portail), `parcours-regles-tontine.mjs`, `parcours-tontines-app.mjs`, `parcours-notifications-app.mjs`.
 - **À faire par l'équipe** : déployer les fonctions (`firebase deploy --only functions --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com`), puis le portail et l'APK. Pas de nouvelle règle ni de nouvel index.
 
+## Design de l'application : base visuelle et accueil (24/12/2026)
+
+Objectif : une application épurée et premium. Les écrans étaient trop chargés : tout avait le même poids, et de grands blocs vides occupaient la place. Principe retenu : **une information principale par écran, des actions évidentes, et seulement ce qui demande l'attention du client** ; ce qui est vide disparaît ou devient une ligne discrète.
+
+- **Base visuelle** (pour tous les écrans) :
+  - espacements fixes (4, 8, 12, 16, 24, 32) et marges de page de 20 ;
+  - cartes posées sur une ombre douce teintée de bleu, sans bordure grise ;
+  - montants en chiffres à chasse fixe (ils ne bougent pas quand ils changent) ;
+  - titres de section plus aérés (et annoncés comme titres au lecteur d'écran) ;
+  - barre d'onglets séparée par une fine ligne plutôt qu'une ombre.
+- **Mouvement** : transitions en fondu glissé entre les écrans ; blocs qui apparaissent en cascade à l'ouverture ; soldes qui défilent jusqu'à leur nouvelle valeur ; gestes qui s'enfoncent légèrement au toucher. Tout est coupé quand le téléphone demande moins d'animations (accessibilité).
+- **Accueil** :
+  - « Bonjour » et la cloche, sans slogan ;
+  - la carte du solde : le total en grand, l'œil pour masquer les montants dans la carte, le disponible et les coffres en retrait ;
+  - quatre gestes ronds : Déposer, Retirer, Épargner, Historique ;
+  - ensuite, seulement ce qui compte : vérification d'identité à faire, invitations, prochaine cotisation (« aujourd'hui », « demain », « dans 3 jours ») ;
+  - dernières opérations (si elles existent), puis les coffres en carrousel ; sans coffre, une seule suggestion « Créez votre premier coffre ».
+- **Vérification** : 93 tests de l'application ; parcours `parcours-app-mobile.mjs`, `parcours-tontines-app.mjs`, `parcours-invitations-app.mjs`, `parcours-notifications-app.mjs`, `parcours-collectes-app.mjs` conformes ; nouvelle visite `visite-accueil.mjs` (captures `accueil-*.png`).
+- **Suite** : les autres écrans, un par un, avec la même base (tontines, coffres, collectes, argent, profil et sécurité, connexion).
+
 ---
 
 ## Outils pour l'équipe technique

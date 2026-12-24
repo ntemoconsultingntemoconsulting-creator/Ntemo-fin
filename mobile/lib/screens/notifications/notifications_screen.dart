@@ -212,7 +212,7 @@ class ClocheNotifications extends StatelessWidget {
     return IconButton(
       tooltip: n == 0 ? 'Notifications' : 'Notifications, $n non lue${n > 1 ? 's' : ''}',
       onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsScreen())),
-      style: IconButton.styleFrom(backgroundColor: Colors.white, side: const BorderSide(color: AppColors.line)),
+      style: IconButton.styleFrom(backgroundColor: Colors.white, fixedSize: const Size(46, 46), shadowColor: const Color(0x220B2F9F), elevation: 3),
       icon: Badge(
         isLabelVisible: n > 0,
         backgroundColor: AppColors.rouge,

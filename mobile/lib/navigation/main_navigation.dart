@@ -28,9 +28,10 @@ class _MainNavigationState extends State<MainNavigation> {
         children: [for (final (i, p) in pages.indexed) _visites.contains(i) ? p : const SizedBox.shrink()],
       ),
     ),
+    // Une fine ligne plutôt qu'une ombre : la barre se fait oublier.
     bottomNavigationBar: DecoratedBox(
       decoration: const BoxDecoration(
-        boxShadow: [BoxShadow(color: Color(0x140B2F9F), blurRadius: 16, offset: Offset(0, -2))],
+        border: Border(top: BorderSide(color: Color(0xFFEDF0F7))),
       ),
       child: NavigationBar(
         selectedIndex: selectedIndex,

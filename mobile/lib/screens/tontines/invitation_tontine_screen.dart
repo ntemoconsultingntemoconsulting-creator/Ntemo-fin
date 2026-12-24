@@ -140,14 +140,10 @@ class CarteInvitation extends StatelessWidget {
         label: '${a.createurNom} vous invite dans ${a.nom}. $detail. Voir l’invitation.',
         onTap: onTap,
         excludeSemantics: true,
-        child: Material(
-          color: AppColors.bleuClair,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: AppColors.blue.withValues(alpha: .3)),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
+        child: appCard(
+          padding: EdgeInsets.zero,
+          InkWell(
+            borderRadius: BorderRadius.circular(22),
             onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -155,7 +151,7 @@ class CarteInvitation extends StatelessWidget {
                 Container(
                   width: 44,
                   height: 44,
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+                  decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(14)),
                   child: const Icon(Icons.mail_outline_rounded, color: AppColors.blue, size: 22),
                 ),
                 const SizedBox(width: 12),

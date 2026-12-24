@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/mouvement.dart';
 import '../savings/save_screen.dart';
 import '../withdrawals/withdraw_screen.dart';
 import '../argent/historique_screen.dart';
@@ -24,6 +25,8 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+/// Accueil : le solde d'abord, les quatre gestes du quotidien, puis seulement ce qui demande
+/// l'attention du client (identité, invitations, cotisation). Ce qui est vide ne s'affiche pas.
 class _HomeScreenState extends State<HomeScreen> {
   /// Montants masqués (dans un lieu public, par exemple). Le choix vaut pour la session.
   bool _masque = false;
@@ -37,158 +40,143 @@ class _HomeScreenState extends State<HomeScreen> {
     final argent = ArgentPortee.of(context);
     final c = argent.compte;
     final ouvert = c?.ouvert == true;
-    String montant(int Function(CompteClient) lire) => !ouvert
-        ? '— FCFA'
-        : _masque
-        ? '••••• FCFA'
-        : fcfa(lire(c!));
+    var rang = 0;
+    Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
+
+    final attention = <Widget>[
+      if (f.niveauKyc < 2) _bandeauIdentite(context, session),
+      ..._invitations(context),
+      ?_prochaineCotisation(context),
+    ];
+    final coffres = c?.listeCoffres ?? const <CoffreClient>[];
+
     return Scaffold(
       body: RefreshIndicator(
         onRefresh: argent.rafraichir,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          padding: const EdgeInsets.fromLTRB(AppSpace.page, AppSpace.l, AppSpace.page, AppSpace.xxl),
           children: [
-            Row(
+            bloc(Row(
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Bonjour ${f.prenoms.split(' ').first}',
-                        style: const TextStyle(fontSize: 24, color: AppColors.navy, fontWeight: FontWeight.w800),
-                      ),
-                      const Text('Votre épargne, vos projets, notre priorité.', style: TextStyle(color: AppColors.muted, fontSize: 13)),
-                    ],
+                  child: Text(
+                    'Bonjour ${f.prenoms.split(' ').first}',
+                    style: const TextStyle(fontSize: 26, color: AppColors.navy, fontWeight: FontWeight.w800, letterSpacing: -.5),
                   ),
                 ),
                 const ClocheNotifications(),
-                const SizedBox(width: 8),
-                IconButton(
-                  tooltip: _masque ? 'Afficher les montants' : 'Masquer les montants',
-                  onPressed: () => setState(() => _masque = !_masque),
-                  style: IconButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    side: const BorderSide(color: AppColors.line),
-                  ),
-                  icon: Icon(_masque ? Icons.visibility_off_outlined : Icons.visibility_outlined, color: AppColors.navy),
-                ),
               ],
-            ),
-            vGap(16),
-            _CarteSolde(
-              total: montant((x) => x.total),
-              disponible: montant((x) => x.solde),
-              coffres: montant((x) => x.coffres),
+            )),
+            vGap(AppSpace.l),
+            bloc(_CarteSolde(
+              total: ouvert ? c!.total : null,
+              disponible: ouvert ? c!.solde : null,
+              coffres: ouvert ? c!.coffres : null,
+              masque: _masque,
+              onMasquer: () => setState(() => _masque = !_masque),
               mention: f.numeroCompte == null
                   ? 'Fonds détenus par votre établissement financier.'
                   : 'Compte d’épargne n° ${f.numeroCompte}, détenu par votre établissement.',
-              onDeposer: () => _open(context, const SaveScreen()),
-              onRetirer: () => _open(context, const WithdrawScreen()),
-            ),
-            if (f.niveauKyc < 2) ...[vGap(12), _bandeauIdentite(context, session)],
-            ..._invitations(context),
-            if (ouvert) ...[
-              sectionTitle('Dernières opérations', action: 'Tout voir', onAction: () => _open(context, const HistoriqueScreen())),
-              appCard(
-                c!.operations.isEmpty
-                    ? const EmptyState(
-                        icon: Icons.receipt_long_outlined,
-                        title: 'Aucune opération',
-                        message: 'Faites votre premier dépôt avec « Déposer ».',
-                      )
-                    : Column(
-                        children: [
-                          for (final (i, op) in c.operations.take(3).indexed) ...[
-                            if (i > 0) const Divider(height: 1, color: AppColors.line),
-                            LigneOperation(op: op),
-                          ],
-                        ],
-                      ),
-              ),
-            ],
-            if (argent.erreur != null) ...[vGap(8), appErreur(argent.erreur)],
-            sectionTitle('Mes coffres', action: 'Tout voir', onAction: () => _open(context, const VaultsScreen())),
-            if (c != null && c.listeCoffres.isNotEmpty)
-              for (final k in c.listeCoffres.take(2))
-                CoffreCarte(
-                  coffre: k,
-                  onTap: () => _open(context, CoffreScreen(coffreId: k.id)),
-                )
-            else
-              appCard(
-                EmptyState(
-                  icon: Icons.savings_outlined,
-                  title: 'Aucun coffre pour l’instant',
-                  message: c?.ouvert == true
-                      ? 'Mettez de côté pour un projet : maison, études, voyage… Ouvrez « Mes coffres » pour en créer un.'
-                      : 'Vous pourrez créer des coffres dès que votre compte d’épargne sera ouvert.',
+            )),
+            vGap(AppSpace.xl),
+            bloc(Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _Geste(icone: Icons.south_west_rounded, libelle: 'Déposer', principal: true, onTap: () => _open(context, const SaveScreen())),
+                _Geste(icone: Icons.north_east_rounded, libelle: 'Retirer', onTap: () => _open(context, const WithdrawScreen())),
+                _Geste(icone: Icons.savings_outlined, libelle: 'Épargner', onTap: () => _open(context, const VaultsScreen())),
+                _Geste(icone: Icons.receipt_long_outlined, libelle: 'Historique', onTap: () => _open(context, const HistoriqueScreen())),
+              ],
+            )),
+            for (final a in attention) ...[vGap(AppSpace.m), bloc(a)],
+            if (argent.erreur != null) ...[vGap(AppSpace.m), appErreur(argent.erreur)],
+            if (ouvert && c!.operations.isNotEmpty) ...[
+              bloc(sectionTitle('Dernières opérations', action: 'Tout voir', onAction: () => _open(context, const HistoriqueScreen()))),
+              bloc(appCard(
+                Column(
+                  children: [
+                    for (final (i, op) in c.operations.take(3).indexed) ...[
+                      if (i > 0) const Divider(height: 1, color: AppColors.line),
+                      LigneOperation(op: op),
+                    ],
+                  ],
                 ),
-              ),
-            sectionTitle('Prochaine cotisation'),
-            _prochaineCotisation(context),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: AppSpace.s),
+              )),
+            ],
+            if (coffres.isNotEmpty) ...[
+              bloc(sectionTitle('Mes coffres', action: 'Tout voir', onAction: () => _open(context, const VaultsScreen()))),
+              bloc(SizedBox(
+                height: 148,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  itemCount: coffres.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: AppSpace.m),
+                  itemBuilder: (_, i) => _CoffreMini(
+                    coffre: coffres[i],
+                    masque: _masque,
+                    onTap: () => _open(context, CoffreScreen(coffreId: coffres[i].id)),
+                  ),
+                ),
+              )),
+            ] else if (ouvert) ...[
+              vGap(AppSpace.xl),
+              bloc(_Suggestion(
+                icone: Icons.savings_outlined,
+                titre: 'Créez votre premier coffre',
+                texte: 'Mettez de côté pour un projet : maison, études, voyage…',
+                onTap: () => _open(context, const VaultsScreen()),
+              )),
+            ],
           ],
         ),
       ),
     );
   }
 
-  /// Invitations à des tontines reçues par numéro : en évidence, juste sous le solde.
+  /// Invitations à des tontines reçues par numéro : en évidence, juste sous les gestes.
   List<Widget> _invitations(BuildContext context) {
     final invitations = TontinesPortee.maybeOf(context)?.donnees?.invitations ?? const [];
     if (invitations.isEmpty) return const [];
     return [
-      sectionTitle(invitations.length == 1 ? 'Invitation à une tontine' : 'Invitations à des tontines (${invitations.length})'),
-      for (final i in invitations.take(2)) CarteInvitation(invitation: i, onTap: () => _open(context, InvitationTontineScreen(invitation: i))),
-      if (invitations.length > 2)
-        Text('Et ${invitations.length - 2} autre${invitations.length > 3 ? 's' : ''} dans l’onglet Tontines.',
-            style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        sectionTitle(invitations.length == 1 ? 'Invitation à une tontine' : 'Invitations à des tontines (${invitations.length})'),
+        for (final i in invitations.take(2)) CarteInvitation(invitation: i, onTap: () => _open(context, InvitationTontineScreen(invitation: i))),
+        if (invitations.length > 2)
+          Text('Et ${invitations.length - 2} autre${invitations.length > 3 ? 's' : ''} dans l’onglet Tontines.',
+              style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+      ]),
     ];
   }
 
-  /// Cotisation de tontine la plus proche (ou en retard), avec accès direct à la tontine.
-  Widget _prochaineCotisation(BuildContext context) {
+  /// Cotisation de tontine la plus proche (ou en retard) ; rien s'il n'y en a pas.
+  Widget? _prochaineCotisation(BuildContext context) {
     final p = TontinesPortee.maybeOf(context)?.donnees?.prochaineCotisation;
-    if (p == null) {
-      return appCard(
-        const EmptyState(
-          icon: Icons.event_available_outlined,
-          title: 'Aucune cotisation à venir',
-          message: 'Les cotisations de vos tontines en cours apparaîtront ici.',
-        ),
-      );
-    }
+    if (p == null) return null;
     final enRetard = p.cotisation.statut == 'EN_RETARD';
-    return appCard(
-      Row(
-        children: [
-          Icon(enRetard ? Icons.warning_amber_rounded : Icons.event_outlined, color: enRetard ? const Color(0xFFB42318) : AppColors.blue),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${fcfa(p.tontine.cotisation)} · ${p.tontine.nom}',
-                  style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
-                ),
-                Text(
-                  enRetard
-                      ? 'Tour ${p.cotisation.tour} en retard : payez au plus vite.'
-                      : 'Tour ${p.cotisation.tour}, le ${jourLisible(p.cotisation.jour)}',
-                  style: TextStyle(fontSize: 11, color: enRetard ? const Color(0xFFB42318) : AppColors.muted),
-                ),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: () => _open(context, TontineDetailScreen(tontineId: p.tontine.id)),
-            child: Text(p.cotisation.payable ? 'Payer' : 'Voir'),
-          ),
-        ],
-      ),
+    final couleur = enRetard ? AppColors.rouge : AppColors.blue;
+    return _Rappel(
+      icone: enRetard ? Icons.warning_amber_rounded : Icons.event_outlined,
+      couleur: couleur,
+      titre: '${fcfa(p.tontine.cotisation)} · ${p.tontine.nom}',
+      texte: enRetard ? 'Tour ${p.cotisation.tour} en retard : payez au plus vite.' : 'Cotisation du tour ${p.cotisation.tour} · ${_quand(p.cotisation.jour)}',
+      action: p.cotisation.payable ? 'Payer' : 'Voir',
+      onTap: () => _open(context, TontineDetailScreen(tontineId: p.tontine.id)),
     );
+  }
+
+  /// « aujourd'hui », « demain », « dans 3 jours », puis la date.
+  static String _quand(DateTime jour) {
+    final n = DateTime.now();
+    final ecart = DateTime(jour.year, jour.month, jour.day).difference(DateTime(n.year, n.month, n.day)).inDays;
+    return switch (ecart) {
+      0 => 'aujourd’hui',
+      1 => 'demain',
+      > 1 && < 7 => 'dans $ecart jours',
+      _ => 'le ${jourLisible(jour)}',
+    };
   }
 
   /// Tant que l'identité n'est pas vérifiée, le compte d'épargne n'est pas ouvert : on le dit.
@@ -201,121 +189,93 @@ class _HomeScreenState extends State<HomeScreen> {
         : d != null && d.statut == 'REFUSE'
         ? ('Dossier refusé', d.motif ?? 'Envoyez un nouveau dossier.', 'Recommencer')
         : ('Ouvrez votre compte d’épargne', 'Choisissez votre établissement, puis envoyez votre pièce d’identité et un selfie.', 'Ouvrir');
-    return appCard(
-      Row(
-        children: [
-          const Icon(Icons.verified_user_outlined, color: AppColors.blue),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  titre,
-                  style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy),
-                ),
-                Text(texte, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-              ],
-            ),
-          ),
-          TextButton(onPressed: () => _open(context, const IdentityScreen()), child: Text(action)),
-        ],
-      ),
-      color: const Color(0xFFEAF0F8),
+    return _Rappel(
+      icone: Icons.verified_user_outlined,
+      couleur: AppColors.blue,
+      titre: titre,
+      texte: texte,
+      action: action,
+      onTap: () => _open(context, const IdentityScreen()),
     );
   }
 }
 
-/// Carte du solde : dégradé de la marque, total, disponible et coffres, puis les deux actions du
-/// quotidien.
+/// Carte du solde : le total en grand, le détail en retrait, l'œil pour masquer les montants.
 class _CarteSolde extends StatelessWidget {
-  final String total;
-  final String disponible;
-  final String coffres;
+  final int? total;
+  final int? disponible;
+  final int? coffres;
+  final bool masque;
+  final VoidCallback onMasquer;
   final String mention;
-  final VoidCallback onDeposer;
-  final VoidCallback onRetirer;
   const _CarteSolde({
     required this.total,
     required this.disponible,
     required this.coffres,
+    required this.masque,
+    required this.onMasquer,
     required this.mention,
-    required this.onDeposer,
-    required this.onRetirer,
   });
 
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(28),
       gradient: const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [AppColors.navy, AppColors.blue, Color(0xFF1C6FE0)],
+        colors: [Color(0xFF0A2A8C), AppColors.blue, Color(0xFF2A7BEA)],
       ),
-      boxShadow: const [BoxShadow(color: Color(0x330045BE), blurRadius: 24, offset: Offset(0, 10))],
+      boxShadow: const [BoxShadow(color: Color(0x380045BE), blurRadius: 32, offset: Offset(0, 14))],
     ),
     clipBehavior: Clip.antiAlias,
     child: Stack(
       children: [
-        // Cercles décoratifs, comme l'en-tête des écrans de connexion.
-        Positioned(right: -40, top: -50, child: _cercle(150, .07)),
-        Positioned(right: 40, bottom: -70, child: _cercle(130, .05)),
+        Positioned(right: -60, top: -70, child: _cercle(200, .08)),
+        Positioned(left: -30, bottom: -90, child: _cercle(160, .05)),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+          padding: const EdgeInsets.fromLTRB(22, 14, 10, 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Solde total épargné', style: TextStyle(color: Colors.white70, fontSize: 13)),
-              vGap(2),
+              Row(
+                children: [
+                  const Expanded(child: Text('Solde total épargné', style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500))),
+                  IconButton(
+                    tooltip: masque ? 'Afficher les montants' : 'Masquer les montants',
+                    onPressed: onMasquer,
+                    color: Colors.white70,
+                    iconSize: 20,
+                    icon: Icon(masque ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                  ),
+                ],
+              ),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(
-                  total,
-                  style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800),
+                child: MontantAnime(valeur: total, masque: masque, style: AppTexte.montant(36, couleur: Colors.white)),
+              ),
+              vGap(AppSpace.l),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: .12), borderRadius: BorderRadius.circular(18)),
+                  child: Row(
+                    children: [
+                      Expanded(child: _Detail(libelle: 'Disponible', valeur: disponible, masque: masque)),
+                      Container(width: 1, height: 30, color: Colors.white24),
+                      const SizedBox(width: 14),
+                      Expanded(child: _Detail(libelle: 'Dans les coffres', valeur: coffres, masque: masque)),
+                    ],
+                  ),
                 ),
               ),
-              vGap(14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _BalancePlaceholder(label: 'Disponible', valeur: disponible),
-                  ),
-                  Container(width: 1, height: 34, color: Colors.white24),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: _BalancePlaceholder(label: 'Dans les coffres', valeur: coffres),
-                  ),
-                ],
+              vGap(AppSpace.m),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Text(mention, style: const TextStyle(color: Colors.white60, fontSize: 11)),
               ),
-              vGap(18),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: AppColors.blue),
-                      onPressed: onDeposer,
-                      icon: const Icon(Icons.south_west_rounded, size: 20),
-                      label: const Text('Déposer'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Colors.white54),
-                      ),
-                      onPressed: onRetirer,
-                      icon: const Icon(Icons.north_east_rounded, size: 20),
-                      label: const Text('Retirer'),
-                    ),
-                  ),
-                ],
-              ),
-              vGap(12),
-              Text(mention, style: const TextStyle(color: Colors.white70, fontSize: 11)),
             ],
           ),
         ),
@@ -326,26 +286,220 @@ class _CarteSolde extends StatelessWidget {
   static Widget _cercle(double taille, double opacite) => Container(
     width: taille,
     height: taille,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: Colors.white.withValues(alpha: opacite),
-    ),
+    decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: opacite)),
   );
 }
 
-class _BalancePlaceholder extends StatelessWidget {
-  final String label;
-  final String valeur;
-  const _BalancePlaceholder({required this.label, required this.valeur});
+class _Detail extends StatelessWidget {
+  final String libelle;
+  final int? valeur;
+  final bool masque;
+  const _Detail({required this.libelle, required this.valeur, required this.masque});
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-      Text(
-        valeur,
-        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+      Text(libelle, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+      vGap(2),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: MontantAnime(valeur: valeur, masque: masque, style: AppTexte.montant(16, couleur: Colors.white)),
       ),
     ],
   );
+}
+
+/// Un geste du quotidien : pastille ronde et libellé court. Le premier (Déposer) est plein.
+class _Geste extends StatelessWidget {
+  final IconData icone;
+  final String libelle;
+  final bool principal;
+  final VoidCallback onTap;
+  const _Geste({required this.icone, required this.libelle, required this.onTap, this.principal = false});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: libelle,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: Pression(
+      onTap: onTap,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          width: 72,
+          child: Column(
+            children: [
+              Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(
+                  color: principal ? AppColors.blue : Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: principal ? const [BoxShadow(color: Color(0x400045BE), blurRadius: 16, offset: Offset(0, 6))] : AppOmbres.legere,
+                ),
+                child: Icon(icone, color: principal ? Colors.white : AppColors.blue, size: 24),
+              ),
+              vGap(AppSpace.s),
+              Text(libelle, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.ink)),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Ce qui demande l'attention : pastille colorée, deux lignes, une action.
+class _Rappel extends StatelessWidget {
+  final IconData icone;
+  final Color couleur;
+  final String titre;
+  final String texte;
+  final String action;
+  final VoidCallback onTap;
+  const _Rappel({required this.icone, required this.couleur, required this.titre, required this.texte, required this.action, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => appCard(
+    Row(
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(color: couleur.withValues(alpha: .1), borderRadius: BorderRadius.circular(14)),
+          child: Icon(icone, color: couleur, size: 22),
+        ),
+        const SizedBox(width: AppSpace.m),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(titre, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppColors.ink)),
+              vGap(2),
+              Text(texte, style: TextStyle(fontSize: 12, color: couleur == AppColors.rouge ? AppColors.rouge : AppColors.muted, height: 1.3)),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpace.s),
+        FilledButton(
+          onPressed: onTap,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 38),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            backgroundColor: couleur.withValues(alpha: .1),
+            foregroundColor: couleur,
+            elevation: 0,
+            textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+          child: Text(action),
+        ),
+      ],
+    ),
+    padding: const EdgeInsets.fromLTRB(AppSpace.l, AppSpace.m, AppSpace.m, AppSpace.m),
+  );
+}
+
+/// Suggestion discrète (pas d'état vide envahissant) : une ligne, un chevron.
+class _Suggestion extends StatelessWidget {
+  final IconData icone;
+  final String titre;
+  final String texte;
+  final VoidCallback onTap;
+  const _Suggestion({required this.icone, required this.titre, required this.texte, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: '$titre. $texte',
+    excludeSemantics: true,
+    onTap: onTap,
+    child: Pression(
+      onTap: onTap,
+      child: Material(
+        color: AppColors.vertClair,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.l),
+            child: Row(
+              children: [
+                Icon(icone, color: AppColors.green, size: 26),
+                const SizedBox(width: AppSpace.m),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(titre, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppColors.ink)),
+                      vGap(2),
+                      Text(texte, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right_rounded, color: AppColors.green),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Coffre en miniature, pour le carrousel de l'accueil.
+class _CoffreMini extends StatelessWidget {
+  final CoffreClient coffre;
+  final bool masque;
+  final VoidCallback onTap;
+  const _CoffreMini({required this.coffre, required this.masque, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final k = coffre;
+    final p = k.progression;
+    final couleur = k.objectifAtteint ? vertReussite : couleurCoffre(k.categorie);
+    final montant = masque ? '••••• FCFA' : fcfa(k.solde);
+    return Semantics(
+      button: true,
+      label: '${k.nom}, $montant${p != null ? ', ${(p * 100).round()} % de l’objectif' : ''}',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Pression(
+        onTap: onTap,
+        child: SizedBox(
+          width: 164,
+          child: appCard(
+            InkWell(
+              onTap: onTap,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PastilleCoffre(categorie: k.categorie, taille: 38),
+                  const Spacer(),
+                  Text(k.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.muted)),
+                  vGap(2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(montant, style: AppTexte.montant(17)),
+                  ),
+                  vGap(AppSpace.s),
+                  if (p != null)
+                    BarreObjectif(valeur: p, couleur: couleur)
+                  else
+                    Text(k.bloque && !k.libre ? 'Bloqué' : 'Libre', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.discret)),
+                ],
+              ),
+            ),
+            padding: const EdgeInsets.all(14),
+          ),
+        ),
+      ),
+    );
+  }
 }

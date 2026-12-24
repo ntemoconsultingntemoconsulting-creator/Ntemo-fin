@@ -13,13 +13,43 @@ class AppColors {
   static const blue = Color(0xFF0045BE);
   static const ink = Color(0xFF17243A);
   static const muted = Color(0xFF5A6478);
-  static const background = Color(0xFFF5F7FC);
+  /// Texte tertiaire (indications, dates) : encore lisible (contraste ≥ 4,5 sur blanc).
+  static const discret = Color(0xFF6B7488);
+  static const background = Color(0xFFF4F6FB);
   static const line = Color(0xFFE6EBF5);
 
   /// Fonds teintés des pastilles d'icônes.
   static const bleuClair = Color(0xFFE8EFFC);
   static const vertClair = Color(0xFFE7F6E4);
   static const rouge = Color(0xFFB3261E);
+}
+
+/// Espacements : toujours ces valeurs, pour un rythme régulier d'un écran à l'autre.
+class AppSpace {
+  static const xs = 4.0;
+  static const s = 8.0;
+  static const m = 12.0;
+  static const l = 16.0;
+  static const xl = 24.0;
+  static const xxl = 32.0;
+  /// Marge des pages, à gauche et à droite.
+  static const page = 20.0;
+}
+
+/// Ombres douces, teintées du bleu de la marque, à la place des bordures grises.
+class AppOmbres {
+  static const carte = [BoxShadow(color: Color(0x0F0B2F9F), blurRadius: 24, offset: Offset(0, 8))];
+  static const legere = [BoxShadow(color: Color(0x0A0B2F9F), blurRadius: 12, offset: Offset(0, 4))];
+}
+
+/// Styles de texte communs. Les montants ont des chiffres à chasse fixe : ils ne « dansent » pas
+/// quand ils changent.
+class AppTexte {
+  static const _chiffres = [FontFeature.tabularFigures()];
+  static TextStyle montant(double taille, {Color couleur = AppColors.ink}) =>
+      TextStyle(fontSize: taille, fontWeight: FontWeight.w800, color: couleur, letterSpacing: -taille * .02, fontFeatures: _chiffres, height: 1.1);
+  static const titreSection = TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -.2);
+  static const etiquette = TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted);
 }
 
 class AppTheme {
@@ -37,6 +67,16 @@ class AppTheme {
       colorScheme: schema,
       scaffoldBackgroundColor: AppColors.background,
       fontFamily: 'Roboto',
+      // Transition entre écrans : l'écran suivant glisse et apparaît en fondu, l'ancien s'efface.
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+        },
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.navy,
