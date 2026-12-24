@@ -2067,6 +2067,19 @@ La logique ne change pas : longueurs 4 ou 6, refus des codes trop simples, bloca
 - **Tests** : la saisie des tests du verrou fait défiler jusqu'à la touche avant de la toucher, comme sur un petit écran ; le message d'erreur est cherché par son contenu (l'icône fait partie du texte).
 - **Vérification** : 97 tests de l'application ; `parcours-app-mobile.mjs`, `parcours-connexion-mobile.mjs`, `parcours-argent-app.mjs`, `parcours-tontines-app.mjs`, `parcours-collectes-app.mjs` et `parcours-notifications-collectes-securite.mjs` conformes (captures `app-01b-code-pin`, `tontines-app-04a-code-pin`).
 
+## Refonte de l'application : vérification d'identité (24/12/2026)
+
+Même dossier envoyé qu'avant (mêmes champs, mêmes contrôles, mêmes photos, même envoi vers Storage puis vers l'établissement).
+
+- **En-tête** : carte bleue (verte dès le niveau 2) avec le niveau en grand, ce qu'il permet, une frise des trois niveaux (rond coché quand il est atteint) et ce qu'apporte le niveau suivant.
+- **État du dossier** (en examen, à compléter, refusé, validé) : carte avec une tuile d'icône à la couleur de l'état.
+- **Formulaire en cartes** :
+  - étape 1 : « Votre établissement », puis « Votre identité » ; sexe en pastilles « Femme » / « Homme » (un second appui retire le choix) ;
+  - étape 2 : « Votre pièce d'identité », puis « Photos » : miniature arrondie, pastille « Photo ajoutée », bouton « Ajouter » ou « Reprendre » ;
+  - barre d'étapes animée ; rappel de l'identité sur fond bleu clair ; envoi des photos signalé dans un encadré bleu.
+- **Confidentialité** : la note sur l'usage des photos utilise le composant commun.
+- **Vérification** : 97 tests de l'application ; `parcours-app-mobile.mjs` conforme, de l'inscription à la validation du dossier dans le portail puis au niveau 2 affiché en direct (captures `app-02b-identite-informations`, `app-03-dossier-rempli`, `app-04-dossier-en-examen`, `app-05-niveau-2`).
+
 ---
 
 ## Outils pour l'équipe technique

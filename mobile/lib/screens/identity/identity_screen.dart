@@ -4,6 +4,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/argent_widgets.dart';
+import '../../core/widgets/mouvement.dart';
 import '../../models/client.dart';
 import '../../services/client_service.dart';
 import '../../services/regles.dart';
@@ -27,8 +29,8 @@ class IdentityScreen extends StatelessWidget {
     return AppScrollPage(
       title: 'Vérification d’identité',
       children: [
-        _niveaux(f.niveauKyc),
-        vGap(12),
+        Apparition(child: _niveaux(f.niveauKyc)),
+        vGap(AppSpace.l),
         if (f.bloque)
           appCard(
             const EmptyState(
@@ -48,81 +50,93 @@ class IdentityScreen extends StatelessWidget {
             ),
           )
         else ...[
-          if (dernier != null && dernier.statut != 'VALIDE') ...[_etatDossier(dernier), vGap(12)],
+          if (dernier != null && dernier.statut != 'VALIDE') ...[_etatDossier(dernier), vGap(AppSpace.m)],
           _FormulaireDossier(fiche: f, niveau: f.niveauKyc >= 2 ? 3 : 2),
         ],
-        vGap(16),
-        const Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(AppIcones.cadenas, size: 16, color: AppColors.muted),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Vos photos sont transmises uniquement à votre établissement, qui vérifie votre identité. '
-                'NTÊMO ne les utilise pas à d’autres fins.',
-                style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.35),
-              ),
-            ),
-          ],
+        vGap(AppSpace.l),
+        const NoteInfo(
+          icone: AppIcones.confidentialite,
+          texte: 'Vos photos sont transmises uniquement à votre établissement, qui vérifie votre identité. '
+              'NTÊMO ne les utilise pas à d’autres fins.',
         ),
       ],
     );
   }
 
-  Widget _niveaux(int niveau) => appCard(
-    Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text('Votre niveau', style: TextStyle(color: AppColors.ink, fontSize: 15, fontWeight: FontWeight.w800)),
-            ),
-            appPill('NIVEAU $niveau', color: niveau >= 2 ? AppColors.green : AppColors.blue),
-          ],
-        ),
-        vGap(10),
-        for (final (n, t, d) in [
-          (1, 'Inscrit', 'Compte créé ; votre établissement n’a pas encore vérifié votre identité.'),
-          (2, 'Pièce et selfie', 'Compte d’épargne ouvert dans votre établissement.'),
-          (3, 'Vérification renforcée', 'Justificatif de domicile, plafonds plus élevés.'),
-        ])
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
+  static const _niveauxKyc = [
+    (1, 'Inscrit', 'Compte créé ; votre établissement n’a pas encore vérifié votre identité.'),
+    (2, 'Pièce et selfie', 'Compte d’épargne ouvert dans votre établissement.'),
+    (3, 'Vérification renforcée', 'Justificatif de domicile, plafonds plus élevés.'),
+  ];
+
+  /// En-tête : le niveau atteint, une frise des trois niveaux et ce que permet le niveau actuel.
+  Widget _niveaux(int niveau) {
+    final actuel = _niveauxKyc.firstWhere((x) => x.$1 == niveau.clamp(1, 3));
+    return CarteDegrade(
+      couleurs: niveau >= 2 ? degradeDe(AppColors.green) : degradeMarque,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(AppIcones.identite, color: Colors.white70, size: 18),
+              const SizedBox(width: 6),
+              const Expanded(child: Text('Votre niveau', style: TextStyle(color: Colors.white70, fontSize: 13))),
+              appPill('NIVEAU $niveau', color: Colors.white, background: Colors.white24),
+            ],
+          ),
+          vGap(AppSpace.s),
+          Text(actuel.$2, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+          vGap(AppSpace.xs),
+          Text(actuel.$3, style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4)),
+          vGap(AppSpace.l),
+          // Frise : un rond par niveau, plein quand il est atteint, relié au suivant.
+          ExcludeSemantics(
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 26,
-                  height: 26,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: niveau >= n ? AppColors.green : (n == niveau + 1 ? AppColors.bleuClair : AppColors.background),
-                    border: niveau >= n ? null : Border.all(color: n == niveau + 1 ? AppColors.blue : AppColors.line),
-                  ),
-                  child: niveau >= n
-                      ? const Icon(AppIcones.coche, size: 16, color: Colors.white)
-                      : Text('$n', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: n == niveau + 1 ? AppColors.blue : AppColors.muted)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                for (final (n, t, _) in _niveauxKyc) ...[
+                  if (n > 1)
+                    Expanded(
+                      child: Container(
+                        height: 3,
+                        margin: const EdgeInsets.only(bottom: 20),
+                        decoration: BoxDecoration(color: niveau >= n ? Colors.white : Colors.white30, borderRadius: BorderRadius.circular(2)),
+                      ),
+                    ),
+                  Column(
                     children: [
-                      Text('$n · $t',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: niveau >= n || n == niveau + 1 ? AppColors.ink : AppColors.muted)),
-                      Text(d, style: const TextStyle(fontSize: 12, color: AppColors.muted, height: 1.3)),
+                      Container(
+                        width: 28,
+                        height: 28,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: niveau >= n ? Colors.white : Colors.transparent,
+                          border: Border.all(color: niveau >= n ? Colors.white : Colors.white54, width: 2),
+                        ),
+                        child: niveau >= n
+                            ? Icon(AppIcones.coche, size: 16, color: niveau >= 2 ? AppColors.green : AppColors.blue)
+                            : Text('$n', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white)),
+                      ),
+                      vGap(AppSpace.xs),
+                      Text(t.split(' ').first, style: TextStyle(fontSize: 11, color: niveau >= n ? Colors.white : Colors.white70, fontWeight: FontWeight.w600)),
                     ],
                   ),
-                ),
+                ],
               ],
             ),
           ),
-      ],
-    ),
-  );
+          if (niveau < 3) ...[
+            vGap(AppSpace.m),
+            Text(
+              'Niveau ${niveau + 1} : ${_niveauxKyc[niveau].$3}',
+              style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.35),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   Widget _etatDossier(DossierKyc d) {
     final (icone, couleur, titre, texte) = switch (d.statut) {
@@ -142,25 +156,21 @@ class IdentityScreen extends StatelessWidget {
       _ => (AppIcones.succesPlein, AppColors.green, 'Dossier validé', 'Votre identité est vérifiée (niveau ${d.niveauDemande}).'),
     };
     return appCard(
-      color: couleur.withValues(alpha: .07),
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icone, color: couleur),
-          const SizedBox(width: 10),
+          TuileIcone(icone: icone, couleur: couleur, taille: 42),
+          const SizedBox(width: AppSpace.m),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  titre,
-                  style: TextStyle(fontWeight: FontWeight.w800, color: couleur),
-                ),
-                vGap(4),
-                Text(texte, style: const TextStyle(fontSize: 13, color: AppColors.ink, height: 1.35)),
+                Text(titre, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: couleur)),
+                vGap(AppSpace.xs),
+                Text(texte, style: const TextStyle(fontSize: 13.5, color: AppColors.ink, height: 1.4)),
                 if (d.statut != 'SOUMIS' && d.statut != 'VALIDE') ...[
-                  vGap(4),
-                  const Text('Vous pouvez envoyer un nouveau dossier ci-dessous.', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                  vGap(AppSpace.xs),
+                  const Text('Vous pouvez envoyer un nouveau dossier ci-dessous.', style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
                 ],
               ],
             ),
@@ -401,20 +411,42 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
         sectionTitle(widget.niveau == 2 ? 'Vérifier mon identité (niveau 2)' : 'Passer au niveau 3'),
         if (_avecIdentite && !_identiteSaisie) ...[
           _etapes(1, 'Étape 1 sur 2 · Vos informations'),
-          vGap(12),
+          vGap(AppSpace.l),
           ..._identite(),
-          vGap(8),
+          vGap(AppSpace.l),
           appErreur(_erreur),
           appButton('Continuer', onPressed: _continuer),
         ] else ...[
           if (_avecIdentite) ...[
             _etapes(2, 'Étape 2 sur 2 · Votre pièce et vos photos'),
-            vGap(12),
+            vGap(AppSpace.l),
             _resumeIdentite(),
-            vGap(12),
+            vGap(AppSpace.l),
           ],
           ..._piece(),
         ],
+      ],
+    ),
+  );
+
+  /// Carte d'une partie du formulaire : tuile d'icône et titre, puis les champs.
+  Widget _bloc(IconData icone, String titre, List<Widget> champs, {String? aide}) => appCard(
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            TuileIcone(icone: icone, taille: 36),
+            const SizedBox(width: AppSpace.m),
+            Expanded(child: Text(titre, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.ink))),
+          ],
+        ),
+        if (aide != null) ...[
+          vGap(AppSpace.s),
+          Text(aide, style: const TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.4)),
+        ],
+        vGap(AppSpace.l),
+        ...champs,
       ],
     ),
   );
@@ -427,10 +459,11 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
         child: Row(
           children: [
             for (final n in [1, 2]) ...[
-              if (n == 2) const SizedBox(width: 6),
+              if (n == 2) const SizedBox(width: AppSpace.s),
               Expanded(
-                child: Container(
-                  height: 5,
+                child: AnimatedContainer(
+                  duration: Mouvement.moyen,
+                  height: 6,
                   decoration: BoxDecoration(
                     color: n <= etape ? AppColors.blue : AppColors.line,
                     borderRadius: BorderRadius.circular(4),
@@ -441,8 +474,8 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
           ],
         ),
       ),
-      vGap(8),
-      Text(texte, style: const TextStyle(color: AppColors.ink, fontSize: 13, fontWeight: FontWeight.w600)),
+      vGap(AppSpace.s),
+      Text(texte, style: const TextStyle(color: AppColors.ink, fontSize: 13.5, fontWeight: FontWeight.w600)),
     ],
   );
 
@@ -450,64 +483,76 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
   Widget _resumeIdentite() => appCard(
     Row(
       children: [
-        const Icon(AppIcones.profil, color: AppColors.blue),
-        const SizedBox(width: 10),
+        const TuileIcone(icone: AppIcones.profil, fond: Colors.white, taille: 40),
+        const SizedBox(width: AppSpace.m),
         Expanded(
           child: Text(
             '${_prenoms.text.trim()} ${_nom.text.trim().toUpperCase()}\nNé(e) le ${jourLisible(_naissance!)} · ${_ville.text.trim()}',
-            style: const TextStyle(fontSize: 13, color: AppColors.ink, height: 1.4),
+            style: const TextStyle(fontSize: 13.5, color: AppColors.ink, height: 1.4),
           ),
         ),
         TextButton(onPressed: _occupe ? null : () => setState(() => _identiteSaisie = false), child: const Text('Modifier')),
       ],
     ),
-    padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+    padding: const EdgeInsets.fromLTRB(AppSpace.m, AppSpace.m, AppSpace.xs, AppSpace.m),
     color: AppColors.bleuClair,
   );
 
   List<Widget> _piece() => [
-    appLabel('Type de pièce'),
-    DropdownButtonFormField<String>(
-      initialValue: _typePiece,
-      isExpanded: true,
-      decoration: appInputDecoration(''),
-      items: [for (final e in typesPiece.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-      onChanged: _occupe ? null : (v) => setState(() => _typePiece = v ?? 'CNI'),
-    ),
-    vGap(12),
-    appTextField(
-      'Numéro de la pièce',
-      controller: _numero,
-      capitalization: TextCapitalization.characters,
-      maxLength: 40,
-      enabled: !_occupe,
-      validator: (v) => (v == null || v.trim().length < 3) ? 'Numéro obligatoire' : null,
-    ),
-    Row(
-      children: [
-        Expanded(child: _date('Délivrée le (facultatif)', _delivrance, () => _choisirDate(expiration: false))),
-        const SizedBox(width: 10),
-        Expanded(child: _date('Expire le', _expiration, () => _choisirDate(expiration: true))),
+    _bloc(AppIcones.pieceIdentite, 'Votre pièce d’identité', [
+      appLabel('Type de pièce'),
+      DropdownButtonFormField<String>(
+        initialValue: _typePiece,
+        isExpanded: true,
+        decoration: appInputDecoration(''),
+        items: [for (final e in typesPiece.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+        onChanged: _occupe ? null : (v) => setState(() => _typePiece = v ?? 'CNI'),
+      ),
+      vGap(AppSpace.m),
+      appTextField(
+        'Numéro de la pièce',
+        controller: _numero,
+        capitalization: TextCapitalization.characters,
+        maxLength: 40,
+        enabled: !_occupe,
+        validator: (v) => (v == null || v.trim().length < 3) ? 'Numéro obligatoire' : null,
+      ),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: _date('Délivrée le (facultatif)', _delivrance, () => _choisirDate(expiration: false))),
+          const SizedBox(width: AppSpace.m),
+          Expanded(child: _date('Expire le', _expiration, () => _choisirDate(expiration: true))),
+        ],
+      ),
+    ]),
+    vGap(AppSpace.l),
+    _bloc(
+      AppIcones.camera,
+      'Photos',
+      [
+        for (final (i, type) in _requises.indexed) ...[
+          if (i > 0) const Divider(height: 20, color: AppColors.line),
+          _photo(type),
+        ],
       ],
+      aide: 'Photo nette, entière, sans reflet. Pour le selfie : visage découvert, bien éclairé.',
     ),
-    sectionTitle('Photos'),
-    const Text(
-      'Photo nette, entière, sans reflet. Pour le selfie : visage découvert, bien éclairé.',
-      style: TextStyle(color: AppColors.muted, fontSize: 12),
-    ),
-    vGap(8),
-    for (final type in _requises) _photo(type),
-    vGap(8),
+    vGap(AppSpace.l),
     appErreur(_erreur),
     if (_etape != null)
       Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Row(
-          children: [
-            const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-            const SizedBox(width: 10),
-            Text(_etape!, style: const TextStyle(fontSize: 12)),
-          ],
+        padding: const EdgeInsets.only(bottom: AppSpace.m),
+        child: Container(
+          padding: const EdgeInsets.all(AppSpace.m),
+          decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(16)),
+          child: Row(
+            children: [
+              const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2)),
+              const SizedBox(width: AppSpace.m),
+              Expanded(child: Text(_etape!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.blue))),
+            ],
+          ),
         ),
       ),
     appButton(_occupe ? 'Envoi en cours…' : 'Envoyer mon dossier', onPressed: _occupe ? null : _envoyer),
@@ -515,90 +560,103 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
 
   /// Établissement et identité complète, demandés avec le premier dossier (niveau 2).
   List<Widget> _identite() => [
-    appLabel('Votre établissement'),
-    FutureBuilder(
-      future: _emf,
-      builder: (context, s) {
-        if (s.connectionState != ConnectionState.done) return const LinearProgressIndicator();
-        if (s.hasError || (s.data ?? const []).isEmpty) {
-          return Text(
-            s.hasError
-                ? 'Liste des établissements indisponible. Revenez dans un instant.'
-                : 'Aucun établissement n’accepte encore de nouveaux clients.',
-            style: const TextStyle(color: AppColors.rouge, fontSize: 12),
-          );
-        }
-        return DropdownButtonFormField<String>(
-          initialValue: s.data!.any((e) => e.id == _emfId) ? _emfId : null,
-          isExpanded: true,
-          decoration: appInputDecoration('Choisir'),
-          items: [
-            for (final e in s.data!)
-              DropdownMenuItem(
-                value: e.id,
-                child: Text('${e.sigle} · ${e.raisonSociale}${e.ville != null ? ' (${e.ville})' : ''}', overflow: TextOverflow.ellipsis),
+    _bloc(
+      AppIcones.etablissement,
+      'Votre établissement',
+      [
+        FutureBuilder(
+          future: _emf,
+          builder: (context, s) {
+            if (s.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+            if (s.hasError || (s.data ?? const []).isEmpty) {
+              return Text(
+                s.hasError
+                    ? 'Liste des établissements indisponible. Revenez dans un instant.'
+                    : 'Aucun établissement n’accepte encore de nouveaux clients.',
+                style: const TextStyle(color: AppColors.rouge, fontSize: 12.5),
+              );
+            }
+            return DropdownButtonFormField<String>(
+              initialValue: s.data!.any((e) => e.id == _emfId) ? _emfId : null,
+              isExpanded: true,
+              decoration: appInputDecoration('Choisir'),
+              items: [
+                for (final e in s.data!)
+                  DropdownMenuItem(
+                    value: e.id,
+                    child: Text('${e.sigle} · ${e.raisonSociale}${e.ville != null ? ' (${e.ville})' : ''}', overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: _occupe ? null : (v) => setState(() => _emfId = v),
+            );
+          },
+        ),
+      ],
+      aide: 'Votre argent sera détenu par cet établissement agréé.',
+    ),
+    vGap(AppSpace.l),
+    _bloc(
+      AppIcones.profil,
+      'Votre identité',
+      [
+        appTextField(
+          'Nom',
+          controller: _nom,
+          capitalization: TextCapitalization.characters,
+          validator: _obligatoire,
+          maxLength: 80,
+          enabled: !_occupe,
+        ),
+        appTextField(
+          'Prénoms',
+          controller: _prenoms,
+          capitalization: TextCapitalization.words,
+          validator: _obligatoire,
+          maxLength: 120,
+          enabled: !_occupe,
+        ),
+        _date('Date de naissance', _naissance, _choisirNaissance, vide: 'Choisir la date'),
+        vGap(AppSpace.m),
+        appLabel('Sexe (facultatif)'),
+        Wrap(
+          spacing: AppSpace.s,
+          children: [
+            for (final (v, t) in const [('F', 'Femme'), ('M', 'Homme')])
+              PuceChoix(
+                texte: t,
+                choisi: _sexe == v,
+                onTap: () {
+                  if (_occupe) return;
+                  setState(() => _sexe = _sexe == v ? null : v);
+                },
               ),
           ],
-          onChanged: _occupe ? null : (v) => setState(() => _emfId = v),
-        );
-      },
-    ),
-    const Padding(
-      padding: EdgeInsets.only(top: 6, bottom: 12),
-      child: Text('Votre argent sera détenu par cet établissement agréé.', style: TextStyle(color: AppColors.muted, fontSize: 12)),
-    ),
-    const Text('Écrivez comme sur votre pièce d’identité.', style: TextStyle(color: AppColors.muted, fontSize: 12)),
-    vGap(8),
-    appTextField(
-      'Nom',
-      controller: _nom,
-      capitalization: TextCapitalization.characters,
-      validator: _obligatoire,
-      maxLength: 80,
-      enabled: !_occupe,
-    ),
-    appTextField(
-      'Prénoms',
-      controller: _prenoms,
-      capitalization: TextCapitalization.words,
-      validator: _obligatoire,
-      maxLength: 120,
-      enabled: !_occupe,
-    ),
-    _date('Date de naissance', _naissance, _choisirNaissance, vide: 'Choisir la date'),
-    vGap(12),
-    appLabel('Sexe (facultatif)'),
-    SegmentedButton<String?>(
-      segments: const [
-        ButtonSegment(value: 'F', label: Text('Femme')),
-        ButtonSegment(value: 'M', label: Text('Homme')),
+        ),
+        vGap(AppSpace.l),
+        appTextField(
+          'Ville',
+          controller: _ville,
+          capitalization: TextCapitalization.words,
+          validator: _obligatoire,
+          maxLength: 80,
+          enabled: !_occupe,
+        ),
+        appTextField(
+          'Quartier (facultatif)',
+          controller: _quartier,
+          capitalization: TextCapitalization.words,
+          maxLength: 80,
+          enabled: !_occupe,
+        ),
+        appTextField(
+          'Profession (facultatif)',
+          controller: _profession,
+          capitalization: TextCapitalization.sentences,
+          maxLength: 80,
+          enabled: !_occupe,
+        ),
       ],
-      selected: {_sexe},
-      emptySelectionAllowed: true,
-      onSelectionChanged: _occupe ? null : (s) => setState(() => _sexe = s.isEmpty ? null : s.first),
-    ),
-    vGap(12),
-    appTextField(
-      'Ville',
-      controller: _ville,
-      capitalization: TextCapitalization.words,
-      validator: _obligatoire,
-      maxLength: 80,
-      enabled: !_occupe,
-    ),
-    appTextField(
-      'Quartier (facultatif)',
-      controller: _quartier,
-      capitalization: TextCapitalization.words,
-      maxLength: 80,
-      enabled: !_occupe,
-    ),
-    appTextField(
-      'Profession (facultatif)',
-      controller: _profession,
-      capitalization: TextCapitalization.sentences,
-      maxLength: 80,
-      enabled: !_occupe,
+      aide: 'Écrivez comme sur votre pièce d’identité.',
     ),
   ];
 
@@ -607,54 +665,44 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
 
   Widget _photo(String type) {
     final f = _photos[type];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: appCard(
-        Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: SizedBox(
-                width: 72,
-                height: 54,
-                child: f == null
-                    ? Container(
-                        color: AppColors.bleuClair,
-                        child: Icon(type == 'SELFIE' ? AppIcones.selfie : AppIcones.carte, color: AppColors.blue),
-                      )
-                    : Image.memory(f.octets, fit: BoxFit.cover),
-              ),
+    return Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: AnimatedSwitcher(
+            duration: Mouvement.moyen,
+            child: SizedBox(
+              key: ValueKey(f != null),
+              width: 64,
+              height: 64,
+              child: f == null
+                  ? ColoredBox(
+                      color: AppColors.bleuClair,
+                      child: Icon(type == 'SELFIE' ? AppIcones.selfie : AppIcones.carte, color: AppColors.blue, size: 28),
+                    )
+                  : Image.memory(f.octets, fit: BoxFit.cover),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(libellesPhoto[type]!, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.ink)),
-                  Row(
-                    children: [
-                      if (f != null) ...[const Icon(AppIcones.succesPlein, size: 14, color: AppColors.green), const SizedBox(width: 4)],
-                      Flexible(
-                        child: Text(
-                          f != null ? 'Photo ajoutée' : (type == 'SELFIE' ? 'Visage découvert' : 'À photographier'),
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: f != null ? AppColors.green : AppColors.muted),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            TextButton.icon(
-              onPressed: _occupe ? null : () => _photographier(type),
-              icon: Icon(f == null ? AppIcones.camera : AppIcones.actualiser, size: 18),
-              label: Text(f == null ? 'Ajouter' : 'Reprendre'),
-            ),
-          ],
+          ),
         ),
-        padding: const EdgeInsets.all(10),
-      ),
+        const SizedBox(width: AppSpace.m),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(libellesPhoto[type]!, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: AppColors.ink)),
+              vGap(AppSpace.xs),
+              f != null
+                  ? appPill('Photo ajoutée', color: AppColors.green)
+                  : Text(type == 'SELFIE' ? 'Visage découvert' : 'À photographier', style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+            ],
+          ),
+        ),
+        TextButton.icon(
+          onPressed: _occupe ? null : () => _photographier(type),
+          icon: Icon(f == null ? AppIcones.camera : AppIcones.actualiser, size: 18),
+          label: Text(f == null ? 'Ajouter' : 'Reprendre'),
+        ),
+      ],
     );
   }
 }
