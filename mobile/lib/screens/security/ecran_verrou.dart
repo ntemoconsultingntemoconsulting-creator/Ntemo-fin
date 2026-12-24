@@ -23,10 +23,10 @@ class EcranVerrou extends StatelessWidget {
       EtatVerrou.reinitialiser => const _Reinitialisation(),
       EtatVerrou.erreur => _Cadre(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(AppIcones.horsLigne, size: 48, color: AppColors.muted),
-            const SizedBox(height: 12),
-            Text(v.erreur ?? 'Erreur', textAlign: TextAlign.center, style: const TextStyle(color: AppColors.ink, fontSize: 14)),
+            const _Pastille(AppIcones.horsLigne, alerte: true),
             const SizedBox(height: 16),
+            Text(v.erreur ?? 'Erreur', textAlign: TextAlign.center, style: const TextStyle(color: AppColors.ink, fontSize: 15, height: 1.4)),
+            const SizedBox(height: 24),
             appButton('Réessayer', onPressed: v.demarrer),
             TextButton(onPressed: ClientService.instance.deconnecter, child: const Text('Se déconnecter')),
           ]),

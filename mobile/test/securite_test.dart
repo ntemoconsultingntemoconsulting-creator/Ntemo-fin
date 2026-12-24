@@ -70,6 +70,8 @@ Widget _ecran(Verrou v) => NtemoApp(
 
 Future<void> _taper(WidgetTester tester, String code) async {
   for (final c in code.split('')) {
+    // Sur un petit écran, le pavé défile : on amène la touche à l'écran, comme le ferait le client.
+    await tester.ensureVisible(find.bySemanticsLabel(c));
     await tester.tap(find.bySemanticsLabel(c));
     await tester.pump();
   }
@@ -205,7 +207,7 @@ void main() {
     expect(tester.getSemantics(find.bySemanticsLabel('Effacer')), matchesSemantics(label: 'Effacer', isButton: true, hasTapAction: true));
 
     await _taper(tester, '1111');
-    expect(find.text('Code PIN incorrect. Il vous reste 4 essais.'), findsOneWidget);
+    expect(find.textContaining('Code PIN incorrect. Il vous reste 4 essais.'), findsOneWidget);
     await _taper(tester, '2580');
     expect(v.ouvert, isTrue);
     v.verrouiller(); // arrête le minuteur d'inactivité

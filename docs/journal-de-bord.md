@@ -2052,6 +2052,21 @@ Les écrans d'entrée (présentation, création du compte, connexion, mot de pas
 - **Erreur de compte** (compte inachevé, lecture impossible) : grande tuile d'icône, titre, explication et bouton « Se déconnecter » aux composants communs.
 - **Vérification** : 97 tests de l'application ; `parcours-app-mobile.mjs` (création du compte) et `parcours-connexion-mobile.mjs` conformes. Les trois pages de présentation ont été vérifiées sur grand et petit écran.
 
+## Refonte de l'application : code PIN (24/12/2026)
+
+La logique ne change pas : longueurs 4 ou 6, refus des codes trop simples, blocage après 5 erreurs, vérification par le serveur avec l'opération.
+
+- **Pavé numérique** (`clavier_pin.dart`) :
+  - touches en ronds blancs avec une ombre douce, qui s'enfoncent légèrement au toucher, avec une petite vibration ;
+  - touches un peu plus petites sur un écran bas, pour que le pavé tienne sans défiler ;
+  - points du code qui « gonflent » à la saisie et tremblent après un code erroné (sans animation si le téléphone les réduit) ;
+  - message d'erreur centré, avec son icône au début de la phrase.
+- **Choix du code** : tuile d'icône en tête (cadenas, puis coche à la confirmation) ; choix « 4 chiffres » / « 6 chiffres » en pastilles communes.
+- **Confirmation d'une opération** (feuille du bas) et **changement du code PIN** : même tuile d'icône en tête.
+- **Écran de verrouillage** : l'erreur de chargement reprend la pastille rouge des autres alertes.
+- **Tests** : la saisie des tests du verrou fait défiler jusqu'à la touche avant de la toucher, comme sur un petit écran ; le message d'erreur est cherché par son contenu (l'icône fait partie du texte).
+- **Vérification** : 97 tests de l'application ; `parcours-app-mobile.mjs`, `parcours-connexion-mobile.mjs`, `parcours-argent-app.mjs`, `parcours-tontines-app.mjs`, `parcours-collectes-app.mjs` et `parcours-notifications-collectes-securite.mjs` conformes (captures `app-01b-code-pin`, `tontines-app-04a-code-pin`).
+
 ---
 
 ## Outils pour l'équipe technique

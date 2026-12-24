@@ -240,8 +240,10 @@ class _ChangerPinScreenState extends State<ChangerPinScreen> {
             constraints: const BoxConstraints(maxWidth: 380),
             child: _ancien == null
                 ? Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Text('Saisissez votre code actuel', style: TextStyle(color: AppColors.navy, fontSize: 18, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 16),
+                    const TuileIcone(icone: AppIcones.cadenas, taille: 60),
+                    const SizedBox(height: AppSpace.l),
+                    const Text('Saisissez votre code actuel', style: TextStyle(color: AppColors.ink, fontSize: 20, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: AppSpace.xl),
                     ClavierPin(
                       longueur: v.longueurPin,
                       erreur: _erreur,
