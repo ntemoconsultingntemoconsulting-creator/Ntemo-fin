@@ -1984,6 +1984,29 @@ Mêmes règles qu'avant (montant minimal, solde, frais calculés par le serveur,
 - Pas de recherche : les opérations récentes tiennent sur un écran, et les filtres suffisent.
 - **Vérification** : 96 tests de l'application (nouveaux : jours relatifs, groupement et filtre) ; `parcours-argent-app.mjs` ouvre l'historique de Ben après son retrait et filtre ses retraits (captures `argent-app-08` et `09`).
 
+## Refonte de l'application : Coffres et Épargner (24/12/2026)
+
+Principe : plus de style recodé écran par écran. Les écrans s'assemblent à partir de **composants communs** (`app_widgets.dart`, `argent_widgets.dart`) qui portent l'apparence. Un réglage fait une fois profite à tous les écrans, y compris ceux qui ne sont pas encore refaits.
+
+- **Nouveaux composants communs** :
+  - `PageOnglet` : page d'onglet avec grand titre et bouton d'action rond ;
+  - `CarteTouchable` : carte qui s'enfonce au toucher, annoncée comme un bouton ;
+  - `CarteAjout` : « + Nouveau … » ;
+  - `TuileIcone` : icône sur une tuile arrondie ;
+  - `BarreProgression` : se remplit à l'affichage ;
+  - `degradeMarque` et `degradeDe(couleur)`.
+- **Composants revus pour toute l'application** :
+  - `CarteDegrade` : plus ronde, plus aérée, ombre teintée ;
+  - `infoRow` : texte plus grand, valeurs alignées à droite, chiffres à chasse fixe ;
+  - `EmptyState` : tuile arrondie ;
+  - `SaisieMontant` : pastille « Tout », montants rapides au-delà du maximum masqués.
+- **Mes coffres** : grand titre avec bouton « + » ; carte bleue « Épargné dans vos coffres » dont le montant défile ; pastilles « N coffres sur M permis par votre offre » et « N bloqués » ; une carte par projet (catégorie, état, montant sur l'objectif, pourcentage, barre animée) ; carte « Nouveau coffre » ; note sur le déblocage anticipé quand un coffre est bloqué.
+- **Épargner** (accueil) : nouvel écran, comme sur la maquette. On choisit le coffre (cartes à bouton radio, progression), puis le montant (montants rapides et « Tout », dans la limite de l'épargne disponible). On voit « Pris sur votre épargne disponible », puis viennent le récapitulatif et la confirmation. Avec un seul coffre, il est choisi d'office. Sans coffre : « Créez d'abord un coffre ».
+- **Ajouter, retirer d'un coffre** : même saisie que pour déposer ; récapitulatif avec la pastille du coffre et le montant en grand ; déblocage anticipé expliqué dans un encadré ; résultat avec une grande pastille.
+- **Détail d'un coffre** : en-tête dans la couleur de la catégorie, montant qui défile, détails relus.
+- Règles inchangées : contrôle du disponible et du contenu du coffre, frais et délai du déblocage anticipé, code PIN pour un retrait.
+- **Vérification** : 97 tests de l'application (nouveau : Épargner) ; `visite-coffres.mjs` étendu à Épargner (captures `coffres-01` à `11`) ; tous les parcours de l'application rejoués, conformes.
+
 ---
 
 ## Outils pour l'équipe technique

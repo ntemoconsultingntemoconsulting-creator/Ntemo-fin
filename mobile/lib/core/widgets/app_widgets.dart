@@ -145,6 +145,12 @@ Widget appButtonContour(String text, {VoidCallback? onPressed, IconData? icone})
         ),
 );
 
+/// Dégradé de la marque (bleu foncé → bleu principal → bleu lumineux), pour les cartes d'en-tête.
+const degradeMarque = [AppColors.navy, AppColors.blue, Color(0xFF2E74E6)];
+
+/// Dégradé d'une couleur (catégorie de coffre…) : plus sombre en haut à gauche, plus clair en bas.
+List<Color> degradeDe(Color c) => [Color.lerp(c, Colors.black, .35)!, c, Color.lerp(c, Colors.white, .15)!];
+
 /// Carte d'en-tête dans le dégradé de la marque, avec des cercles décoratifs.
 class CarteDegrade extends StatelessWidget {
   final Widget child;
@@ -152,22 +158,22 @@ class CarteDegrade extends StatelessWidget {
   const CarteDegrade({
     super.key,
     required this.child,
-    this.couleurs = const [AppColors.navy, AppColors.blue, Color(0xFF1C6FE0)],
+    this.couleurs = degradeMarque,
   });
 
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(28),
       gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: couleurs),
-      boxShadow: [BoxShadow(color: couleurs.last.withValues(alpha: .2), blurRadius: 24, offset: const Offset(0, 10))],
+      boxShadow: [BoxShadow(color: couleurs.first.withValues(alpha: .28), blurRadius: 32, offset: const Offset(0, 14))],
     ),
     clipBehavior: Clip.antiAlias,
     child: Stack(
       children: [
-        Positioned(right: -40, top: -50, child: _cercle(150, .07)),
-        Positioned(right: 40, bottom: -70, child: _cercle(130, .05)),
-        Padding(padding: const EdgeInsets.fromLTRB(20, 20, 20, 18), child: child),
+        Positioned(right: -60, top: -70, child: _cercle(200, .08)),
+        Positioned(left: -30, bottom: -90, child: _cercle(160, .05)),
+        Padding(padding: const EdgeInsets.fromLTRB(22, 22, 22, 20), child: child),
       ],
     ),
   );
@@ -195,14 +201,15 @@ Widget appPill(String text, {
 
 Widget infoRow(String label, String value, {Color valueColor = AppColors.ink}) =>
   Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(children: [
-      Expanded(child: Text(label, style: const TextStyle(
-        color: AppColors.muted, fontSize: 12,
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(flex: 5, child: Text(label, style: const TextStyle(
+        color: AppColors.muted, fontSize: 13,
       ))),
-      Text(value, style: TextStyle(
-        color: valueColor, fontSize: 12, fontWeight: FontWeight.w700,
-      )),
+      const SizedBox(width: 12),
+      Expanded(flex: 6, child: Text(value, textAlign: TextAlign.right, style: TextStyle(
+        color: valueColor, fontSize: 13, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()],
+      ))),
     ]),
   );
 
@@ -261,14 +268,10 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 12),
     child: Column(children: [
-      CircleAvatar(
-        radius: 30,
-        backgroundColor: AppColors.bleuClair,
-        child: Icon(icon, color: AppColors.blue, size: 27),
-      ),
-      vGap(12),
+      TuileIcone(icone: icon, taille: 64),
+      vGap(14),
       Text(title, textAlign: TextAlign.center, style: const TextStyle(
-        color: AppColors.ink, fontWeight: FontWeight.w800, fontSize: 15,
+        color: AppColors.ink, fontWeight: FontWeight.w700, fontSize: 16,
       )),
       vGap(6),
       Text(message, textAlign: TextAlign.center, style: const TextStyle(
@@ -453,4 +456,171 @@ class PuceChoix extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Icône sur une tuile arrondie teintée (pastille des listes, des états vides…).
+class TuileIcone extends StatelessWidget {
+  final IconData icone;
+  final Color couleur;
+  final Color? fond;
+  final double taille;
+  const TuileIcone({super.key, required this.icone, this.couleur = AppColors.blue, this.fond, this.taille = 44});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: taille,
+    height: taille,
+    decoration: BoxDecoration(color: fond ?? couleur.withValues(alpha: .1), borderRadius: BorderRadius.circular(taille * .32)),
+    child: Icon(icone, color: couleur, size: taille * .5),
+  );
+}
+
+/// Barre de progression arrondie, qui se remplit à l'affichage.
+class BarreProgression extends StatelessWidget {
+  final double valeur;
+  final Color couleur;
+  final Color fond;
+  final double hauteur;
+  const BarreProgression({super.key, required this.valeur, required this.couleur, this.fond = AppColors.line, this.hauteur = 8});
+
+  @override
+  Widget build(BuildContext context) {
+    final v = valeur.clamp(0.0, 1.0);
+    final reduit = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return ExcludeSemantics(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(hauteur),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: reduit ? v : 0, end: v),
+          duration: const Duration(milliseconds: 900),
+          curve: const Cubic(0.2, 0.8, 0.2, 1),
+          builder: (_, x, _) => LinearProgressIndicator(value: x, minHeight: hauteur, backgroundColor: fond, color: couleur),
+        ),
+      ),
+    );
+  }
+}
+
+/// Carte blanche touchable : s'enfonce légèrement au toucher, annoncée comme un bouton avec
+/// une phrase complète (les éléments internes sont remplacés par cette annonce).
+class CarteTouchable extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final String annonce;
+  final EdgeInsetsGeometry padding;
+  const CarteTouchable({super.key, required this.child, required this.annonce, this.onTap, this.padding = const EdgeInsets.all(16)});
+
+  @override
+  State<CarteTouchable> createState() => _CarteTouchableState();
+}
+
+class _CarteTouchableState extends State<CarteTouchable> {
+  bool _appui = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduit = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return Semantics(
+      button: widget.onTap != null,
+      label: widget.annonce,
+      onTap: widget.onTap,
+      excludeSemantics: true,
+      child: Listener(
+        onPointerDown: (_) => setState(() => _appui = widget.onTap != null),
+        onPointerUp: (_) => setState(() => _appui = false),
+        onPointerCancel: (_) => setState(() => _appui = false),
+        child: AnimatedScale(
+          scale: _appui && !reduit ? .98 : 1,
+          duration: const Duration(milliseconds: 160),
+          child: DecoratedBox(
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), boxShadow: AppOmbres.carte),
+            child: Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(onTap: widget.onTap, child: Padding(padding: widget.padding, child: widget.child)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Carte « ajouter » (nouveau coffre, nouvelle tontine…) : contour bleu clair, signe plus.
+class CarteAjout extends StatelessWidget {
+  final String texte;
+  final VoidCallback onTap;
+  const CarteAjout({super.key, required this.texte, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: texte,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: Material(
+      color: AppColors.bleuClair.withValues(alpha: .5),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: const BorderSide(color: Color(0xFFC9D8F5), width: 1.5)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(AppIcones.ajouter, color: AppColors.blue, size: 20),
+              const SizedBox(width: 8),
+              Text(texte, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.blue)),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Page d'un onglet (Coffres, Tontines, Collectes, Profil) : grand titre, bouton d'action rond
+/// facultatif, contenu qui défile, tirer pour actualiser.
+class PageOnglet extends StatelessWidget {
+  final String titre;
+  final List<Widget> children;
+  final Future<void> Function()? onRefresh;
+  /// Bouton rond à droite du titre (ex. : créer).
+  final IconData? actionIcone;
+  final String? actionLibelle;
+  final VoidCallback? onAction;
+  const PageOnglet({super.key, required this.titre, required this.children, this.onRefresh, this.actionIcone, this.actionLibelle, this.onAction});
+
+  @override
+  Widget build(BuildContext context) {
+    final liste = ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(AppSpace.page, AppSpace.l, AppSpace.page, AppSpace.xxl),
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(titre, style: AppTexte.titreEcran)),
+            if (actionIcone != null && onAction != null)
+              IconButton(
+                tooltip: actionLibelle,
+                onPressed: onAction,
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.blue,
+                  foregroundColor: Colors.white,
+                  fixedSize: const Size(46, 46),
+                  elevation: 3,
+                  shadowColor: const Color(0x4D1554C0),
+                ),
+                icon: Icon(actionIcone, size: 22),
+              ),
+          ],
+        ),
+        vGap(AppSpace.l),
+        ...children,
+      ],
+    );
+    return Scaffold(body: onRefresh == null ? liste : RefreshIndicator(onRefresh: onRefresh!, child: liste));
+  }
 }

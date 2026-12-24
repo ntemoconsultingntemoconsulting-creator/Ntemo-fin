@@ -393,6 +393,7 @@ void main() {
   testWidgets('coffres : la carte est un bouton annoncé au lecteur d’écran, qui ouvre le coffre', (tester) async {
     final semantique = tester.ensureSemantics();
     await tester.pumpWidget(_app(const VaultsScreen(), fiche: _ouvert, compte: _avecCoffres([_maison])));
+    await tester.pumpAndSettle(); // apparition en fondu terminée
     final carte = find.bySemanticsLabel(RegExp(r'^Coffre Maison, .*objectif .*atteint à 25 %, Bloqué jusqu’au 30/06/2027'));
     expect(carte, findsOneWidget);
     expect(tester.getSemantics(carte).flagsCollection.isButton, isTrue);
@@ -431,6 +432,31 @@ void main() {
     await tester.tap(find.text('Continuer'));
     await tester.pump();
     expect(find.textContaining('Votre épargne disponible est de'), findsOneWidget);
+  });
+
+  testWidgets('épargner : choisir le coffre, montants rapides plafonnés au disponible, sans coffre → en créer un', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_app(const EpargnerScreen(), fiche: _ouvert, compte: _avecCoffres([_maison, _voyage])));
+    await tester.pumpAndSettle();
+    expect(find.text('Vers quel coffre ?'), findsOneWidget);
+    expect(find.text('Pris sur votre épargne disponible'), findsOneWidget);
+    expect(find.text('20\u202f000'), findsNothing, reason: 'au-delà des 12 500 FCFA disponibles');
+    await tester.tap(find.text('5\u202f000'));
+    await tester.tap(find.text('Continuer'));
+    await tester.pump();
+    expect(find.text('Choisissez le coffre.'), findsOneWidget);
+    await tester.tap(find.text('Voyage'));
+    await tester.pump();
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vers « Voyage »'), findsOneWidget);
+    expect(find.text('Mis de côté'), findsOneWidget);
+
+    await tester.pumpWidget(_app(const EpargnerScreen(key: ValueKey('vide')), fiche: _ouvert, compte: _avecCoffres([])));
+    await tester.pumpAndSettle();
+    expect(find.text('Créez d’abord un coffre'), findsOneWidget);
+    expect(find.text('Créer un coffre'), findsOneWidget);
   });
 
   testWidgets('coffre : déblocage en cours affiché, retrait impossible en attendant', (tester) async {

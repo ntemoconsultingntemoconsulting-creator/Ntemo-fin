@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/mouvement.dart';
 import '../../models/argent.dart';
 import '../../services/argent_client.dart';
 import '../../services/client_service.dart';
@@ -101,7 +102,7 @@ class _CoffreScreenState extends State<CoffreScreen> {
           ),
           vGap(12),
         ],
-        EnTeteCoffre(coffre: k),
+        Apparition(child: EnTeteCoffre(coffre: k)),
         if (conseil != null) ...[
           vGap(12),
           appCard(
@@ -147,7 +148,7 @@ class _CoffreScreenState extends State<CoffreScreen> {
           ])),
         ],
         sectionTitle('Détails'),
-        appCard(Column(children: [
+        appCard(padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: AppSpace.s), Column(children: [
           infoRow('Catégorie', categoriesCoffre[k.categorie] ?? k.categorie),
           infoRow('Objectif', k.objectif == null ? 'Aucun' : fcfa(k.objectif!)),
           if (k.objectif != null && !k.objectifAtteint) infoRow('Reste à épargner', fcfa(k.objectif! - k.solde)),
@@ -194,7 +195,7 @@ class EnTeteCoffre extends StatelessWidget {
       ].join(', '),
       excludeSemantics: true,
       child: CarteDegrade(
-        couleurs: [Color.lerp(c, Colors.black, .35)!, c, Color.lerp(c, Colors.white, .12)!],
+        couleurs: degradeDe(c),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Container(
@@ -216,7 +217,7 @@ class EnTeteCoffre extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(fcfa(k.solde), style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
+            child: MontantAnime(valeur: k.solde, style: AppTexte.montant(34, couleur: Colors.white)),
           ),
           if (k.objectif != null)
             Text('épargnés sur ${fcfa(k.objectif!)}', style: const TextStyle(color: Colors.white70, fontSize: 13)),

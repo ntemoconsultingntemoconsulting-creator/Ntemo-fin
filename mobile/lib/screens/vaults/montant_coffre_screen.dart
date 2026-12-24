@@ -1,23 +1,33 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../../core/app_icones.dart';
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/argent_widgets.dart';
+import '../../core/widgets/mouvement.dart';
 import '../../models/argent.dart';
 import '../../services/argent_client.dart';
 import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import '../security/clavier_pin.dart';
 import 'coffre_carte.dart';
-import '../../core/app_icones.dart';
+import 'nouveau_coffre_screen.dart';
+
+/// « Épargner » depuis l'accueil : choisir un coffre, puis le montant à y mettre de côté.
+class EpargnerScreen extends StatelessWidget {
+  const EpargnerScreen({super.key});
+  @override
+  Widget build(BuildContext context) => const MontantCoffreScreen(ajout: true);
+}
 
 /// Ajouter de l'argent à un coffre (depuis l'épargne) ou en retirer (vers l'épargne), en trois temps :
 /// le montant, le récapitulatif, le résultat. Un retrait d'un coffre bloqué avant sa date est un
 /// déblocage anticipé : délai et frais de l'établissement, annoncés avant de confirmer [RG-08].
+/// Sans `coffreId` (ajout depuis « Épargner »), le client choisit d'abord le coffre.
 class MontantCoffreScreen extends StatefulWidget {
-  final String coffreId;
+  final String? coffreId;
   final bool ajout;
-  const MontantCoffreScreen({super.key, required this.coffreId, required this.ajout});
+  const MontantCoffreScreen({super.key, this.coffreId, required this.ajout}) : assert(coffreId != null || ajout);
   @override
   State<MontantCoffreScreen> createState() => _MontantCoffreScreenState();
 }
@@ -27,6 +37,7 @@ enum _Etape { saisie, recapitulatif, termine }
 class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
   final _montant = TextEditingController();
   var _etape = _Etape.saisie;
+  late String? _coffreId = widget.coffreId;
   int? _valeur;
   String? _reference;
   Map<String, dynamic>? _resultat;
@@ -34,6 +45,7 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
   String? _erreur;
 
   bool get _ajout => widget.ajout;
+  bool get _choisir => widget.coffreId == null;
 
   @override
   void dispose() {
@@ -41,10 +53,12 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
     super.dispose();
   }
 
-  void _continuer(CompteClient c, CoffreClient k) {
+  void _continuer(CompteClient c, CoffreClient? k) {
     final m = montantSaisi(_montant.text);
     String? e;
-    if (m == null || m < 100) {
+    if (k == null) {
+      e = 'Choisissez le coffre.';
+    } else if (m == null || m < 100) {
       e = 'Saisissez un montant d’au moins 100 FCFA.';
     } else if (_ajout && m > c.solde) {
       e = 'Votre épargne disponible est de ${fcfa(c.solde)}.';
@@ -76,10 +90,10 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
     final argent = ArgentPortee.of(context);
     try {
       if (_ajout) {
-        await service.alimenterCoffre(reference: _reference!, coffreId: widget.coffreId, montant: _valeur!);
+        await service.alimenterCoffre(reference: _reference!, coffreId: _coffreId!, montant: _valeur!);
         _resultat = {'statut': 'REUSSIE'};
       } else {
-        _resultat = await service.retirerCoffre(reference: _reference!, coffreId: widget.coffreId, montant: _valeur!, preuve: preuve!);
+        _resultat = await service.retirerCoffre(reference: _reference!, coffreId: _coffreId!, montant: _valeur!, preuve: preuve!);
       }
       await argent.rafraichir();
       if (mounted) setState(() => _etape = _Etape.termine);
@@ -93,77 +107,96 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
   @override
   Widget build(BuildContext context) {
     final c = ArgentPortee.of(context).compte;
-    final k = c?.coffre(widget.coffreId);
-    final titre = _ajout ? 'Ajouter au coffre' : 'Retirer du coffre';
+    final titre = _choisir ? 'Épargner' : (_ajout ? 'Ajouter au coffre' : 'Retirer du coffre');
     if (_etape == _Etape.termine) return _termine(titre);
-    if (c == null || k == null) {
+    if (c == null) return AppPage(title: titre, child: const Center(child: CircularProgressIndicator()));
+    final coffres = c.listeCoffres;
+    // Un seul coffre : il est choisi d'office.
+    if (_choisir && _coffreId == null && coffres.length == 1) _coffreId = coffres.first.id;
+    final k = _coffreId == null ? null : c.coffre(_coffreId!);
+    if (_choisir && coffres.isEmpty) return _sansCoffre(titre, c);
+    if (!_choisir && k == null) {
       return AppPage(title: titre, child: const EmptyState(icon: AppIcones.cadenas, title: 'Coffre introuvable', message: 'Il a peut-être été clôturé.'));
     }
-    return _etape == _Etape.saisie ? _saisie(titre, c, k) : _recapitulatif(titre, c, k);
+    return _etape == _Etape.saisie ? _saisie(titre, c, k) : _recapitulatif(titre, c, k!);
   }
 
-  Widget _saisie(String titre, CompteClient c, CoffreClient k) {
+  Widget _sansCoffre(String titre, CompteClient c) => AppScrollPage(
+    title: titre,
+    children: [
+      appCard(const EmptyState(
+        icon: AppIcones.epargner,
+        title: 'Créez d’abord un coffre',
+        message: 'Un coffre met de côté l’argent d’un projet : maison, études, voyage… Vous y versez ensuite ce que vous voulez, quand vous voulez.',
+      )),
+      vGap(AppSpace.l),
+      if (c.peutCreerCoffre)
+        appButton('Créer un coffre',
+            onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const NouveauCoffreScreen()))),
+    ],
+  );
+
+  Widget _saisie(String titre, CompteClient c, CoffreClient? k) {
     final cond = c.conditionsCoffres ?? const ConditionsCoffres();
-    final maxi = _ajout ? c.solde : k.solde;
+    final maxi = _ajout ? c.solde : k!.solde;
+    var rang = 0;
+    Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
     return AppScrollPage(
       title: titre,
       bottom: appButton('Continuer', onPressed: () => _continuer(c, k)),
       children: [
-        appCard(Row(children: [
-          _ajout
-              ? Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(14)),
-                  child: const Icon(AppIcones.portefeuille, color: AppColors.blue, size: 22),
-                )
-              : PastilleCoffre(categorie: k.categorie),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_ajout ? 'Épargne disponible' : 'Dans le coffre « ${k.nom} »', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-              Text(fcfa(maxi), style: const TextStyle(color: AppColors.ink, fontSize: 22, fontWeight: FontWeight.w800)),
-            ]),
-          ),
-        ])),
-        sectionTitle(_ajout ? 'Montant à mettre de côté' : 'Montant à retirer'),
-        appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Semantics(
-            label: 'Montant en FCFA',
-            child: TextField(
-              key: const Key('champ-montant-coffre'),
-              controller: _montant,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(9)],
-              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.navy),
-              decoration: const InputDecoration(
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(vertical: 4),
-                hintText: '0',
-                suffixText: 'FCFA',
+        if (_choisir) ...[
+          bloc(sectionTitle('Vers quel coffre ?')),
+          for (final x in c.listeCoffres)
+            bloc(Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.s + 2),
+              child: _ChoixCoffre(coffre: x, choisi: x.id == _coffreId, onTap: () => setState(() => _coffreId = x.id)),
+            )),
+          if (c.peutCreerCoffre)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NouveauCoffreScreen())),
+                icon: const Icon(AppIcones.ajouter, size: 18),
+                label: const Text('Nouveau coffre'),
               ),
             ),
-          ),
-          Wrap(spacing: 8, children: [
-            for (final m in const [1000, 5000, 10000])
-              if (m <= maxi) ActionChip(label: Text(fcfa(m)), onPressed: () => setState(() => _montant.text = '$m')),
-            if (maxi >= 100) ActionChip(label: const Text('Tout'), onPressed: () => setState(() => _montant.text = '$maxi')),
-          ]),
-        ])),
-        vGap(8),
-        appErreur(_erreur),
-        Text(
-          _ajout
+          bloc(sectionTitle('Montant')),
+        ] else ...[
+          bloc(_Source(
+            tuile: _ajout ? const TuileIcone(icone: AppIcones.portefeuille) : PastilleCoffre(categorie: k!.categorie),
+            libelle: _ajout ? 'Épargne disponible' : 'Dans le coffre « ${k!.nom} »',
+            montant: maxi,
+          )),
+          vGap(AppSpace.l),
+        ],
+        bloc(SaisieMontant(
+          controller: _montant,
+          champ: const Key('champ-montant-coffre'),
+          libelle: _ajout ? 'Montant à mettre de côté' : 'Montant à retirer',
+          montants: const [2000, 5000, 10000, 20000],
+          maxi: maxi,
+        )),
+        if (_erreur != null) ...[vGap(AppSpace.m), appErreur(_erreur)],
+        vGap(AppSpace.l),
+        if (_choisir)
+          bloc(Padding(
+            padding: const EdgeInsets.only(bottom: AppSpace.m),
+            child: Row(children: [
+              const Expanded(child: Text('Pris sur votre épargne disponible', style: TextStyle(fontSize: 13, color: AppColors.muted))),
+              Text(fcfa(c.solde), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.ink, fontFeatures: [FontFeature.tabularFigures()])),
+            ]),
+          )),
+        bloc(NoteInfo(
+          icone: _ajout ? AppIcones.info : (k!.retraitAnticipe ? AppIcones.cadenas : AppIcones.info),
+          texte: _ajout
               ? 'L’argent passe de votre épargne au coffre, sans frais. Il reste détenu par votre établissement.'
-              : k.retraitAnticipe
+                  '${k != null && k.retraitAnticipe ? ' Ce coffre est bloqué jusqu’au ${jourLisible(k.dateCible!)} : un retrait avant cette date coûte des frais de déblocage anticipé.' : ''}'
+              : k!.retraitAnticipe
                   ? 'Ce coffre est bloqué jusqu’au ${jourLisible(k.dateCible!)}. Un retrait avant cette date est versé sur votre épargne '
                       'après ${cond.delaiJours} jour${cond.delaiJours > 1 ? 's' : ''}${cond.fraisPct > 0 ? ', avec ${pourcentage(cond.fraisPct)} de frais' : ', sans frais'}.'
                   : 'L’argent revient sur votre épargne tout de suite, sans frais.',
-          style: const TextStyle(color: AppColors.muted, fontSize: 11),
-        ),
+        )),
       ],
     );
   }
@@ -182,32 +215,44 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
         TextButton(onPressed: _occupe ? null : () => setState(() => _etape = _Etape.saisie), child: const Text('Modifier le montant')),
       ]),
       children: [
-        sectionTitle('Récapitulatif'),
-        appCard(Column(children: [
-          if (_ajout) ...[
-            infoRow('Depuis', 'Votre épargne'),
-            infoRow('Vers', 'Coffre « ${k.nom} »'),
-            infoRow('Montant', fcfa(m), valueColor: AppColors.navy),
-            infoRow('Frais', 'Gratuit'),
-          ] else ...[
-            infoRow('Retiré du coffre', fcfa(m)),
-            infoRow(anticipe ? 'Frais de déblocage anticipé' : 'Frais', frais == 0 ? 'Gratuit' : fcfa(frais)),
-            const Divider(color: AppColors.line),
-            infoRow('Versé sur votre épargne', fcfa(m - frais), valueColor: AppColors.navy),
-            infoRow('Disponible', anticipe && cond.delaiJours > 0 ? 'le ${jourLisible(dispo)}' : 'Tout de suite'),
-          ],
-        ])),
+        Apparition(
+          child: Column(children: [
+            vGap(AppSpace.s),
+            PastilleCoffre(categorie: k.categorie, taille: 56),
+            vGap(AppSpace.m),
+            Text(_ajout ? 'Vers « ${k.nom} »' : 'Depuis « ${k.nom} »', textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+            vGap(AppSpace.xs),
+            Text(fcfa(m), style: AppTexte.montant(36)),
+            vGap(AppSpace.xl),
+          ]),
+        ),
+        Apparition(
+          rang: 1,
+          child: CarteRecapitulatif(lignes: _ajout
+              ? [
+                  ligneRecap('Depuis', 'Votre épargne'),
+                  ligneRecap('Vers', 'Coffre « ${k.nom} »'),
+                  ligneRecap('Frais', 'Gratuit'),
+                  ligneRecap('Mis de côté', fcfa(m), total: true),
+                ]
+              : [
+                  ligneRecap('Retiré du coffre', fcfa(m)),
+                  ligneRecap(anticipe ? 'Frais de déblocage anticipé' : 'Frais', frais == 0 ? 'Gratuit' : fcfa(frais)),
+                  ligneRecap('Disponible', anticipe && cond.delaiJours > 0 ? 'le ${jourLisible(dispo)}' : 'Tout de suite'),
+                  ligneRecap('Versé sur votre épargne', fcfa(m - frais), total: true),
+                ]),
+        ),
         if (anticipe) ...[
-          vGap(12),
-          appCard(
-            Text(
-              cond.delaiJours > 0
+          vGap(AppSpace.l),
+          Apparition(
+            rang: 2,
+            child: EncadreInfo(
+              icone: AppIcones.horloge,
+              texte: cond.delaiJours > 0
                   ? 'L’argent reste dans le coffre pendant ${cond.delaiJours} jour${cond.delaiJours > 1 ? 's' : ''}. '
                       'Jusque-là, vous pouvez annuler gratuitement depuis la page du coffre.'
                   : 'Le déblocage est immédiat.',
-              style: const TextStyle(fontSize: 12),
             ),
-            color: AppColors.bleuClair,
           ),
         ],
       ],
@@ -225,20 +270,123 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
             ? (AppIcones.enAttente, 'Déblocage demandé',
                 '${fcfa(net)} seront versés sur votre épargne le ${dispo == null ? '' : jourLisible(dispo)}. Vous pouvez annuler d’ici là.')
             : (AppIcones.succesPlein, 'Retrait effectué', '${fcfa(net)} sont revenus sur votre épargne.');
-    final couleur = enDelai ? AppColors.blue : vertReussite;
+    final couleur = enDelai ? AppColors.blue : AppColors.green;
     return AppScrollPage(
       title: titre,
       bottom: appButton('Terminé', onPressed: () => Navigator.of(context).pop()),
       children: [
-        vGap(12),
-        appCard(Column(children: [
-          Icon(icone, size: 44, color: couleur),
-          vGap(10),
-          Text(titreResultat, textAlign: TextAlign.center, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: couleur)),
-          vGap(6),
-          Text(texte, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
-        ])),
+        vGap(AppSpace.xxl),
+        Apparition(
+          child: Column(children: [
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(color: couleur.withValues(alpha: .1), shape: BoxShape.circle),
+              child: Icon(icone, size: 42, color: couleur),
+            ),
+            vGap(AppSpace.l),
+            Text(titreResultat, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -.3)),
+            vGap(AppSpace.s),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.l),
+              child: Text(texte, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: AppColors.muted, height: 1.45)),
+            ),
+          ]),
+        ),
       ],
+    );
+  }
+}
+
+/// D'où vient l'argent (épargne disponible ou coffre) et combien il y en a.
+class _Source extends StatelessWidget {
+  final Widget tuile;
+  final String libelle;
+  final int montant;
+  const _Source({required this.tuile, required this.libelle, required this.montant});
+
+  @override
+  Widget build(BuildContext context) => appCard(
+    Row(children: [
+      tuile,
+      const SizedBox(width: AppSpace.m),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(libelle, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+          vGap(2),
+          Text(fcfa(montant), style: AppTexte.montant(20)),
+        ]),
+      ),
+    ]),
+    padding: const EdgeInsets.all(AppSpace.l),
+  );
+}
+
+/// Coffre proposé au choix : pastille, nom, progression, bouton radio.
+class _ChoixCoffre extends StatelessWidget {
+  final CoffreClient coffre;
+  final bool choisi;
+  final VoidCallback onTap;
+  const _ChoixCoffre({required this.coffre, required this.choisi, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final k = coffre;
+    final p = k.progression;
+    final detail = k.bloque && !k.libre
+        ? 'Bloqué jusqu’au ${jourLisible(k.dateCible!)}'
+        : k.objectif != null
+            ? '${fcfa(k.solde)} sur ${fcfa(k.objectif!)}${p != null ? ' · ${(p * 100).floor()} %' : ''}'
+            : fcfa(k.solde);
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: choisi,
+      button: true,
+      label: 'Coffre ${k.nom}, $detail',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: Mouvement.court,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: choisi ? AppColors.blue : Colors.transparent, width: 2),
+          boxShadow: AppOmbres.legere,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(children: [
+                PastilleCoffre(categorie: k.categorie, taille: 42),
+                const SizedBox(width: AppSpace.m),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(k.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                    vGap(2),
+                    Text(detail, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                  ]),
+                ),
+                AnimatedContainer(
+                  duration: Mouvement.court,
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: choisi ? AppColors.blue : const Color(0xFFC5CEDF), width: 2)),
+                  alignment: Alignment.center,
+                  child: AnimatedScale(
+                    scale: choisi ? 1 : 0,
+                    duration: Mouvement.court,
+                    child: Container(width: 12, height: 12, decoration: const BoxDecoration(color: AppColors.blue, shape: BoxShape.circle)),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

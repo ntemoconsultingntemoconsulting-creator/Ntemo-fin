@@ -43,7 +43,7 @@ await a.accessibilite();
 await a.saisir('Montant', '5000');
 await a.clic('Continuer', 1, true);
 await a.accessibilite();
-await ecran('04-recapitulatif', 'Récapitulatif');
+await ecran('04-recapitulatif', 'Mis de côté');
 await a.clic('Confirmer', 1, true);
 await a.accessibilite();
 await ecran('05-termine', 'Argent mis de côté');
@@ -57,7 +57,20 @@ await a.accessibilite();
 await a.saisir('Montant', '900000');
 await a.clic('Continuer', 1, true);
 await ecran('07-retrait-erreur', 'Le coffre contient');
-await a.app.goBack().catch(() => {});
+
+// Liste des coffres, puis « Épargner » depuis l'accueil : choix du coffre et montant rapide.
+await a.clic('Retour', 1, true);
+await a.clic('Retour', 1, true);
+await ecran('08-liste', 'Épargné dans vos coffres');
+await a.clic('Accueil', 1, true);
+await a.clic('Épargner', 1, true);
+await a.accessibilite();
+await ecran('09-epargner', 'Pris sur votre épargne disponible');
+await a.clic('10\u202f000 FCFA', 1, true);
+await a.clic('Continuer', 1, true);
+await ecran('10-epargner-recapitulatif', 'Mis de côté');
+await a.clic('Confirmer', 1, true);
+await ecran('11-epargner-termine', 'Argent mis de côté');
 
 console.log(erreurs.length ? `Erreurs dans la page :\n${erreurs.join('\n')}` : 'Aucune erreur dans la page.');
 await browser.close();

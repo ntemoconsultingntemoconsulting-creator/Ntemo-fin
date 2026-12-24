@@ -11,6 +11,7 @@ import '../../services/argent_client.dart';
 import '../../services/regles.dart';
 import '../vaults/coffre_carte.dart';
 import '../vaults/coffre_screen.dart';
+import '../vaults/montant_coffre_screen.dart';
 import '../vaults/vaults_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../tontines/invitation_tontine_screen.dart';
@@ -100,7 +101,7 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 _Geste(icone: AppIcones.depot, libelle: 'Déposer', principal: true, onTap: () => _open(context, const SaveScreen())),
                 _Geste(icone: AppIcones.retrait, libelle: 'Retirer', onTap: () => _open(context, const WithdrawScreen())),
-                _Geste(icone: AppIcones.epargner, libelle: 'Épargner', onTap: () => _open(context, const VaultsScreen())),
+                _Geste(icone: AppIcones.epargner, libelle: 'Épargner', onTap: () => _open(context, const EpargnerScreen())),
                 _Geste(icone: AppIcones.historique, libelle: 'Historique', onTap: () => _open(context, const HistoriqueScreen())),
               ],
             )),

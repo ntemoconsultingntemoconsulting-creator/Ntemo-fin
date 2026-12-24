@@ -31,9 +31,6 @@ Color couleurCoffre(String categorie) => switch (categorie) {
   _ => AppColors.navy,
 };
 
-/// Dégradé des en-têtes des coffres : le vert de l'épargne.
-const degradeCoffres = [Color(0xFF0B5E1F), AppColors.green, Color(0xFF2E9E3A)];
-
 /// Couleur de la réussite (objectif atteint).
 const vertReussite = Color(0xFF14743F);
 
@@ -45,25 +42,17 @@ String etatCoffre(CoffreClient k) {
   return 'Libre : retirable à tout moment';
 }
 
-/// Pastille ronde de la catégorie (icône sur fond teinté).
+/// Pastille de la catégorie (icône sur fond teinté).
 class PastilleCoffre extends StatelessWidget {
   final String categorie;
   final double taille;
   const PastilleCoffre({super.key, required this.categorie, this.taille = 44});
 
   @override
-  Widget build(BuildContext context) {
-    final c = couleurCoffre(categorie);
-    return Container(
-      width: taille,
-      height: taille,
-      decoration: BoxDecoration(color: c.withValues(alpha: .11), borderRadius: BorderRadius.circular(taille * .32)),
-      child: Icon(iconeCoffre(categorie), color: c, size: taille * .5),
-    );
-  }
+  Widget build(BuildContext context) => TuileIcone(icone: iconeCoffre(categorie), couleur: couleurCoffre(categorie), taille: taille);
 }
 
-/// Barre de progression arrondie vers l'objectif.
+/// Barre de progression vers l'objectif (se remplit à l'affichage).
 class BarreObjectif extends StatelessWidget {
   final double valeur;
   final Color couleur;
@@ -71,15 +60,10 @@ class BarreObjectif extends StatelessWidget {
   const BarreObjectif({super.key, required this.valeur, required this.couleur, this.fond = AppColors.line});
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(6),
-      child: LinearProgressIndicator(value: valeur, minHeight: 8, backgroundColor: fond, color: couleur),
-    ),
-  );
+  Widget build(BuildContext context) => BarreProgression(valeur: valeur, couleur: couleur, fond: fond);
 }
 
-/// Coffre résumé : nom, montant épargné, progression vers l'objectif et état.
+/// Coffre résumé : catégorie, nom, état, montant épargné et progression vers l'objectif.
 class CoffreCarte extends StatelessWidget {
   final CoffreClient coffre;
   final VoidCallback? onTap;
@@ -90,116 +74,67 @@ class CoffreCarte extends StatelessWidget {
     final k = coffre;
     final p = k.progression;
     final couleur = k.objectifAtteint ? vertReussite : couleurCoffre(k.categorie);
+    final bloque = k.bloque && !k.libre;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      // Annoncé comme un bouton quand la carte ouvre le coffre (lecteur d'écran).
-      child: Semantics(
-        button: onTap != null,
-        label: _annonce(k),
-        // Les éléments internes sont remplacés par l'annonce : l'action d'ouverture est redonnée ici.
+      padding: const EdgeInsets.only(bottom: AppSpace.m),
+      child: CarteTouchable(
+        annonce: _annonce(k),
         onTap: onTap,
-        excludeSemantics: true,
-        child: Material(
-          color: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: AppColors.line),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                PastilleCoffre(categorie: k.categorie),
+                const SizedBox(width: AppSpace.m),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      PastilleCoffre(categorie: k.categorie),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              k.nom,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.ink),
-                            ),
-                            vGap(2),
-                            Row(
-                              children: [
-                                if (k.demande != null)
-                                  const Padding(
-                                    padding: EdgeInsets.only(right: 4),
-                                    child: Icon(AppIcones.enAttente, size: 13, color: Color(0xFFB85C00)),
-                                  )
-                                else if (k.bloque && !k.libre)
-                                  const Padding(
-                                    padding: EdgeInsets.only(right: 4),
-                                    child: Icon(AppIcones.cadenasPlein, size: 13, color: AppColors.muted),
-                                  ),
-                                Flexible(
-                                  child: Text(
-                                    etatCoffre(k),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12, color: AppColors.muted),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                      Text(k.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                      vGap(3),
+                      Row(
+                        children: [
+                          if (k.demande != null)
+                            const Padding(padding: EdgeInsets.only(right: 4), child: Icon(AppIcones.enAttente, size: 14, color: Color(0xFFB85C00)))
+                          else if (bloque)
+                            const Padding(padding: EdgeInsets.only(right: 4), child: Icon(AppIcones.cadenas, size: 14, color: AppColors.muted)),
+                          Flexible(
+                            child: Text(etatCoffre(k), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                          ),
+                        ],
                       ),
-                      const Icon(AppIcones.suivant, color: AppColors.muted),
                     ],
                   ),
-                  vGap(14),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            fcfa(k.solde),
-                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      if (k.objectif != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 2),
-                          child: Text(
-                            'sur ${fcfa(k.objectif!)}',
-                            style: const TextStyle(fontSize: 12, color: AppColors.muted),
-                          ),
-                        ),
-                    ],
-                  ),
-                  if (p != null) ...[
-                    vGap(10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: BarreObjectif(valeur: p, couleur: couleur),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          k.objectifAtteint ? 'Objectif atteint' : '${(p * 100).floor()} %',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: couleur),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
+                ),
+                const Icon(AppIcones.suivant, color: AppColors.discret, size: 18),
+              ],
             ),
-          ),
+            vGap(AppSpace.l),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text.rich(TextSpan(children: [
+                      TextSpan(text: fcfa(k.solde), style: AppTexte.montant(19)),
+                      if (k.objectif != null) TextSpan(text: '  sur ${fcfa(k.objectif!)}', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                    ])),
+                  ),
+                ),
+                if (p != null) ...[
+                  const SizedBox(width: AppSpace.s),
+                  Text(
+                    k.objectifAtteint ? 'Objectif atteint' : '${(p * 100).floor()} %',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: couleur),
+                  ),
+                ],
+              ],
+            ),
+            if (p != null) ...[vGap(AppSpace.m), BarreObjectif(valeur: p, couleur: couleur)],
+          ],
         ),
       ),
     );

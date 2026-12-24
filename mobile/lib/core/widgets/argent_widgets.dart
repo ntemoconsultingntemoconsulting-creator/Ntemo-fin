@@ -37,7 +37,10 @@ class SaisieMontant extends StatelessWidget {
   final String libelle;
   final List<int> montants;
   final Key? champ;
-  const SaisieMontant({super.key, required this.controller, required this.libelle, required this.montants, this.champ});
+  /// Montant le plus élevé possible : les montants rapides au-dessus sont masqués, et une pastille
+  /// « Tout » le propose (null : pas de limite connue, pas de « Tout »).
+  final int? maxi;
+  const SaisieMontant({super.key, required this.controller, required this.libelle, required this.montants, this.champ, this.maxi});
 
   @override
   Widget build(BuildContext context) => appCard(
@@ -91,10 +94,18 @@ class SaisieMontant extends StatelessWidget {
               runSpacing: AppSpace.s,
               children: [
                 for (final m in montants)
-                  PuceMontant(
-                    texte: grouperMilliers('$m'),
-                    choisi: saisi == m,
-                    onTap: () => controller.text = grouperMilliers('$m'),
+                  if (maxi == null || m <= maxi!)
+                    PuceMontant(
+                      texte: grouperMilliers('$m'),
+                      choisi: saisi == m,
+                      onTap: () => controller.text = grouperMilliers('$m'),
+                    ),
+                if (maxi != null && maxi! >= 100)
+                  PuceChoix(
+                    texte: 'Tout',
+                    semantique: 'Tout : ${fcfa(maxi!)}',
+                    choisi: saisi == maxi && !montants.contains(maxi),
+                    onTap: () => controller.text = grouperMilliers('$maxi'),
                   ),
               ],
             );
