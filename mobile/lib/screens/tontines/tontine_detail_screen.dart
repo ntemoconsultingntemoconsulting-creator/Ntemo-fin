@@ -13,6 +13,8 @@ import '../security/clavier_pin.dart';
 const _rouge = AppColors.rouge;
 const _orange = Color(0xFFB54708);
 
+String _retards(int n) => '$n retard${n > 1 ? 's' : ''}';
+
 /// Une tontine : code à partager, membres et demandes, garantie, démarrage, cotisations et tours.
 class TontineDetailScreen extends StatefulWidget {
   final String tontineId;
@@ -79,7 +81,8 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
     }
   }
 
-  Future<bool> _confirmer(String titre, String texte, String bouton) async =>
+  /// `grave` : action définitive (exclusion…), bouton en rouge.
+  Future<bool> _confirmer(String titre, String texte, String bouton, {bool grave = false}) async =>
       await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
@@ -87,7 +90,11 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
           content: Text(texte),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(bouton)),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              style: grave ? FilledButton.styleFrom(backgroundColor: _rouge) : null,
+              child: Text(bouton),
+            ),
           ],
         ),
       ) ==
@@ -115,6 +122,44 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
     final preuve = await demanderPin(context, titre: 'Cotisation de ${fcfa(t.cotisation)}', detail: 'Saisissez votre code PIN pour confirmer.');
     if (preuve == null) return;
     await _agir(() => ClientService.instance.cotiser(t.id, preuve), succes: 'Cotisation du tour ${c.tour} payée. Merci !');
+  }
+
+  /// Prélèvement automatique : l'activer vaut accord pour débiter l'épargne à chaque tour, d'où le PIN.
+  Future<void> _prelevement(Tontine t, bool actif) async {
+    if (!actif) {
+      await _agir(() => ClientService.instance.prelevementAuto(tontineId: t.id, actif: false),
+          succes: 'Prélèvement automatique coupé : pensez à cotiser vous-même à chaque tour.');
+      return;
+    }
+    if (!await _confirmer(
+        'Prélever mes cotisations automatiquement ?',
+        'À la date de chaque tour, ${fcfa(t.cotisation)} seront prélevés sur votre épargne pour « ${t.nom} », sans autre confirmation. '
+            'La veille, vous recevez un rappel. Si votre épargne ne suffit pas, nous réessayons chaque jour du délai de grâce. '
+            'Vous pouvez couper le prélèvement à tout moment.',
+        'Activer')) {
+      return;
+    }
+    if (!mounted) return;
+    final preuve = await demanderPin(context, titre: 'Prélèvement automatique', detail: 'Saisissez votre code PIN pour donner votre accord.');
+    if (preuve == null) return;
+    await _agir(() => ClientService.instance.prelevementAuto(tontineId: t.id, actif: true, preuve: preuve),
+        succes: 'Prélèvement automatique activé : vos cotisations seront payées à chaque tour.');
+  }
+
+  /// Le créateur décide pour un membre qui cumule les retards.
+  Future<void> _deciderRetards(Tontine t, ExclusionProposee e, {required bool exclure}) async {
+    final ok = exclure
+        ? await _confirmer(
+            'Exclure ${e.nom} ?',
+            '${e.nom} ne cotisera plus et son tour sera retiré du cycle : les cagnottes suivantes seront calculées sans lui. '
+                'Les cotisations qu’il a déjà versées restent au groupe ; sa garantie lui sera rendue en fin de cycle, pénalités retenues. '
+                'Les membres seront prévenus. Cette décision est définitive.',
+            'Exclure',
+            grave: true)
+        : await _confirmer('Garder ${e.nom} ?', 'On ne vous proposera plus de l’exclure, sauf s’il est de nouveau en retard.', 'Garder');
+    if (!ok) return;
+    await _agir(() => ClientService.instance.deciderRetards(tontineId: t.id, uid: e.uid, exclure: exclure),
+        succes: exclure ? '${e.nom} est exclu de la tontine.' : '${e.nom} reste dans la tontine.');
   }
 
   Future<void> _demarrer(Tontine t) async {
@@ -166,7 +211,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
     Widget? bas;
     if (t.enCours && c != null && c.payable) {
       bas = appButton(_occupe ? 'Paiement…' : 'Payer ma cotisation (${fcfa(t.cotisation)})', onPressed: _occupe ? null : () => _cotiser(t));
-    } else if (moi != null && moi.garantieAVerser > 0 && (t.enRecrutement || t.enCours)) {
+    } else if (moi != null && !moi.exclu && moi.garantieAVerser > 0 && (t.enRecrutement || t.enCours)) {
       bas = appButton(_occupe ? 'Versement…' : 'Verser ma garantie (${fcfa(moi.garantieAVerser)})', onPressed: _occupe ? null : () => _verserGarantie(t));
     } else if (t.estCreateur && t.enRecrutement) {
       bas = appButton(_occupe ? 'Démarrage…' : 'Démarrer la tontine', onPressed: _occupe || !t.peutDemarrer ? null : () => _demarrer(t));
@@ -185,6 +230,10 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
           _bandeau('Demande envoyée. ${t.createurNom} doit l’accepter ; vous pourrez ensuite verser votre garantie.', AppColors.blue, Icons.hourglass_top),
         ],
         if (t.enCours && moi != null) ...[vGap(10), _maSituation(t, moi)],
+        if (t.enCours && t.estCreateur && (t.exclusionsProposees.isNotEmpty || t.casEmf.isNotEmpty)) ...[
+          sectionTitle('Retards répétés'),
+          _retardsRepetes(t),
+        ],
         if (t.enRecrutement && t.estMembre) ...[vGap(10), _preparation(t)],
         if (t.enRecrutement && t.estCreateur) ...[
           sectionTitle(t.invitations.isEmpty ? 'Inviter par numéro' : 'Invitations (${t.invitations.length})'),
@@ -244,12 +293,12 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
   /// En-tête : ce que reçoit le bénéficiaire de chaque tour, le rythme et l'avancement du cycle.
   Widget _entete(Tontine t) {
     final double? avancement = t.enCours && t.tourCourant != null
-        ? ((t.tourCourant! - 1) / t.nbMembres).clamp(0.0, 1.0)
+        ? ((t.tourCourant! - 1) / t.nbTours).clamp(0.0, 1.0)
         : t.enRecrutement
             ? (t.membres.length / t.nbMembres).clamp(0.0, 1.0)
             : null;
     final suivi = t.enCours && t.tourCourant != null
-        ? 'Tour ${t.tourCourant} sur ${t.nbMembres}'
+        ? 'Tour ${t.tourCourant} sur ${t.nbTours}'
         : t.enRecrutement
             ? '${t.membres.length} membre${t.membres.length > 1 ? 's' : ''} sur ${t.nbMembres}'
             : null;
@@ -325,6 +374,31 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
   Widget _maSituation(Tontine t, MaPlace moi) {
     final c = moi.prochaineCotisation;
     final tour = moi.monTour;
+    if (moi.exclu) {
+      return appCard(
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Row(children: [
+            Icon(Icons.person_off_outlined, color: _rouge, size: 20),
+            SizedBox(width: 8),
+            Expanded(child: Text('Vous êtes exclu de la tontine', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: _rouge))),
+          ]),
+          vGap(6),
+          const Text('Après plusieurs retards, le créateur vous a exclu. Vous ne cotisez plus et vous ne recevrez pas de cagnotte ; '
+              'vos cotisations déjà versées restent au groupe.', style: TextStyle(fontSize: 12, color: AppColors.ink)),
+          vGap(6),
+          infoRow('Ma garantie', fcfa(moi.garantie)),
+          Text(
+            moi.garantie > moi.penalitesDues
+                ? 'Elle vous sera rendue en fin de cycle : ${fcfa(moi.garantie - moi.penalitesDues)}, après retenue des pénalités (${fcfa(moi.penalitesDues)} à ce jour).'
+                : 'Votre garantie a servi à couvrir vos retards : il ne reste rien à vous rendre.',
+            style: const TextStyle(fontSize: 11, color: AppColors.muted),
+          ),
+        ]),
+        color: _rouge.withValues(alpha: .05),
+      );
+    }
+    final dejaServi = tour?.statut == 'VERSE';
+    final seuil = t.nbRetardsAvantExclusion;
     return appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Ma situation', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink)),
       vGap(4),
@@ -346,10 +420,86 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
       if (moi.garantieAVerser > 0)
         Text('Votre garantie a couvert un retard : reconstituez-la (${fcfa(moi.garantieAVerser)}).',
             style: const TextStyle(fontSize: 11, color: _orange)),
-      if (moi.retards > 0 || moi.penalitesDues > 0)
-        infoRow('Retards', '${moi.retards} · pénalités ${fcfa(moi.penalitesDues)}', valueColor: _orange),
+      if (moi.incidents > 0 || moi.penalitesDues > 0)
+        infoRow('Retards', '${moi.incidents} · pénalités ${fcfa(moi.penalitesDues)}', valueColor: _orange),
+      if (moi.casEmf)
+        const Text('Vos retards répétés ont été signalés à votre établissement : régularisez vos cotisations.',
+            style: TextStyle(fontSize: 11, color: _rouge, fontWeight: FontWeight.w700))
+      else if (!dejaServi && seuil > 1 && moi.incidents == seuil - 1)
+        const Text('Attention : encore un retard et le créateur pourra vous exclure du cycle.',
+            style: TextStyle(fontSize: 11, color: _rouge, fontWeight: FontWeight.w700))
+      else if (!dejaServi && moi.incidents >= seuil && seuil > 0)
+        Text('Vous avez ${_retards(seuil)} ou plus : le créateur peut vous exclure du cycle.',
+            style: const TextStyle(fontSize: 11, color: _rouge, fontWeight: FontWeight.w700)),
+      if (c != null || moi.prelevementAuto) ...[
+        const Divider(height: 20, color: AppColors.line),
+        _interrupteurPrelevement(t, moi),
+      ],
     ]));
   }
+
+  Widget _interrupteurPrelevement(Tontine t, MaPlace moi) => MergeSemantics(
+        child: Row(children: [
+          const Icon(Icons.autorenew_rounded, size: 20, color: AppColors.blue),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Prélèvement automatique', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink)),
+              Text(
+                moi.prelevementAuto
+                    ? 'Vos cotisations sont prélevées sur votre épargne à la date de chaque tour.'
+                    : 'Payez vos cotisations sans y penser, à la date de chaque tour.',
+                style: const TextStyle(fontSize: 11, color: AppColors.muted),
+              ),
+            ]),
+          ),
+          Switch(
+            key: const Key('interrupteur-prelevement'),
+            value: moi.prelevementAuto,
+            onChanged: _occupe ? null : (v) => _prelevement(t, v),
+          ),
+        ]),
+      );
+
+  /// Créateur : membres qui cumulent les retards (exclure ou garder) et cas transmis à l'établissement.
+  Widget _retardsRepetes(Tontine t) => appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final (i, e) in t.exclusionsProposees.indexed) ...[
+          if (i > 0) const Divider(height: 20, color: AppColors.line),
+          Text(e.nom, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+          Text('${_retards(e.incidents)} (le règlement prévoit l’exclusion à partir de ${_retards(t.nbRetardsAvantExclusion)}). '
+              'Il n’a pas encore reçu sa cagnotte : vous pouvez l’exclure du cycle ou le garder.',
+              style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+          vGap(6),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton(
+              onPressed: _occupe ? null : () => _deciderRetards(t, e, exclure: false),
+              child: Text('Garder', semanticsLabel: 'Garder ${e.nom}'),
+            ),
+            const SizedBox(width: 6),
+            FilledButton(
+              onPressed: _occupe ? null : () => _deciderRetards(t, e, exclure: true),
+              style: FilledButton.styleFrom(backgroundColor: _rouge),
+              child: Text('Exclure', semanticsLabel: 'Exclure ${e.nom}'),
+            ),
+          ]),
+        ],
+        if (t.exclusionsProposees.isNotEmpty && t.casEmf.isNotEmpty) const Divider(height: 20, color: AppColors.line),
+        for (final c in t.casEmf)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.account_balance_outlined, size: 18, color: _orange),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${c.nom} : ${_retards(c.incidents)} après avoir reçu sa cagnotte. On ne peut plus l’exclure ; '
+                  'son cas a été transmis à l’établissement${c.le != null ? ' le ${jourLisible(c.le!)}' : ''}.',
+                  style: const TextStyle(fontSize: 12, color: AppColors.ink),
+                ),
+              ),
+            ]),
+          ),
+      ]));
 
   /// Avant le démarrage : code à partager, garantie, ce qui manque pour démarrer.
   Widget _preparation(Tontine t) {
@@ -492,15 +642,17 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
       );
 
   Widget _membre(Tontine t, MembreTontine m) {
-    final (etat, couleur) = t.enRecrutement
-        ? (m.garantieVersee ? ('Garantie versée', AppColors.green) : ('Garantie attendue', _orange))
-        : switch (m.cotisationTourCourant) {
-            'PAYEE' || 'PAYEE_EN_RETARD' => ('A cotisé', AppColors.green),
-            'COUVERTE_GARANTIE' => ('Couvert par la garantie', _orange),
-            'EN_RETARD' => ('En retard', _rouge),
-            'A_PAYER' => ('À payer', AppColors.blue),
-            _ => ('', AppColors.muted),
-          };
+    final (etat, couleur) = m.exclu
+        ? ('Exclu', AppColors.muted)
+        : t.enRecrutement
+            ? (m.garantieVersee ? ('Garantie versée', AppColors.green) : ('Garantie attendue', _orange))
+            : switch (m.cotisationTourCourant) {
+                'PAYEE' || 'PAYEE_EN_RETARD' => ('A cotisé', AppColors.green),
+                'COUVERTE_GARANTIE' => ('Couvert par la garantie', _orange),
+                'EN_RETARD' => ('En retard', _rouge),
+                'A_PAYER' => ('À payer', AppColors.blue),
+                _ => ('', AppColors.muted),
+              };
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(children: [
@@ -512,7 +664,12 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
         const SizedBox(width: 10),
         Expanded(
           child: Text('${m.nom}${m.estMoi ? ' (moi)' : ''}${m.estCreateur ? ' · créateur' : ''}',
-              style: TextStyle(fontSize: 13, fontWeight: m.estMoi ? FontWeight.w800 : FontWeight.w600)),
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: m.estMoi ? FontWeight.w800 : FontWeight.w600,
+                color: m.exclu ? AppColors.muted : null,
+                decoration: m.exclu ? TextDecoration.lineThrough : null,
+              )),
         ),
         if (etat.isNotEmpty) appPill(etat, color: couleur),
       ]),

@@ -172,6 +172,81 @@ void main() {
     expect(find.textContaining('7 jours avant'), findsOneWidget);
   });
 
+  testWidgets('prélèvement automatique : interrupteur, accord demandé avant le code PIN', (tester) async {
+    await _grand(tester);
+    final t = _enCours();
+    await tester.pumpWidget(_app(TontineDetailScreen(tontineId: t.id), TontinesClient(tontines: [t])));
+    expect(find.text('Prélèvement automatique'), findsOneWidget);
+    expect(tester.widget<Switch>(find.byKey(const Key('interrupteur-prelevement'))).value, isFalse);
+    await tester.tap(find.byKey(const Key('interrupteur-prelevement')));
+    await tester.pumpAndSettle();
+    expect(find.text('Prélever mes cotisations automatiquement ?'), findsOneWidget);
+    expect(find.textContaining('sans autre confirmation'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+
+    final auto = Tontine.depuis({
+      'id': t.id, 'nom': t.nom, 'statut': 'EN_COURS', 'createur_nom': 'Paul NGOMA', 'est_membre': true, 'montant_cotisation': 5000,
+      'frequence': 'HEBDOMADAIRE', 'nb_membres': 3, 'montant_garantie': 5000,
+      'moi': {'rang': 2, 'prelevement_auto': true, 'incidents': 2},
+    });
+    await tester.pumpWidget(_app(TontineDetailScreen(key: const ValueKey('auto'), tontineId: auto.id), TontinesClient(tontines: [auto])));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byKey(const Key('interrupteur-prelevement'))).value, isTrue);
+    expect(find.textContaining('encore un retard et le créateur pourra vous exclure'), findsOneWidget, reason: '2 retards sur 3');
+  });
+
+  testWidgets('retards répétés : le créateur exclut (confirmation) ou garde ; le membre exclu est barré', (tester) async {
+    await _grand(tester);
+    final t = Tontine.depuis({
+      'id': 'ton-1111222233334444', 'nom': 'Quartier', 'statut': 'EN_COURS', 'createur_nom': 'Nadia MOBILE', 'est_createur': true, 'est_membre': true,
+      'montant_cotisation': 5000, 'frequence': 'HEBDOMADAIRE', 'nb_membres': 4, 'montant_garantie': 5000, 'nb_retards_avant_exclusion': 3,
+      'tour_courant': 2,
+      'membres': [
+        {'nom': 'Nadia MOBILE', 'rang': 1, 'est_moi': true, 'est_createur': true},
+        {'nom': 'Paul NGOMA', 'rang': 2},
+        {'nom': 'Awa MAMPOUYA', 'rang': 3, 'exclu': true},
+        {'nom': 'Jean MALONGA', 'rang': 4, 'incidents': 3},
+      ],
+      'exclusions_proposees': [{'uid': 'u4', 'nom': 'Jean MALONGA', 'incidents': 3}],
+      'cas_emf': [{'nom': 'Paul NGOMA', 'incidents': 3, 'le': '2026-12-20'}],
+      'tours': [
+        {'numero': 1, 'date': '2026-12-01', 'beneficiaire': 'Nadia MOBILE', 'est_moi': true, 'statut': 'VERSE'},
+        {'numero': 2, 'date': '2026-12-08', 'beneficiaire': 'Paul NGOMA', 'statut': 'EN_COLLECTE'},
+        {'numero': 3, 'date': '2026-12-15', 'beneficiaire': 'Jean MALONGA', 'statut': 'A_VENIR'},
+      ],
+      'moi': {'rang': 1},
+    });
+    await tester.pumpWidget(_app(TontineDetailScreen(tontineId: t.id), TontinesClient(tontines: [t])));
+    expect(find.text('Retards répétés'), findsOneWidget);
+    expect(find.text('Tour 2 sur 3'), findsOneWidget, reason: 'le tour de l’exclu est retiré');
+    expect(find.text('Exclu'), findsOneWidget);
+    expect(find.textContaining('transmis à l’établissement le ${jourLisible(DateTime(2026, 12, 20))}'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Exclure Jean MALONGA'));
+    await tester.pumpAndSettle();
+    expect(find.text('Exclure Jean MALONGA ?'), findsOneWidget);
+    expect(find.textContaining('son tour sera retiré du cycle'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Garder Jean MALONGA'));
+    await tester.pumpAndSettle();
+    expect(find.text('Garder Jean MALONGA ?'), findsOneWidget);
+  });
+
+  testWidgets('membre exclu : plus de cotisation, explication et garantie rendue en fin de cycle', (tester) async {
+    await _grand(tester);
+    final t = Tontine.depuis({
+      'id': 'ton-5555666677778888', 'nom': 'Quartier', 'statut': 'EN_COURS', 'createur_nom': 'Paul NGOMA', 'est_membre': true,
+      'montant_cotisation': 5000, 'frequence': 'HEBDOMADAIRE', 'nb_membres': 4, 'montant_garantie': 5000,
+      'moi': {'rang': 4, 'exclu': true, 'garantie': 5000, 'penalites_dues': 1500},
+    });
+    await tester.pumpWidget(_app(TontineDetailScreen(tontineId: t.id), TontinesClient(tontines: [t])));
+    expect(find.text('Vous êtes exclu de la tontine'), findsOneWidget);
+    expect(find.textContaining('Payer ma cotisation'), findsNothing);
+    expect(find.byKey(const Key('interrupteur-prelevement')), findsNothing);
+    expect(find.textContaining('rendue en fin de cycle : ${fcfa(3500)}'), findsOneWidget);
+  });
+
   testWidgets('nouvelle tontine : cotisation contrôlée, cagnotte calculée', (tester) async {
     await _grand(tester);
     await tester.pumpWidget(_app(const NouvelleTontineScreen(), const TontinesClient(peutCreer: true)));

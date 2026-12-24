@@ -50,7 +50,11 @@ function TableauCycleDemarre({ tontine, paiements, aujourdhui }: { tontine: Tont
   const enRetard = etat.membres.filter((m) => m.retards > 0);
   const restitutions = garantiesARestituer(etat);
   const tourCourant = etat.tours.find((t) => t.numero === etat.tour_courant);
-  const cagnotte = tontine.montant_cotisation * tontine.membres.length;
+  // Cagnotte du tour en cours (ou du dernier) : elle diminue quand un membre est exclu.
+  const tourAffiche = tourCourant ?? etat.tours[etat.tours.length - 1];
+  const cagnotte = tourAffiche?.cagnotte ?? 0;
+  const casEmf = tontine.cas_emf ?? [];
+  const prelevement = new Set(tontine.prelevement_auto_uids ?? []);
 
   return (
     <div className="pile">
@@ -60,7 +64,7 @@ function TableauCycleDemarre({ tontine, paiements, aujourdhui }: { tontine: Tont
           titre="Cagnotte"
           icone="layers"
           valeur={formaterFcfa(cagnotte)}
-          meta={`par tour, dont ${formaterFcfa(etat.tours[0]?.commission ?? 0)} de commission (${tontine.taux_commission.toLocaleString('fr-FR')} %)`}
+          meta={`par tour, dont ${formaterFcfa(tourAffiche?.commission ?? 0)} de commission (${tontine.taux_commission.toLocaleString('fr-FR')} %)`}
         />
         <CarteIndicateur
           titre="Avancement"
@@ -93,6 +97,12 @@ function TableauCycleDemarre({ tontine, paiements, aujourdhui }: { tontine: Tont
           </div>
         );
       })}
+      {casEmf.map((c) => (
+        <div key={c.uid} className="alerte alerte-erreur" role="alert">
+          <strong>Signalé à l’établissement le {dateFr(c.le)} :</strong> {c.nom} cumule {c.incidents} retards alors qu’il a déjà reçu sa
+          cagnotte (ou a créé la tontine). Il ne peut pas être exclu du cycle : relance et recouvrement relèvent de l’EMF.
+        </div>
+      ))}
       {enRetard.length > 0 && aRisque.length < enRetard.length && (
         <p className="alerte alerte-avertissement">
           En retard : {enRetard.filter((m) => !m.risque_eleve).map((m) => `${m.membre.nom} (${m.retards})`).join(', ')}.
@@ -118,7 +128,13 @@ function TableauCycleDemarre({ tontine, paiements, aujourdhui }: { tontine: Tont
               <tr key={m.membre.uid} className={m.risque_eleve ? 'ligne-risque' : ''}>
                 <th scope="row">
                   <span className="rang">{m.membre.rang}</span> {m.membre.nom}
-                  {m.membre.statut !== 'ACTIF' && <span className="pastille pastille-off">{m.membre.statut === 'EXCLU' ? 'Exclu' : 'Sorti'}</span>}
+                  {m.membre.statut !== 'ACTIF' && (
+                    <span className="pastille pastille-off" title={m.membre.exclu_au_tour ? `Exclu à partir du tour ${m.membre.exclu_au_tour} : son tour est retiré` : undefined}>
+                      {m.membre.statut === 'EXCLU' ? 'Exclu' : 'Sorti'}
+                    </span>
+                  )}
+                  {casEmf.some((c) => c.uid === m.membre.uid) && <span className="pastille pastille-erreur">Signalé EMF</span>}
+                  {prelevement.has(m.membre.uid) && m.membre.statut === 'ACTIF' && <span className="pastille pastille-neutre">Prélèvement auto</span>}
                 </th>
                 {etat.tours.map((t) => {
                   const c = etat.cotisations.find((x) => x.tour === t.numero && x.membre_uid === m.membre.uid)!;

@@ -109,6 +109,32 @@ test('membre exclu : ses cotisations futures ne sont plus dues', () => {
   assert.equal(e.cotisations.find((c) => c.tour === 2 && c.membre_uid === 'b')?.statut, 'NON_DUE');
 });
 
+test('exclusion (tour retiré) : plus rien dû à partir du tour, son tour disparaît, les cagnottes suivantes rapetissent', () => {
+  // 4 membres ; tours 1 et 2 payés par tous ; d (rang 4, pas encore servi) ne paie pas le tour 3.
+  const quatre = { ...base, membres: [M('a', 1), M('b', 2), M('c', 3), M('d', 4)] };
+  const paiements: Paiement[] = [];
+  for (const [tour, jour] of [[1, '2026-11-02'], [2, '2026-11-09']] as const) {
+    for (const m of ['a', 'b', 'c', 'd']) paiements.push(cot(tour, m, jour));
+  }
+  for (const m of ['a', 'b', 'c']) paiements.push(cot(3, m, '2026-11-16'));
+  const avant = etatCycle(quatre, paiements, '2026-11-20');
+  assert.equal(avant.tours.length, 4);
+  assert.equal(avant.tours[2].statut, 'EN_DEFAUT', 'tour 3 bloqué par le retard de d');
+  assert.equal(avant.membres.find((m) => m.membre.uid === 'd')?.incidents, 1);
+
+  // Exclusion au tour 3 (le premier pas encore versé) : d est placé après les membres qui restent.
+  const exclu = { ...quatre, membres: [M('a', 1), M('b', 2), M('c', 3), { ...M('d', 4), statut: 'EXCLU' as const, exclu_au_tour: 3 }] };
+  const apres = etatCycle(exclu, paiements, '2026-11-20');
+  assert.equal(apres.tours.length, 3, 'le tour de d est retiré');
+  assert.deepEqual(apres.tours.map((x) => [x.beneficiaire_uid, x.cagnotte]), [['a', 40_000], ['b', 40_000], ['c', 30_000]]);
+  assert.equal(apres.cotisations.find((c) => c.tour === 3 && c.membre_uid === 'd')?.statut, 'NON_DUE');
+  assert.equal(apres.tours[2].statut, 'COMPLET', 'le tour 3 peut être versé à c');
+  assert.equal(apres.tours[2].collecte, apres.tours[2].cagnotte, 'la cagnotte est exactement ce qui a été réuni');
+  // Une cotisation déjà réglée par l'exclu pour un tour postérieur reste comptée.
+  const dejaPaye = etatCycle(exclu, [...paiements, cot(3, 'd', '2026-11-21')], '2026-11-22');
+  assert.equal(dejaPaye.tours[2].cagnotte, 40_000);
+});
+
 test('collecte : progression, contributeurs distincts, solde après retraits et commissions', () => {
   const e = etatCollecte(
     200_000,

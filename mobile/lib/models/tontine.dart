@@ -79,6 +79,9 @@ class Tontine {
   final double tauxCommission;
   final int penaliteRetard;
   final int delaiGraceJours;
+  /// Nombre de retards au-delà duquel le créateur peut exclure un membre pas encore servi.
+  final int nbRetardsAvantExclusion;
+  /// Cagnotte du tour en cours : elle diminue quand un membre est exclu.
   final int cagnotte;
   final int netParTour;
   /// Code à partager ; seulement pour les membres.
@@ -91,6 +94,10 @@ class Tontine {
   final List<InvitationEnvoyee> invitations;
   final List<TourTontine> tours;
   final MaPlace? moi;
+  /// Membres qui cumulent les retards : le créateur décide de les exclure ou de les garder.
+  final List<ExclusionProposee> exclusionsProposees;
+  /// Membres déjà servis signalés à l'établissement (créateur seulement).
+  final List<CasEmf> casEmf;
 
   const Tontine({
     required this.id,
@@ -111,6 +118,7 @@ class Tontine {
     this.tauxCommission = 0,
     this.penaliteRetard = 0,
     this.delaiGraceJours = 0,
+    this.nbRetardsAvantExclusion = 3,
     this.cagnotte = 0,
     this.netParTour = 0,
     this.codeInvitation,
@@ -120,6 +128,8 @@ class Tontine {
     this.invitations = const [],
     this.tours = const [],
     this.moi,
+    this.exclusionsProposees = const [],
+    this.casEmf = const [],
   });
 
   factory Tontine.depuis(Map<String, dynamic> x) => Tontine(
@@ -141,6 +151,7 @@ class Tontine {
         tauxCommission: (x['taux_commission'] as num?)?.toDouble() ?? 0,
         penaliteRetard: _n(x['penalite_retard']),
         delaiGraceJours: _n(x['delai_grace_jours']),
+        nbRetardsAvantExclusion: _n(x['nb_retards_avant_exclusion'] ?? 3),
         cagnotte: _n(x['cagnotte']),
         netParTour: _n(x['net_par_tour']),
         codeInvitation: x['code_invitation'] as String?,
@@ -150,6 +161,8 @@ class Tontine {
         invitations: [for (final i in (x['invitations'] as List? ?? const [])) InvitationEnvoyee.depuis(_m(i))],
         tours: [for (final t in (x['tours'] as List? ?? const [])) TourTontine.depuis(_m(t))],
         moi: x['moi'] == null ? null : MaPlace.depuis(_m(x['moi'])),
+        exclusionsProposees: [for (final e in (x['exclusions_proposees'] as List? ?? const [])) ExclusionProposee.depuis(_m(e))],
+        casEmf: [for (final c in (x['cas_emf'] as List? ?? const [])) CasEmf.depuis(_m(c))],
       );
 
   bool get enRecrutement => statut == 'RECRUTEMENT';
@@ -157,6 +170,25 @@ class Tontine {
   bool get toutesGarantiesVersees => membres.every((m) => m.garantieVersee);
   /// Le créateur peut démarrer : au moins 3 membres, toutes les garanties versées.
   bool get peutDemarrer => estCreateur && enRecrutement && membres.length >= 3 && toutesGarantiesVersees;
+  /// Nombre de tours du cycle (un membre exclu n'a plus de tour).
+  int get nbTours => tours.isNotEmpty ? tours.length : nbMembres;
+}
+
+class ExclusionProposee {
+  final String uid;
+  final String nom;
+  final int incidents;
+  const ExclusionProposee({required this.uid, required this.nom, required this.incidents});
+  factory ExclusionProposee.depuis(Map<String, dynamic> x) =>
+      ExclusionProposee(uid: x['uid'] as String, nom: x['nom'] as String? ?? '', incidents: _n(x['incidents']));
+}
+
+class CasEmf {
+  final String nom;
+  final int incidents;
+  final DateTime? le;
+  const CasEmf({required this.nom, required this.incidents, this.le});
+  factory CasEmf.depuis(Map<String, dynamic> x) => CasEmf(nom: x['nom'] as String? ?? '', incidents: _n(x['incidents']), le: _jour(x['le']));
 }
 
 class MembreTontine {
@@ -168,8 +200,21 @@ class MembreTontine {
   /// Statut de sa cotisation pour le tour en cours (PAYEE, A_PAYER, EN_RETARD…) ; null hors cycle.
   final String? cotisationTourCourant;
   final int retards;
+  /// Retards, même rattrapés ou payés par la garantie : ils comptent pour l'exclusion.
+  final int incidents;
+  final bool exclu;
 
-  const MembreTontine({required this.nom, required this.rang, this.estMoi = false, this.estCreateur = false, this.garantieVersee = false, this.cotisationTourCourant, this.retards = 0});
+  const MembreTontine({
+    required this.nom,
+    required this.rang,
+    this.estMoi = false,
+    this.estCreateur = false,
+    this.garantieVersee = false,
+    this.cotisationTourCourant,
+    this.retards = 0,
+    this.incidents = 0,
+    this.exclu = false,
+  });
 
   factory MembreTontine.depuis(Map<String, dynamic> x) => MembreTontine(
         nom: x['nom'] as String? ?? '',
@@ -179,6 +224,8 @@ class MembreTontine {
         garantieVersee: x['garantie_versee'] == true,
         cotisationTourCourant: x['cotisation_tour_courant'] as String?,
         retards: _n(x['retards']),
+        incidents: _n(x['incidents']),
+        exclu: x['exclu'] == true,
       );
 }
 
@@ -245,8 +292,27 @@ class MaPlace {
   final TourTontine? monTour;
   final int retards;
   final int penalitesDues;
+  final int incidents;
+  /// Exclu après des retards répétés : ne cotise plus, garantie rendue en fin de cycle.
+  final bool exclu;
+  /// Prélèvement automatique des cotisations sur l'épargne.
+  final bool prelevementAuto;
+  /// Retards répétés après avoir reçu sa cagnotte : cas transmis à l'établissement.
+  final bool casEmf;
 
-  const MaPlace({required this.rang, this.garantie = 0, this.garantieAVerser = 0, this.prochaineCotisation, this.monTour, this.retards = 0, this.penalitesDues = 0});
+  const MaPlace({
+    required this.rang,
+    this.garantie = 0,
+    this.garantieAVerser = 0,
+    this.prochaineCotisation,
+    this.monTour,
+    this.retards = 0,
+    this.penalitesDues = 0,
+    this.incidents = 0,
+    this.exclu = false,
+    this.prelevementAuto = false,
+    this.casEmf = false,
+  });
 
   factory MaPlace.depuis(Map<String, dynamic> x) {
     final t = x['mon_tour'] == null ? null : _m(x['mon_tour']);
@@ -260,6 +326,10 @@ class MaPlace {
           : TourTontine(numero: _n(t['numero']), date: _jour(t['date']) ?? DateTime(2000), beneficiaire: '', estMoi: true, statut: t['statut'] as String? ?? 'A_VENIR', net: _n(t['net'])),
       retards: _n(x['retards']),
       penalitesDues: _n(x['penalites_dues']),
+      incidents: _n(x['incidents']),
+      exclu: x['exclu'] == true,
+      prelevementAuto: x['prelevement_auto'] == true,
+      casEmf: x['cas_emf'] == true,
     );
   }
 }

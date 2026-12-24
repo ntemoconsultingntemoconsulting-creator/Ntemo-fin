@@ -334,6 +334,15 @@ class ClientService {
 
   Future<Tontine> cotiser(String tontineId, PreuvePin preuve) => _tontine('clientCotiser', {'tontine_id': tontineId, ...preuve.donnees});
 
+  /// Active (avec le PIN : accord pour débiter l'épargne à chaque tour) ou coupe (sans PIN) le
+  /// prélèvement automatique des cotisations.
+  Future<Tontine> prelevementAuto({required String tontineId, required bool actif, PreuvePin? preuve}) =>
+      _tontine('clientPrelevementAuto', {'tontine_id': tontineId, 'actif': actif, ...?preuve?.donnees});
+
+  /// Décision du créateur sur un membre qui cumule les retards : l'exclure ou le garder.
+  Future<Tontine> deciderRetards({required String tontineId, required String uid, required bool exclure}) =>
+      _tontine(exclure ? 'clientExclureMembre' : 'clientGarderMembre', {'tontine_id': tontineId, 'membre_uid': uid});
+
   Future<void> quitterTontine(String tontineId) => _appeler('clientQuitterTontine', {'tontine_id': tontineId});
 
   // ---------- Collectes ----------

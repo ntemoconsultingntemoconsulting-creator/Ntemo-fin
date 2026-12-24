@@ -31,6 +31,16 @@ export interface MembreDoc extends MembreTontine {
   telephone: string | null;
   /** Date d'acceptation du règlement de la tontine [TON-09]. */
   accepte_le: string;
+  /** Date de l'exclusion confirmée par le créateur (statut EXCLU). */
+  exclu_le?: string | null;
+}
+
+/** Membre déjà servi en retards répétés : il n'est pas exclu, son cas est transmis à l'EMF. */
+export interface CasEmfDoc {
+  uid: string;
+  nom: string;
+  incidents: number;
+  le: string;
 }
 
 export interface DemandeDoc {
@@ -69,6 +79,15 @@ export interface TontineDoc {
   invitations?: InvitationDoc[];
   /** Numéros invités (E.164), pour retrouver ses invitations par une seule requête. */
   invitations_tel?: string[];
+  /**
+   * Membres qui ont activé le prélèvement automatique de leurs cotisations, avec leur code PIN
+   * (décision du 24/12/2026) : leur épargne est débitée à la date du tour, sans autre geste.
+   */
+  prelevement_auto_uids?: string[];
+  /** Exclusions écartées par le créateur : nombre d'incidents du membre au moment où il l'a gardé. */
+  exclusions_ignorees?: Record<string, number>;
+  /** Membres déjà servis signalés à l'EMF pour retards répétés. */
+  cas_emf?: CasEmfDoc[];
 }
 
 /** Invitation d'une personne par son numéro [TON-03] : elle la voit dans l'application et y répond. */
@@ -166,7 +185,7 @@ export function parametresMoteur(t: TontineDoc): ParametresTontine {
     taux_commission: t.taux_commission,
     penalite_retard: t.penalite_retard,
     delai_grace_jours: t.delai_grace_jours,
-    membres: t.membres.map((m) => ({ uid: m.uid, nom: m.nom, rang: m.rang, statut: m.statut })),
+    membres: t.membres.map((m) => ({ uid: m.uid, nom: m.nom, rang: m.rang, statut: m.statut, exclu_au_tour: m.exclu_au_tour ?? null })),
   };
 }
 
@@ -319,3 +338,97 @@ export function accepterInvitation(
   };
 }
 
+
+// ---------------------------------------------------------------- Retards répétés et exclusion
+// Décision du 24/12/2026 : au N-ième incident (retard, même rattrapé, ou cotisation payée par la
+// garantie), le créateur est prévenu et décide d'exclure le membre ou de le garder. Le membre exclu ne
+// doit plus rien, son tour est retiré du cycle, ses cotisations déjà versées restent au groupe et sa
+// garantie lui revient en fin de cycle, pénalités retenues. Un membre déjà servi n'est jamais exclu :
+// son cas est transmis à l'EMF, qui peut agir (il a reçu la cagnotte et doit encore cotiser).
+
+/** Membre déjà servi : il a reçu la cagnotte de son tour. */
+export const dejaServi = (etat: EtatCycle, uid: string) => etat.tours.some((x) => x.beneficiaire_uid === uid && x.statut === 'VERSE');
+
+export interface SignalementRetards {
+  uid: string;
+  nom: string;
+  incidents: number;
+  /** EXCLUSION : le créateur décide ; EMF : membre servi ou créateur, cas transmis à l'établissement. */
+  suite: 'EXCLUSION' | 'EMF';
+}
+
+/**
+ * Membres qui ont atteint le nombre de retards de la tontine et dont le cas n'est pas encore réglé :
+ * pas déjà exclus, pas gardés par le créateur depuis leur dernier incident, pas déjà signalés à l'EMF.
+ * Le créateur ne s'exclut pas lui-même : son cas va à l'EMF.
+ */
+export function signalementsRetards(t: TontineDoc, etat: EtatCycle): SignalementRetards[] {
+  if (t.statut !== 'EN_COURS' || etat.termine || t.nb_retards_avant_exclusion < 1) return [];
+  const signales = new Set((t.cas_emf ?? []).map((c) => c.uid));
+  const r: SignalementRetards[] = [];
+  for (const e of etat.membres) {
+    const m = t.membres.find((x) => x.uid === e.membre.uid);
+    if (!m || m.statut !== 'ACTIF' || e.incidents < t.nb_retards_avant_exclusion) continue;
+    const emf = m.uid === t.createur_uid || dejaServi(etat, m.uid);
+    if (emf ? signales.has(m.uid) : e.incidents <= (t.exclusions_ignorees?.[m.uid] ?? 0)) continue;
+    r.push({ uid: m.uid, nom: m.nom, incidents: e.incidents, suite: emf ? 'EMF' : 'EXCLUSION' });
+  }
+  return r;
+}
+
+/** Membres à un incident du seuil : ils sont prévenus de ce qui les attend. */
+export function avertissementsRetards(t: TontineDoc, etat: EtatCycle): { uid: string; incidents: number }[] {
+  const seuil = t.nb_retards_avant_exclusion;
+  if (t.statut !== 'EN_COURS' || seuil < 2) return [];
+  return etat.membres
+    .filter((e) => e.incidents === seuil - 1 && t.membres.find((m) => m.uid === e.membre.uid)?.statut === 'ACTIF' && !dejaServi(etat, e.membre.uid))
+    .map((e) => ({ uid: e.membre.uid, incidents: e.incidents }));
+}
+
+/**
+ * Exclusion confirmée par le créateur. Le membre ne doit plus rien à partir du tour en cours (le
+ * premier pas encore versé) ; les tours déjà versés ne changent pas, car il n'a pas encore été servi.
+ */
+export function exclureMembre(t: TontineDoc, uid: string, etat: EtatCycle, jour: string): Pick<TontineDoc, 'membres' | 'prelevement_auto_uids'> {
+  const m = t.membres.find((x) => x.uid === uid);
+  if (!m || m.statut !== 'ACTIF') throw new ErreurTontine('Ce membre ne fait plus partie de la rotation.');
+  if (uid === t.createur_uid) throw new ErreurTontine('Le créateur ne peut pas s’exclure lui-même.');
+  if (!signalementsRetards(t, etat).some((s) => s.uid === uid && s.suite === 'EXCLUSION')) {
+    throw new ErreurTontine(`On n’exclut qu’un membre pas encore servi, après ${t.nb_retards_avant_exclusion} retards.`);
+  }
+  if (etat.tour_courant === null) throw new ErreurTontine('Le cycle est terminé.');
+  if (t.membres.filter((x) => x.statut === 'ACTIF').length <= 2) throw new ErreurTontine('Il faut au moins deux membres pour poursuivre la tontine : parlez-en à votre établissement.');
+  return {
+    membres: t.membres.map((x) => (x.uid === uid ? { ...x, statut: 'EXCLU' as const, exclu_au_tour: etat.tour_courant, exclu_le: jour } : x)),
+    prelevement_auto_uids: (t.prelevement_auto_uids ?? []).filter((u) => u !== uid),
+  };
+}
+
+/** Le créateur garde le membre : on ne le lui propose plus avant un nouvel incident. */
+export function garderMembre(t: TontineDoc, uid: string, etat: EtatCycle): Pick<TontineDoc, 'exclusions_ignorees'> {
+  const s = signalementsRetards(t, etat).find((x) => x.uid === uid && x.suite === 'EXCLUSION');
+  if (!s) throw new ErreurTontine('Aucune exclusion n’est proposée pour ce membre.');
+  return { exclusions_ignorees: { ...(t.exclusions_ignorees ?? {}), [uid]: s.incidents } };
+}
+
+// ---------------------------------------------------------------- Prélèvement automatique
+
+/**
+ * Cotisations à prélever aujourd'hui : membres qui ont activé le prélèvement, toujours dans la
+ * rotation, dont la plus ancienne cotisation est due (date du tour arrivée, délai de grâce en cours).
+ * En cas d'épargne insuffisante, le prélèvement est retenté chaque jour du délai de grâce ; ensuite la
+ * garantie paie, comme pour tout membre.
+ */
+export function cotisationsAPrelever(t: TontineDoc, etat: EtatCycle, aujourdhui: string): { uid: string; cotisation: CotisationAPayer }[] {
+  if (t.statut !== 'EN_COURS') return [];
+  const r: { uid: string; cotisation: CotisationAPayer }[] = [];
+  for (const uid of t.prelevement_auto_uids ?? []) {
+    if (t.membres.find((m) => m.uid === uid)?.statut !== 'ACTIF') continue;
+    const c = prochaineCotisation(etat, uid, aujourdhui);
+    if (c?.statut === 'A_PAYER') r.push({ uid, cotisation: c });
+  }
+  return r;
+}
+
+/** Référence d'une cotisation : la même, qu'elle soit payée à la main ou prélevée (jamais deux fois). */
+export const referenceCotisation = (tontineId: string, tour: number, uid: string) => `${tontineId}-cot-${tour}-${uid}`;

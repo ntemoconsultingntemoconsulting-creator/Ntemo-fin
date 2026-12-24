@@ -18,6 +18,15 @@ export type TypeNotification =
   | 'COTISATION_DERNIER_JOUR'
   | 'GARANTIE_MOBILISEE'
   | 'CAGNOTTE_VERSEE'
+  | 'COTISATION_PRELEVEMENT_DEMAIN'
+  | 'COTISATION_PRELEVEE'
+  | 'COTISATION_PRELEVEMENT_ECHEC'
+  | 'TONTINE_RETARD_AVERTISSEMENT'
+  | 'TONTINE_EXCLUSION_PROPOSEE'
+  | 'TONTINE_EXCLU'
+  | 'TONTINE_MEMBRE_EXCLU'
+  | 'TONTINE_CAS_EMF'
+  | 'TONTINE_CAS_EMF_CREATEUR'
   | TypeCollecte
   | TypeSecurite;
 
@@ -95,6 +104,24 @@ export function notificationTontine(type: TypeTontine, d: DonneesTontine): Notif
         return ['Garantie utilisée', `Votre garantie a payé votre cotisation du tour ${d.tour} de ${t}. Pensez à la reconstituer.`];
       case 'CAGNOTTE_VERSEE':
         return ['Cagnotte reçue', `La cagnotte du tour ${d.tour} de ${t} est sur votre épargne.`];
+      case 'COTISATION_PRELEVEMENT_DEMAIN':
+        return ['Prélèvement demain', `Votre cotisation du tour ${d.tour} de ${t} sera prélevée demain sur votre épargne. Vérifiez votre solde.`];
+      case 'COTISATION_PRELEVEE':
+        return ['Cotisation prélevée', `Votre cotisation du tour ${d.tour} de ${t} a été prélevée sur votre épargne.`];
+      case 'COTISATION_PRELEVEMENT_ECHEC':
+        return ['Prélèvement impossible', `Votre épargne ne suffit pas pour la cotisation du tour ${d.tour} de ${t}. Déposez de l’argent : nous réessaierons demain.`];
+      case 'TONTINE_RETARD_AVERTISSEMENT':
+        return ['Attention aux retards', `Encore un retard dans ${t} et le créateur pourra vous exclure du cycle.`];
+      case 'TONTINE_EXCLUSION_PROPOSEE':
+        return ['Retards répétés', `${d.qui} cumule les retards dans ${t}. Décidez de l’exclure ou de le garder.`];
+      case 'TONTINE_EXCLU':
+        return ['Exclu de la tontine', `Après plusieurs retards, vous êtes exclu de ${t}. Vous ne cotisez plus ; votre garantie vous reviendra en fin de cycle.`];
+      case 'TONTINE_MEMBRE_EXCLU':
+        return ['Un membre est exclu', `${d.qui} est exclu de ${t} : son tour est retiré et les cagnottes suivantes sont recalculées.`];
+      case 'TONTINE_CAS_EMF':
+        return ['Retards transmis à votre établissement', `Vos retards répétés dans ${t} ont été signalés à votre établissement. Régularisez vos cotisations.`];
+      case 'TONTINE_CAS_EMF_CREATEUR':
+        return ['Retards signalés à l’établissement', `${d.qui} cumule les retards dans ${t} après avoir reçu sa cagnotte : son cas est transmis à l’établissement.`];
     }
   })();
   return { type, titre, corps, lien };
@@ -180,13 +207,17 @@ export function rappelsCotisation(
   etat: EtatCycle,
   uids: readonly string[],
   aujourdhui: string,
+  /** Membres en prélèvement automatique : la veille, on leur dit de vérifier leur solde. */
+  prelevement: readonly string[] = [],
 ): { uid: string; type: TypeTontine; cotisation: CotisationAPayer }[] {
   const demain = jourPlus(aujourdhui, 1);
   const rappels: { uid: string; type: TypeTontine; cotisation: CotisationAPayer }[] = [];
   for (const uid of uids) {
     const c = prochaineCotisation(etat, uid, aujourdhui);
     if (!c) continue;
-    if (c.statut === 'A_VENIR' && c.date === demain) rappels.push({ uid, type: 'COTISATION_RAPPEL', cotisation: c });
+    if (c.statut === 'A_VENIR' && c.date === demain) {
+      rappels.push({ uid, type: prelevement.includes(uid) ? 'COTISATION_PRELEVEMENT_DEMAIN' : 'COTISATION_RAPPEL', cotisation: c });
+    }
     // Délai de grâce : A_PAYER jusqu'à date_limite incluse, puis la garantie paie dans la nuit.
     else if (c.statut === 'A_PAYER' && c.date_limite === aujourdhui) rappels.push({ uid, type: 'COTISATION_DERNIER_JOUR', cotisation: c });
   }

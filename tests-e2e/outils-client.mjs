@@ -68,7 +68,7 @@ export const formulaireInscription = (nom, prenoms) => ({
 });
 
 /** Fonctions qui font sortir de l'argent : le code PIN et l'appareil y sont exigés [CPT-03]. */
-export const PROTEGEES = new Set(['clientRetirer', 'clientRetirerCoffre', 'clientCotiser', 'clientVerserGarantie', 'clientContribuer', 'clientDemanderRetrait', 'clientDeciderRetrait']);
+export const PROTEGEES = new Set(['clientRetirer', 'clientRetirerCoffre', 'clientCotiser', 'clientPrelevementAuto', 'clientVerserGarantie', 'clientContribuer', 'clientDemanderRetrait', 'clientDeciderRetrait']);
 /** Ajoute le PIN du client (voir securiser) aux appels protégés, sauf s'il est déjà donné. */
 export const avecPreuve = (qui, nom, data) => (qui.preuve && PROTEGEES.has(nom) ? { ...qui.preuve, ...data } : data);
 

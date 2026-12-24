@@ -46,6 +46,10 @@ export interface Tontine {
   statut: StatutTontine;
   membres: MembreTontineDetail[];
   membres_uids: string[];
+  /** Membres qui ont activé le prélèvement automatique de leurs cotisations (avec leur PIN). */
+  prelevement_auto_uids?: string[];
+  /** Membres déjà servis signalés par le système pour retards répétés (non excluables). */
+  cas_emf?: { uid: string; nom: string; incidents: number; le: string }[];
   created_at: Timestamp | null;
 }
 

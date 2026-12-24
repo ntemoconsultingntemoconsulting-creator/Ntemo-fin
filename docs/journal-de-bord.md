@@ -1420,8 +1420,8 @@ Le client peut créer une tontine, inviter ses proches avec un code, verser sa g
 4. **Enfin**, dans « Offres et commissions », régler « Créer une tontine » de l'offre Gratuit (1 pour le pilote).
 
 ### Plus tard
-- Exclusion d'un membre après plusieurs retards (le nombre est déjà réglé, il n'est pas encore appliqué).
-- Cotisations programmées. ~~Rappels avant la date du tour~~ : faits (notifications, 23/12/2026).
+- ~~Exclusion d'un membre après plusieurs retards~~ : faite (24/12/2026).
+- ~~Cotisations programmées~~ : prélèvement automatique fait (24/12/2026). ~~Rappels avant la date du tour~~ : faits (notifications, 23/12/2026).
 - Pénalités non couvertes par la garantie : à décider (prélèvement sur l'épargne, ou suivi par l'EMF).
 
 ---
@@ -1906,6 +1906,29 @@ Les notifications couvrent maintenant les collectes et la sécurité du compte, 
   - restent conformes : `parcours-notifications-app.mjs` (adapté : la connexion du navigateur compte maintenant comme un nouvel appareil), `parcours-collectes-app.mjs`, `parcours-securite-mobile.mjs`, `parcours-invitations-app.mjs`.
 - **À faire par l'équipe** : le même déploiement que pour les notifications des tontines (fonctions, règles, index), puis l'APK.
 
+## Tontines : prélèvement automatique et exclusion après retards (24/12/2026)
+
+Décisions prises le 24/12/2026 : exclusion « tour retiré », décidée par le créateur, et prélèvement automatique au choix de chaque membre.
+
+- **Prélèvement automatique des cotisations** :
+  - chaque membre l'active dans la tontine (« Prélèvement automatique ») ; l'application explique ce que cela veut dire, puis demande le **code PIN** : c'est l'accord du client pour que son épargne soit débitée sans autre confirmation ;
+  - à la date de chaque tour, la nuit, la cotisation est prélevée sur l'épargne ; le membre reçoit « Cotisation prélevée ». La veille, il reçoit « Prélèvement demain : vérifiez votre solde » (au lieu du rappel ordinaire) ;
+  - si l'épargne ne suffit pas, il reçoit « Prélèvement impossible » et le prélèvement est retenté chaque nuit du délai de grâce ; ensuite, la garantie paie, comme pour tout membre ;
+  - activé alors qu'une cotisation est due, il la prélève tout de suite ; une cotisation n'est jamais payée deux fois (même référence que le paiement à la main) ;
+  - il se coupe à tout moment, sans PIN. Le membre peut toujours payer d'avance à la main.
+- **Retards répétés** (le nombre de retards est réglé par l'administration NTÊMO, 3 par défaut) : un retard compte, même rattrapé ou payé par la garantie.
+  - À un retard du seuil, le membre est averti (« Encore un retard et le créateur pourra vous exclure »).
+  - Au seuil, le créateur est prévenu et voit « Retards répétés » dans la tontine : il **exclut** le membre (une confirmation explique les conséquences) ou le **garde** (on ne le lui repropose qu'après un nouveau retard). Rien n'est automatique.
+  - **Membre exclu** : il ne cotise plus et ne reçoit pas de cagnotte ; son tour est retiré du cycle (une tontine de 4 passe à 3 tours) et les cagnottes suivantes sont calculées avec les membres restants ; ses cotisations déjà versées restent au groupe ; sa garantie lui est rendue en fin de cycle, pénalités retenues. Il est prévenu, les autres membres aussi. Il faut garder au moins 2 membres.
+  - **Membre déjà servi** (il a reçu sa cagnotte) ou **créateur** : il n'est jamais exclu. Son cas est transmis à l'établissement, une seule fois : il est prévenu, le créateur aussi, et le portail EMF l'affiche en rouge (« Signalé à l'établissement ») dans le tableau du cycle, avec une étiquette « Signalé EMF ».
+- **Portail EMF** : la cagnotte affichée est celle du tour en cours (elle baisse après une exclusion) ; étiquettes « Exclu » (avec le tour d'exclusion), « Signalé EMF » et « Prélèvement auto ».
+- **Journal d'audit** : activation et coupure du prélèvement, chaque prélèvement, exclusion, membre gardé, cas transmis à l'EMF.
+- **Vérification** :
+  - moteur des tontines : 1 nouveau test (portail 87 au total) ; serveur : 4 nouveaux tests (162 au total) ; application : 3 nouveaux tests (93 au total) ;
+  - nouveaux parcours `parcours-exclusion-prelevement.mjs` (refus sans PIN ou avec un mauvais PIN, prélèvement immédiat sans doublon, coupure, propositions réservées au créateur, exclusion, membre gardé, cagnotte recalculée, exclu sans cotisation ni garantie ni prélèvement, notifications) et `parcours-exclusion-app.mjs` (les mêmes écrans dans la vraie application) ;
+  - restent conformes : `parcours-tontines-mobile.mjs`, `parcours-tontines.mjs` (portail), `parcours-regles-tontine.mjs`, `parcours-tontines-app.mjs`, `parcours-notifications-app.mjs`.
+- **À faire par l'équipe** : déployer les fonctions (`firebase deploy --only functions --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com`), puis le portail et l'APK. Pas de nouvelle règle ni de nouvel index.
+
 ---
 
 ## Outils pour l'équipe technique
@@ -1991,6 +2014,8 @@ node parcours-tontines-app.mjs    # tontines dans la vraie application : cotiser
 node parcours-securite-mobile.mjs # sécurité du compte : code PIN, empreinte, appareils, blocage, réinitialisation
 node parcours-collectes-mobile.mjs # collectes : création, code, contributions, retraits, double validation, clôture
 node parcours-collectes-app.mjs    # collectes dans la vraie application : créer, contribuer, demander et approuver un retrait
+node parcours-exclusion-prelevement.mjs # tontines : prélèvement automatique (PIN), exclusion après retards, cagnotte recalculée
+node parcours-exclusion-app.mjs    # les mêmes, dans la vraie application : interrupteur, « Retards répétés », vue de l'exclu
 # Enfin, après avoir rechargé les données (registre et émulateurs) : il attend les premiers numéros d'avoir
 node parcours-reglement-avoirs.mjs
 ```

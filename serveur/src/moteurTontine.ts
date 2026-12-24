@@ -14,6 +14,11 @@ export interface MembreTontine {
   nom: string;
   rang: number;
   statut: 'ACTIF' | 'EXCLU' | 'SORTI';
+  /**
+   * Exclusion après trop de retards (décision du 24/12/2026) : à partir de ce tour, le membre ne doit
+   * plus rien et son propre tour est retiré du cycle. Seul un membre pas encore servi est exclu.
+   */
+  exclu_au_tour?: number | null;
 }
 
 export interface ParametresTontine {
@@ -140,6 +145,8 @@ export interface EtatMembre {
   membre: MembreTontine;
   a_recu_son_tour: boolean;
   retards: number;
+  /** Retards de tout le cycle : payés en retard, couverts par la garantie ou encore dus. */
+  incidents: number;
   /** Membre déjà servi qui ne paie plus : la perte retombe sur le groupe (risque n° 1 de la présentation). */
   risque_eleve: boolean;
   /** Part des cotisations échues payées à temps, en %. null si aucune échéance passée. */
@@ -168,7 +175,10 @@ export function commissionTour(cagnotte: number, tauxPct: number): number {
 
 export function etatCycle(t: ParametresTontine, paiements: readonly Paiement[], aujourdhui: string): EtatCycle {
   const membres = [...t.membres].sort((a, b) => a.rang - b.rang);
-  const nbTours = membres.length;
+  // Ordre de passage : les membres qui restent. Un exclu n'avait pas encore été servi : retirer son
+  // tour ne change ni les tours déjà versés ni leur bénéficiaire.
+  const rotation = membres.filter((m) => m.statut !== 'EXCLU');
+  const nbTours = rotation.length;
   const dates = calendrier(t.date_debut, t.frequence, nbTours);
 
   const cotisationsPayees = new Map<string, Paiement>();
@@ -190,12 +200,15 @@ export function etatCycle(t: ParametresTontine, paiements: readonly Paiement[], 
     let collecte = 0;
     let enRetard = false;
     let tousPayes = true;
+    let dues = 0;
     for (const m of membres) {
       const payee = cotisationsPayees.get(cle(numero, m.uid));
       const couverte = couvertes.get(cle(numero, m.uid));
       let statut: StatutCotisation;
-      // Un membre exclu ou sorti ne doit plus les cotisations postérieures à son départ.
-      if (m.statut !== 'ACTIF' && !payee && !couverte && date > aujourdhui) statut = 'NON_DUE';
+      // Un membre exclu ne doit plus rien à partir du tour de son exclusion ; un membre sorti, plus
+      // rien après son départ.
+      const exclu = m.statut === 'EXCLU' && typeof m.exclu_au_tour === 'number' ? numero >= m.exclu_au_tour : m.statut !== 'ACTIF' && date > aujourdhui;
+      if (exclu && !payee && !couverte) statut = 'NON_DUE';
       else if (payee) statut = payee.date > limiteGrace ? 'PAYEE_EN_RETARD' : 'PAYEE';
       else if (couverte) statut = 'COUVERTE_GARANTIE';
       else if (date > aujourdhui) statut = 'A_VENIR';
@@ -204,9 +217,11 @@ export function etatCycle(t: ParametresTontine, paiements: readonly Paiement[], 
       if (payee || couverte) collecte += t.montant_cotisation;
       if (statut === 'EN_RETARD') enRetard = true;
       if (!(payee || couverte || statut === 'NON_DUE')) tousPayes = false;
+      if (statut !== 'NON_DUE') dues++;
       cotisations.push({ tour: numero, membre_uid: m.uid, statut, date_limite: limiteGrace, paye_le: payee?.date ?? couverte?.date ?? null });
     }
-    const cagnotte = t.montant_cotisation * nbTours;
+    // La cagnotte réunit les cotisations dues à ce tour : après une exclusion, une de moins.
+    const cagnotte = t.montant_cotisation * dues;
     const commission = commissionTour(cagnotte, t.taux_commission);
     const versement = versements.get(numero);
     const statut: StatutTour = versement
@@ -221,7 +236,7 @@ export function etatCycle(t: ParametresTontine, paiements: readonly Paiement[], 
     tours.push({
       numero,
       date,
-      beneficiaire_uid: membres[i]?.uid ?? null,
+      beneficiaire_uid: rotation[i]?.uid ?? null,
       cagnotte,
       collecte,
       commission,
@@ -236,6 +251,8 @@ export function etatCycle(t: ParametresTontine, paiements: readonly Paiement[], 
     const echues = siennes.filter((c) => c.statut !== 'A_VENIR' && c.statut !== 'NON_DUE' && c.statut !== 'A_PAYER');
     const aTemps = echues.filter((c) => c.statut === 'PAYEE').length;
     const retards = siennes.filter((c) => c.statut === 'EN_RETARD').length;
+    // Tout retard compte pour l'exclusion : payé en retard, couvert par la garantie ou encore dû.
+    const incidents = siennes.filter((c) => c.statut === 'EN_RETARD' || c.statut === 'PAYEE_EN_RETARD' || c.statut === 'COUVERTE_GARANTIE').length;
     const recu = tours.some((tr) => tr.beneficiaire_uid === m.uid && tr.statut === 'VERSE');
     const somme = (type: TypePaiement) => paiements.filter((p) => p.membre_uid === m.uid && p.type === type).reduce((s, p) => s + p.montant, 0);
     const deposee = somme('GARANTIE_DEPOT');
@@ -247,6 +264,7 @@ export function etatCycle(t: ParametresTontine, paiements: readonly Paiement[], 
       membre: m,
       a_recu_son_tour: recu,
       retards,
+      incidents,
       risque_eleve: recu && retards > 0,
       fiabilite: echues.length ? Math.round((aTemps / echues.length) * 100) : null,
       penalites_dues: penalitesDues,
