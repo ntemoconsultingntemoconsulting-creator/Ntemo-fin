@@ -34,6 +34,12 @@ export async function ouvrirApp(browser, client, { app: APP = process.env.APP_UR
         if ((t === libelle || (!exact && t.startsWith(libelle))) && ++n === rang) return h;
       }
       if (essai === 9) await accessibilite();
+      // Plus bas dans la page : Flutter n'expose que ce qui est proche de l'écran. On fait défiler,
+      // comme le ferait le client.
+      if (essai === 4 || essai === 14) {
+        await app.mouse.move(206, 430);
+        await app.mouse.wheel({ deltaY: 600 });
+      }
       await pause(500);
     }
     throw new Error(`bouton introuvable : ${libelle}`);

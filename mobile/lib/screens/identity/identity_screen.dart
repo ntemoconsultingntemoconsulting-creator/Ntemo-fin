@@ -429,28 +429,6 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
     ),
   );
 
-  /// Carte d'une partie du formulaire : tuile d'icône et titre, puis les champs.
-  Widget _bloc(IconData icone, String titre, List<Widget> champs, {String? aide}) => appCard(
-    Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            TuileIcone(icone: icone, taille: 36),
-            const SizedBox(width: AppSpace.m),
-            Expanded(child: Text(titre, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.ink))),
-          ],
-        ),
-        if (aide != null) ...[
-          vGap(AppSpace.s),
-          Text(aide, style: const TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.4)),
-        ],
-        vGap(AppSpace.l),
-        ...champs,
-      ],
-    ),
-  );
-
   /// Où en est le client : deux segments, le texte de l'étape en dessous.
   Widget _etapes(int etape, String texte) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -499,7 +477,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
   );
 
   List<Widget> _piece() => [
-    _bloc(AppIcones.pieceIdentite, 'Votre pièce d’identité', [
+    CarteSection(icone: AppIcones.pieceIdentite, titre: 'Votre pièce d’identité', champs: [
       appLabel('Type de pièce'),
       DropdownButtonFormField<String>(
         initialValue: _typePiece,
@@ -527,10 +505,10 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
       ),
     ]),
     vGap(AppSpace.l),
-    _bloc(
-      AppIcones.camera,
-      'Photos',
-      [
+    CarteSection(
+      icone: AppIcones.camera,
+      titre: 'Photos',
+      champs: [
         for (final (i, type) in _requises.indexed) ...[
           if (i > 0) const Divider(height: 20, color: AppColors.line),
           _photo(type),
@@ -560,10 +538,10 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
 
   /// Établissement et identité complète, demandés avec le premier dossier (niveau 2).
   List<Widget> _identite() => [
-    _bloc(
-      AppIcones.etablissement,
-      'Votre établissement',
-      [
+    CarteSection(
+      icone: AppIcones.etablissement,
+      titre: 'Votre établissement',
+      champs: [
         FutureBuilder(
           future: _emf,
           builder: (context, s) {
@@ -595,10 +573,10 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
       aide: 'Votre argent sera détenu par cet établissement agréé.',
     ),
     vGap(AppSpace.l),
-    _bloc(
-      AppIcones.profil,
-      'Votre identité',
-      [
+    CarteSection(
+      icone: AppIcones.profil,
+      titre: 'Votre identité',
+      champs: [
         appTextField(
           'Nom',
           controller: _nom,

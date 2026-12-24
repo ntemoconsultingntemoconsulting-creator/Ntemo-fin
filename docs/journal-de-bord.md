@@ -2090,6 +2090,20 @@ Mêmes notifications, mêmes liens vers les écrans (invitation, tontine, collec
 - **Lecteur d'écran** : même annonce qu'avant (« Non lue. Titre. Texte… »).
 - **Vérification** : 97 tests de l'application (le test de la liste attend la fin de l'apparition) ; `parcours-notifications-app.mjs` et `parcours-notifications-collectes-securite.mjs` conformes (captures `notifications-app-02-liste`, `notif-collectes-01-liste-validateur`).
 
+## Refonte de l'application : écrans secondaires (24/12/2026)
+
+Mêmes champs, mêmes contrôles et mêmes règles qu'avant (cotisation de 500 à 1 000 000 FCFA, 3 à 20 membres, garantie d'une cotisation, coffre bloqué avec date obligatoire…).
+
+- **Composants partagés** (`app_widgets.dart`) : `PuceIcone` (catégorie avec icône, pleine de sa couleur une fois choisie ; utilisée pour les collectes et les coffres) et `CarteSection` (partie d'un formulaire dans une carte, avec tuile d'icône et titre ; utilisée aussi par la vérification d'identité). `AccordReglement` (case « J'ai lu le règlement », sur fond vert une fois cochée) sert à « Rejoindre » et à « Invitation ».
+- **Nouvelle tontine** : cartes « Votre tontine », « Cotisation et rythme » (fréquence en pastilles), « Membres » (boutons ronds − / + autour du nombre, ordre de passage en pastilles) ; règles dans un récapitulatif dont la dernière ligne est la cagnotte de chaque tour ; garantie expliquée en note.
+- **Rejoindre une tontine** : code saisi en grand et en majuscules ; aperçu avec la cagnotte en grand et une barre des places prises ; règlement avec une tuile d'icône ; état « déjà membre » ou « demande envoyée » dans un encadré.
+- **Invitation reçue** : en-tête bleu ; aperçu et règlement qui apparaissent l'un après l'autre ; garantie à verser en note. La carte d'invitation des listes s'enfonce au toucher, comme les autres cartes.
+- **Nouveau coffre** : cartes « Votre projet » (catégories en pastilles) et « Objectif et date » (conseil d'épargne mensuelle dans un encadré) ; blocage avec une tuile cadenas et une note sur les conditions.
+- **Tests** :
+  - le test du nouveau coffre utilise une surface de téléphone plus haute (formulaire plus long) ;
+  - l'outil des parcours (`outils-app.mjs`) fait défiler la page quand un bouton reste introuvable : sur le web, Flutter n'expose au lecteur d'écran que ce qui est proche de l'écran.
+- **Vérification** : 97 tests de l'application ; `parcours-tontines-app.mjs`, `parcours-invitations-app.mjs`, `parcours-notifications-app.mjs`, `parcours-collectes-app.mjs` et `visite-coffres.mjs` conformes (captures `invitations-app-05-invitation-reglement`, `tontines-app-05-rejoindre-reglement`, `coffres-02-creation`).
+
 ---
 
 ## Outils pour l'équipe technique

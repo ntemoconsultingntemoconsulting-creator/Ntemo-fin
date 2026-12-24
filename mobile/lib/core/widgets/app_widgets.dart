@@ -774,3 +774,80 @@ class BandeauSucces extends StatelessWidget {
     ),
   );
 }
+
+/// Pastille de choix avec une icône (catégorie d'un coffre, d'une collecte…) : contour fin,
+/// pleine de sa couleur une fois choisie. Annoncée par son seul libellé.
+class PuceIcone extends StatelessWidget {
+  final String texte;
+  final IconData icone;
+  final Color couleur;
+  final bool choisi;
+  final VoidCallback onTap;
+  const PuceIcone({super.key, required this.texte, required this.icone, required this.couleur, required this.choisi, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: choisi,
+    label: texte,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      decoration: BoxDecoration(
+        color: choisi ? couleur : Colors.white,
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: choisi ? couleur : AppColors.line),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 9, 16, 9),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icone, size: 18, color: choisi ? Colors.white : couleur),
+                const SizedBox(width: 6),
+                Text(texte, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: choisi ? Colors.white : AppColors.ink)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Partie d'un formulaire dans une carte : tuile d'icône et titre, aide facultative, puis le contenu.
+class CarteSection extends StatelessWidget {
+  final IconData icone;
+  final String titre;
+  final String? aide;
+  final List<Widget> champs;
+  const CarteSection({super.key, required this.icone, required this.titre, this.aide, required this.champs});
+
+  @override
+  Widget build(BuildContext context) => appCard(
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            TuileIcone(icone: icone, taille: 36),
+            const SizedBox(width: AppSpace.m),
+            Expanded(child: Text(titre, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.ink))),
+          ],
+        ),
+        if (aide != null) ...[
+          vGap(AppSpace.s),
+          Text(aide!, style: const TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.4)),
+        ],
+        vGap(AppSpace.l),
+        ...champs,
+      ],
+    ),
+  );
+}

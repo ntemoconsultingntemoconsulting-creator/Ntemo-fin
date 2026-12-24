@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/argent_widgets.dart';
+import '../../core/widgets/mouvement.dart';
 import '../../models/tontine.dart';
 import '../../services/client_service.dart';
 import '../../services/regles.dart';
@@ -80,44 +82,41 @@ class _InvitationTontineScreenState extends State<InvitationTontineScreen> {
         appButtonContour('Refuser', icone: AppIcones.fermer, onPressed: _occupe ? null : () => _repondre(false)),
       ]),
       children: [
-        CarteDegrade(
-          couleurs: const [AppColors.navy, AppColors.blue, Color(0xFF1C6FE0)],
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Row(children: [
-              Icon(AppIcones.invitation, color: Colors.white70, size: 18),
-              SizedBox(width: 6),
-              Text('Invitation à une tontine', style: TextStyle(color: Colors.white70, fontSize: 13)),
+        Apparition(
+          child: CarteDegrade(
+            couleurs: degradeMarque,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                TuileIcone(icone: AppIcones.invitation, couleur: Colors.white, fond: Colors.white.withValues(alpha: .18), taille: 40),
+                const SizedBox(width: AppSpace.m),
+                const Expanded(child: Text('Invitation à une tontine', style: TextStyle(color: Colors.white70, fontSize: 13))),
+              ]),
+              vGap(AppSpace.l),
+              Text('${a.createurNom} vous invite à rejoindre « ${a.nom} »',
+                  style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800, height: 1.25)),
+              if (a.inviteLe != null) ...[
+                vGap(AppSpace.s),
+                Text('Invitation du ${jourLisible(a.inviteLe!)}', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+              ],
             ]),
-            vGap(6),
-            Text('${a.createurNom} vous invite à rejoindre « ${a.nom} »',
-                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
-            if (a.inviteLe != null) ...[
-              vGap(4),
-              Text('Invitation du ${jourLisible(a.inviteLe!)}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-            ],
-          ]),
+          ),
         ),
-        vGap(12),
-        CarteApercuTontine(apercu: a),
-        vGap(10),
-        ReglementTontine(apercu: a),
-        vGap(10),
+        vGap(AppSpace.l),
+        Apparition(rang: 1, child: CarteApercuTontine(apercu: a)),
+        vGap(AppSpace.m),
+        Apparition(rang: 2, child: ReglementTontine(apercu: a)),
+        vGap(AppSpace.m),
         if (complete)
           const Text('Cette tontine est complète : il n’y a plus de place.',
-              style: TextStyle(fontSize: 12, color: AppColors.rouge, fontWeight: FontWeight.w700))
+              style: TextStyle(fontSize: 13, color: AppColors.rouge, fontWeight: FontWeight.w700))
         else ...[
-          MergeSemantics(
-            child: CheckboxListTile(
-              key: const Key('accepte-reglement'),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: _accepte,
-              onChanged: (v) => setState(() => _accepte = v == true),
-              title: const Text('J’ai lu le règlement et je l’accepte.', style: TextStyle(fontSize: 13)),
-            ),
+          AccordReglement(valeur: _accepte, onChanged: (v) => setState(() => _accepte = v)),
+          vGap(AppSpace.s),
+          NoteInfo(
+            icone: AppIcones.garantie,
+            texte: 'En acceptant, vous devenez membre tout de suite. Il vous restera à verser la garantie de ${fcfa(a.garantie)} '
+                'avant le démarrage.',
           ),
-          Text('En acceptant, vous devenez membre tout de suite. Il vous restera à verser la garantie de ${fcfa(a.garantie)} '
-              'avant le démarrage.', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
         ],
       ],
     );
@@ -135,49 +134,32 @@ class CarteInvitation extends StatelessWidget {
     final a = invitation;
     final detail = '${fcfa(a.cotisation)} · ${frequencesTontine[a.frequence]?.toLowerCase() ?? ''} · ${a.nbInscrits} sur ${a.nbMembres} membres';
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Semantics(
-        button: true,
-        label: '${a.createurNom} vous invite dans ${a.nom}. $detail. Voir l’invitation.',
+      padding: const EdgeInsets.only(bottom: AppSpace.m),
+      child: CarteTouchable(
+        annonce: '${a.createurNom} vous invite dans ${a.nom}. $detail. Voir l’invitation.',
         onTap: onTap,
-        excludeSemantics: true,
-        child: appCard(
-          padding: EdgeInsets.zero,
-          InkWell(
-            borderRadius: BorderRadius.circular(22),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(14)),
-                  child: const Icon(AppIcones.invitation, color: AppColors.blue, size: 22),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text.rich(
-                      TextSpan(children: [
-                        TextSpan(text: a.createurNom, style: const TextStyle(fontWeight: FontWeight.w800)),
-                        const TextSpan(text: ' vous invite dans '),
-                        TextSpan(text: a.nom, style: const TextStyle(fontWeight: FontWeight.w800)),
-                      ]),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppColors.ink, fontSize: 14),
-                    ),
-                    vGap(2),
-                    Text(detail, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-                  ]),
-                ),
-                const SizedBox(width: 8),
-                appPill('Voir', color: AppColors.blue),
-              ]),
-            ),
+        child: Row(children: [
+          const TuileIcone(icone: AppIcones.invitation, taille: 44),
+          const SizedBox(width: AppSpace.m),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: a.createurNom, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const TextSpan(text: ' vous invite dans '),
+                  TextSpan(text: a.nom, style: const TextStyle(fontWeight: FontWeight.w700)),
+                ]),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: AppColors.ink, fontSize: 14.5, height: 1.3),
+              ),
+              vGap(AppSpace.xs),
+              Text(detail, style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+            ]),
           ),
-        ),
+          const SizedBox(width: AppSpace.s),
+          appPill('Voir', color: AppColors.blue),
+        ]),
       ),
     );
   }

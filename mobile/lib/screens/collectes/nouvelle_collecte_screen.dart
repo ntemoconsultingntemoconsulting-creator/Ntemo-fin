@@ -85,42 +85,6 @@ class _NouvelleCollecteScreenState extends State<NouvelleCollecteScreen> {
     }
   }
 
-  /// Catégorie : pastille arrondie avec l'icône, pleine de sa couleur quand elle est choisie.
-  Widget _puceCategorie(String cle, String libelle) {
-    final choisi = _categorie == cle;
-    final teinte = couleurCollecte(cle);
-    return Semantics(
-      button: true,
-      selected: choisi,
-      label: libelle,
-      excludeSemantics: true,
-      onTap: () => setState(() => _categorie = cle),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        decoration: BoxDecoration(
-          color: choisi ? teinte : Colors.white,
-          borderRadius: BorderRadius.circular(30),
-          border: Border.all(color: choisi ? teinte : AppColors.line),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: () => setState(() => _categorie = cle),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 9, 16, 9),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(iconeCollecte(cle), size: 18, color: choisi ? Colors.white : teinte),
-                const SizedBox(width: 6),
-                Text(libelle, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: choisi ? Colors.white : AppColors.ink)),
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) => AppScrollPage(
         title: 'Nouvelle collecte',
@@ -137,7 +101,14 @@ class _NouvelleCollecteScreenState extends State<NouvelleCollecteScreen> {
                   validator: (v) => (v ?? '').trim().length < 3 ? 'Le titre compte au moins 3 caractères.' : null),
               appLabel('Pour quelle occasion ?'),
               Wrap(spacing: AppSpace.s, runSpacing: AppSpace.s, children: [
-                for (final e in categoriesCollecte.entries) _puceCategorie(e.key, e.value),
+                for (final e in categoriesCollecte.entries)
+                  PuceIcone(
+                    texte: e.value,
+                    icone: iconeCollecte(e.key),
+                    couleur: couleurCollecte(e.key),
+                    choisi: _categorie == e.key,
+                    onTap: () => setState(() => _categorie = e.key),
+                  ),
               ]),
               vGap(AppSpace.l),
               appTextField('Description (facultatif)', controller: _description, maxLength: 300, capitalization: TextCapitalization.sentences),

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/argent_widgets.dart';
 import '../../models/tontine.dart';
 import '../../services/client_service.dart';
 import '../../services/regles.dart';
@@ -88,108 +89,130 @@ class _NouvelleTontineScreenState extends State<NouvelleTontineScreen> {
         Form(
           key: _form,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            appTextField(
-              'Nom de la tontine',
-              key: const Key('champ-nom-tontine'),
-              controller: _nom,
-              hint: 'Ex. : Tontine des collègues',
-              capitalization: TextCapitalization.sentences,
-              maxLength: 60,
-              validator: (v) => (v ?? '').trim().length < 3 ? 'Donnez un nom (3 caractères au moins).' : null,
-            ),
-            appTextField(
-              'Description (facultative)',
-              controller: _description,
-              hint: 'Ex. : pour les fêtes de fin d’année',
-              capitalization: TextCapitalization.sentences,
-              maxLength: 200,
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+            CarteSection(icone: AppIcones.tontine, titre: 'Votre tontine', champs: [
+              appTextField(
+                'Nom de la tontine',
+                key: const Key('champ-nom-tontine'),
+                controller: _nom,
+                hint: 'Ex. : Tontine des collègues',
+                capitalization: TextCapitalization.sentences,
+                maxLength: 60,
+                validator: (v) => (v ?? '').trim().length < 3 ? 'Donnez un nom (3 caractères au moins).' : null,
+              ),
+              appTextField(
+                'Description (facultative)',
+                controller: _description,
+                hint: 'Ex. : pour les fêtes de fin d’année',
+                capitalization: TextCapitalization.sentences,
+                maxLength: 200,
+              ),
+            ]),
+            vGap(AppSpace.l),
+            CarteSection(icone: AppIcones.calendrier, titre: 'Cotisation et rythme', champs: [
               // Pas de MergeSemantics : le suffixe « FCFA » a son propre nœud, qui ne se fusionne pas
               // (assertion de Flutter à la saisie). Le libellé est porté par le champ lui-même.
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  ExcludeSemantics(child: appLabel('Cotisation par tour')),
-                  Semantics(
-                    label: 'Cotisation par tour, en FCFA',
-                    child: TextFormField(
-                    key: const Key('champ-cotisation'),
-                    controller: _cotisation,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
-                    decoration: appInputDecoration('Montant versé par chaque membre').copyWith(suffixText: 'FCFA'),
-                    validator: (v) {
-                      final m = montantSaisi(v ?? '');
-                      return m == null || m < 500 || m > 1000000 ? 'Entre 500 et 1 000 000 FCFA.' : null;
-                    },
+              ExcludeSemantics(child: appLabel('Cotisation par tour')),
+              Semantics(
+                label: 'Cotisation par tour, en FCFA',
+                child: TextFormField(
+                  key: const Key('champ-cotisation'),
+                  controller: _cotisation,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+                  decoration: appInputDecoration('Montant versé par chaque membre').copyWith(suffixText: 'FCFA'),
+                  validator: (v) {
+                    final m = montantSaisi(v ?? '');
+                    return m == null || m < 500 || m > 1000000 ? 'Entre 500 et 1 000 000 FCFA.' : null;
+                  },
+                ),
+              ),
+              vGap(AppSpace.l),
+              appLabel('Fréquence'),
+              Wrap(spacing: AppSpace.s, runSpacing: AppSpace.s, children: [
+                for (final e in frequencesTontine.entries)
+                  PuceChoix(texte: e.value, choisi: _frequence == e.key, onTap: () => setState(() => _frequence = e.key)),
+              ]),
+            ]),
+            vGap(AppSpace.l),
+            CarteSection(icone: AppIcones.communaute, titre: 'Membres', champs: [
+              appLabel('Nombre de membres (vous compris)'),
+              Container(
+                padding: const EdgeInsets.all(AppSpace.xs),
+                decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(18)),
+                child: Row(children: [
+                  _BoutonRond(
+                    icone: AppIcones.retirer,
+                    libelle: 'Un membre de moins',
+                    onPressed: _membres > 3 ? () => setState(() => _membres--) : null,
                   ),
+                  Expanded(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text('$_membres membres', textAlign: TextAlign.center, style: AppTexte.montant(18)),
+                    ),
+                  ),
+                  _BoutonRond(
+                    icone: AppIcones.ajouter,
+                    libelle: 'Un membre de plus',
+                    onPressed: _membres < 20 ? () => setState(() => _membres++) : null,
                   ),
                 ]),
-            ),
-            appLabel('Fréquence'),
-            Wrap(spacing: 8, runSpacing: 4, children: [
-              for (final e in frequencesTontine.entries)
-                ChoiceChip(
-                  label: Text(e.value),
-                  selected: _frequence == e.key,
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() => _frequence = e.key),
-                ),
-            ]),
-            vGap(14),
-            appLabel('Nombre de membres (vous compris)'),
-            appCard(
-              Row(children: [
-                IconButton(
-                  tooltip: 'Un membre de moins',
-                  onPressed: _membres > 3 ? () => setState(() => _membres--) : null,
-                  icon: const Icon(AppIcones.retirer),
-                ),
-                Expanded(
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text('$_membres membres', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy)),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Un membre de plus',
-                  onPressed: _membres < 20 ? () => setState(() => _membres++) : null,
-                  icon: const Icon(AppIcones.ajouter),
-                ),
-              ]),
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            ),
-            vGap(14),
-            appLabel('Ordre de passage'),
-            Wrap(spacing: 8, runSpacing: 4, children: [
-              ChoiceChip(label: const Text('Ordre d’arrivée'), selected: _ordre == 'FIXE', showCheckmark: false, onSelected: (_) => setState(() => _ordre = 'FIXE')),
-              ChoiceChip(label: const Text('Tirage au sort'), selected: _ordre == 'TIRAGE', showCheckmark: false, onSelected: (_) => setState(() => _ordre = 'TIRAGE')),
-            ]),
-            vGap(4),
-            Text(
-              _ordre == 'FIXE'
-                  ? 'Vous passez en premier, puis chacun dans l’ordre où vous l’avez accepté.'
-                  : 'L’ordre est tiré au sort au démarrage. Le tirage peut être vérifié par tous les membres.',
-              style: const TextStyle(fontSize: 11, color: AppColors.muted),
-            ),
-            vGap(14),
-            appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Règles appliquées', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink)),
-              vGap(4),
-              infoRow('Cagnotte de chaque tour', valide ? fcfa(cotisation * _membres) : '—'),
-              infoRow('Garantie de chaque membre', valide ? fcfa(cotisation) : 'une cotisation'),
-              infoRow('Délai de grâce', '${regles.delaiGraceJours} jour${regles.delaiGraceJours > 1 ? 's' : ''}'),
-              infoRow('Pénalité par retard', '${regles.penaliteRetardPct} % de la cotisation'),
-              vGap(4),
-              const Text(
-                'La garantie est versée par chaque membre avant le démarrage. Elle couvre une cotisation en retard, puis elle est rendue '
-                'en fin de cycle, moins les pénalités éventuelles. Votre établissement prélève une petite commission sur chaque cagnotte versée.',
-                style: TextStyle(fontSize: 12, color: AppColors.muted),
               ),
-            ])),
+              vGap(AppSpace.l),
+              appLabel('Ordre de passage'),
+              Wrap(spacing: AppSpace.s, runSpacing: AppSpace.s, children: [
+                PuceChoix(texte: 'Ordre d’arrivée', choisi: _ordre == 'FIXE', onTap: () => setState(() => _ordre = 'FIXE')),
+                PuceChoix(texte: 'Tirage au sort', choisi: _ordre == 'TIRAGE', onTap: () => setState(() => _ordre = 'TIRAGE')),
+              ]),
+              vGap(AppSpace.s),
+              NoteInfo(
+                icone: AppIcones.info,
+                texte: _ordre == 'FIXE'
+                    ? 'Vous passez en premier, puis chacun dans l’ordre où vous l’avez accepté.'
+                    : 'L’ordre est tiré au sort au démarrage. Le tirage peut être vérifié par tous les membres.',
+              ),
+            ]),
+            vGap(AppSpace.l),
+            Padding(
+              padding: const EdgeInsets.only(left: AppSpace.xs, bottom: AppSpace.s),
+              child: Text('Règles appliquées', style: AppTexte.titreSection),
+            ),
+            CarteRecapitulatif(lignes: [
+              ligneRecap('Garantie de chaque membre', valide ? fcfa(cotisation) : 'une cotisation'),
+              ligneRecap('Délai de grâce', '${regles.delaiGraceJours} jour${regles.delaiGraceJours > 1 ? 's' : ''}'),
+              ligneRecap('Pénalité par retard', '${regles.penaliteRetardPct} % de la cotisation'),
+              ligneRecap('Cagnotte de chaque tour', valide ? fcfa(cotisation * _membres) : '—', total: true),
+            ]),
+            vGap(AppSpace.m),
+            const NoteInfo(
+              icone: AppIcones.garantie,
+              texte: 'La garantie est versée par chaque membre avant le démarrage. Elle couvre une cotisation en retard, puis elle est rendue '
+                  'en fin de cycle, moins les pénalités éventuelles. Votre établissement prélève une petite commission sur chaque cagnotte versée.',
+            ),
           ]),
         ),
       ],
     );
   }
+}
+
+/// Bouton rond « − » / « + » du nombre de membres.
+class _BoutonRond extends StatelessWidget {
+  final IconData icone;
+  final String libelle;
+  final VoidCallback? onPressed;
+  const _BoutonRond({required this.icone, required this.libelle, this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: libelle,
+        onPressed: onPressed,
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.white,
+          foregroundColor: AppColors.blue,
+          disabledBackgroundColor: Colors.white.withValues(alpha: .6),
+          fixedSize: const Size(46, 46),
+        ),
+        icon: Icon(icone, size: 20),
+      );
 }

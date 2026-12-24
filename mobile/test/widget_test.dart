@@ -488,6 +488,9 @@ void main() {
   });
 
   testWidgets('nouveau coffre : un coffre bloqué exige une date', (tester) async {
+    // Formulaire long : surface de téléphone haute, tout est à l'écran.
+    await tester.binding.setSurfaceSize(const Size(420, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(_app(const NouveauCoffreScreen(), fiche: _ouvert, compte: _avecCoffres([])));
     await tester.enterText(find.byKey(const Key('champ-nom-coffre')), 'Terrain');
     await tester.tap(find.text('Bloquer jusqu’à la date'));

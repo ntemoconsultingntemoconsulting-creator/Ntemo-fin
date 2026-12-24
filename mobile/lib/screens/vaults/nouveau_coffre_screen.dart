@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/argent_widgets.dart';
 import '../../models/argent.dart';
 import '../../services/argent_client.dart';
 import '../../services/client_service.dart';
@@ -93,124 +94,130 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
         Form(
           key: _form,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            appTextField(
-              'Nom du coffre',
-              key: const Key('champ-nom-coffre'),
-              controller: _nom,
-              hint: 'Ex. : Terrain à Kintélé',
-              capitalization: TextCapitalization.sentences,
-              maxLength: 40,
-              validator: (v) => (v ?? '').trim().length < 2 ? 'Donnez un nom au coffre (2 caractères au moins).' : null,
-            ),
-            appLabel('Catégorie'),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final e in categoriesCoffre.entries)
-                ChoiceChip(
-                  avatar: Icon(iconeCoffre(e.key), size: 16, color: couleurCoffre(e.key)),
-                  label: Text(e.value),
-                  selectedColor: couleurCoffre(e.key).withValues(alpha: .12),
-                  side: BorderSide(color: _categorie == e.key ? couleurCoffre(e.key) : AppColors.line),
-                  labelStyle: TextStyle(
-                    color: _categorie == e.key ? couleurCoffre(e.key) : AppColors.ink,
-                    fontWeight: _categorie == e.key ? FontWeight.w700 : FontWeight.w500,
+            CarteSection(icone: AppIcones.coffre, titre: 'Votre projet', champs: [
+              appTextField(
+                'Nom du coffre',
+                key: const Key('champ-nom-coffre'),
+                controller: _nom,
+                hint: 'Ex. : Terrain à Kintélé',
+                capitalization: TextCapitalization.sentences,
+                maxLength: 40,
+                validator: (v) => (v ?? '').trim().length < 2 ? 'Donnez un nom au coffre (2 caractères au moins).' : null,
+              ),
+              appLabel('Catégorie'),
+              Wrap(spacing: AppSpace.s, runSpacing: AppSpace.s, children: [
+                for (final e in categoriesCoffre.entries)
+                  PuceIcone(
+                    texte: e.value,
+                    icone: iconeCoffre(e.key),
+                    couleur: couleurCoffre(e.key),
+                    choisi: _categorie == e.key,
+                    onTap: () => setState(() => _categorie = e.key),
                   ),
-                  selected: _categorie == e.key,
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() => _categorie = e.key),
-                ),
+              ]),
             ]),
-            vGap(14),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+            vGap(AppSpace.l),
+            CarteSection(icone: AppIcones.calendrierOk, titre: 'Objectif et date', champs: [
               // Pas de MergeSemantics : le suffixe « FCFA » a son propre nœud, qui ne se fusionne pas
               // (assertion de Flutter à la saisie, arbre d'accessibilité figé sur le web). Le libellé
               // est donc porté par le champ lui-même.
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  ExcludeSemantics(child: appLabel('Objectif (facultatif)')),
-                  Semantics(
-                    label: 'Objectif (facultatif), en FCFA',
-                    child: TextFormField(
-                    key: const Key('champ-objectif'),
-                    controller: _objectif,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
-                    decoration: appInputDecoration('Montant à atteindre').copyWith(suffixText: 'FCFA'),
-                    validator: (v) {
-                      if ((v ?? '').trim().isEmpty) return null;
-                      final m = montantSaisi(v!);
-                      return m == null || m < 1000 || m > 1000000000 ? 'Entre 1 000 et 1 000 000 000 FCFA.' : null;
-                    },
+              ExcludeSemantics(child: appLabel('Objectif (facultatif)')),
+              Semantics(
+                label: 'Objectif (facultatif), en FCFA',
+                child: TextFormField(
+                  key: const Key('champ-objectif'),
+                  controller: _objectif,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
+                  decoration: appInputDecoration('Montant à atteindre').copyWith(suffixText: 'FCFA'),
+                  validator: (v) {
+                    if ((v ?? '').trim().isEmpty) return null;
+                    final m = montantSaisi(v!);
+                    return m == null || m < 1000 || m > 1000000000 ? 'Entre 1 000 et 1 000 000 000 FCFA.' : null;
+                  },
+                ),
+              ),
+              vGap(AppSpace.l),
+              appLabel(_bloque ? 'Date de déblocage' : 'Date visée (facultative)'),
+              Container(
+                padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+                decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(16)),
+                child: Row(children: [
+                  const Icon(AppIcones.calendrier, color: AppColors.muted, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(_date == null ? 'Aucune date' : jourLisible(_date!),
+                        style: TextStyle(fontSize: 14.5, fontWeight: _date == null ? FontWeight.w400 : FontWeight.w600, color: _date == null ? AppColors.muted : AppColors.ink)),
                   ),
-                  ),
+                  if (_date != null && !_bloque)
+                    IconButton(tooltip: 'Retirer la date', onPressed: () => setState(() => _date = null), icon: const Icon(AppIcones.fermer, size: 18)),
+                  TextButton(onPressed: _choisirDate, child: Text(_date == null ? 'Choisir' : 'Changer')),
                 ]),
-            ),
-            appLabel(_bloque ? 'Date de déblocage' : 'Date visée (facultative)'),
-            appCard(
-              Row(children: [
-                const Icon(AppIcones.calendrier, color: AppColors.muted, size: 20),
-                const SizedBox(width: 10),
-                Expanded(child: Text(_date == null ? 'Aucune date' : jourLisible(_date!), style: const TextStyle(fontSize: 14))),
-                if (_date != null && !_bloque)
-                  IconButton(tooltip: 'Retirer la date', onPressed: () => setState(() => _date = null), icon: const Icon(AppIcones.fermer, size: 18)),
-                TextButton(onPressed: _choisirDate, child: Text(_date == null ? 'Choisir' : 'Changer')),
-              ]),
-              padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
-            ),
-            // Seul l'encadré du conseil suit la saisie de l'objectif (pas tout le formulaire).
-            ListenableBuilder(
-              listenable: _objectif,
-              builder: (context, _) {
-                final objectif = montantSaisi(_objectif.text);
-                final conseil = objectif == null || objectif < 1000 || _date == null
-                    ? null
-                    : epargneMensuelleConseillee(objectif, _date!, DateTime.now());
-                if (conseil == null) return const SizedBox.shrink();
-                return Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: appCard(
-                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Icon(AppIcones.conseil, color: AppColors.blue, size: 20),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text.rich(
-                          TextSpan(style: const TextStyle(fontSize: 13, color: AppColors.ink, height: 1.4), children: [
-                            const TextSpan(text: 'Soit environ '),
-                            TextSpan(text: '${fcfa(conseil)} par mois', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
-                            TextSpan(text: ' à mettre de côté d’ici le ${jourLisible(_date!)}.'),
-                          ]),
+              ),
+              // Seul l'encadré du conseil suit la saisie de l'objectif (pas tout le formulaire).
+              ListenableBuilder(
+                listenable: _objectif,
+                builder: (context, _) {
+                  final objectif = montantSaisi(_objectif.text);
+                  final conseil = objectif == null || objectif < 1000 || _date == null
+                      ? null
+                      : epargneMensuelleConseillee(objectif, _date!, DateTime.now());
+                  if (conseil == null) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.m),
+                    child: Container(
+                      padding: const EdgeInsets.all(AppSpace.m),
+                      decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(16)),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Icon(AppIcones.conseil, color: AppColors.blue, size: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(style: const TextStyle(fontSize: 13, color: AppColors.ink, height: 1.4), children: [
+                              const TextSpan(text: 'Soit environ '),
+                              TextSpan(text: '${fcfa(conseil)} par mois', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
+                              TextSpan(text: ' à mettre de côté d’ici le ${jourLisible(_date!)}.'),
+                            ]),
+                          ),
                         ),
-                      ),
-                    ]),
-                    color: AppColors.bleuClair,
-                  ),
-                );
-              },
-            ),
-            vGap(12),
+                      ]),
+                    ),
+                  );
+                },
+              ),
+            ]),
+            vGap(AppSpace.l),
             appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               MergeSemantics(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => setState(() => _bloque = !_bloque),
                   child: Row(children: [
+                    TuileIcone(icone: _bloque ? AppIcones.cadenas : AppIcones.debloque, couleur: _bloque ? AppColors.navy : AppColors.blue, taille: 36),
+                    const SizedBox(width: AppSpace.m),
                     const Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Bloquer jusqu’à la date', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-                        Text('Pour ne pas être tenté d’y toucher.', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+                        Text('Bloquer jusqu’à la date', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                        Text('Pour ne pas être tenté d’y toucher.', style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
                       ]),
                     ),
-                    Switch(value: _bloque, onChanged: (v) => setState(() => _bloque = v)),
+                    Switch(
+                      value: _bloque,
+                      activeThumbColor: Colors.white,
+                      activeTrackColor: AppColors.blue,
+                      onChanged: (v) => setState(() => _bloque = v),
+                    ),
                   ]),
                 ),
               ),
-              vGap(6),
-              Text(
-                _bloque
+              vGap(AppSpace.m),
+              NoteInfo(
+                icone: AppIcones.info,
+                texte: _bloque
                     ? 'Avant la date, un retrait reste possible mais il est différé de ${cond.delaiJours} jour${cond.delaiJours > 1 ? 's' : ''}'
                         '${cond.fraisPct > 0 ? ' et coûte ${pourcentage(cond.fraisPct)} du montant retiré' : ''}. '
                         'Le blocage et la date ne pourront plus être changés.'
                     : 'Sans blocage, vous pouvez retirer l’argent du coffre à tout moment, sans frais.',
-                style: const TextStyle(fontSize: 11, color: AppColors.muted),
               ),
             ])),
           ]),
@@ -219,4 +226,3 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
     );
   }
 }
-
