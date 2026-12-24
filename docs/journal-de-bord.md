@@ -2080,6 +2080,16 @@ Même dossier envoyé qu'avant (mêmes champs, mêmes contrôles, mêmes photos,
 - **Confidentialité** : la note sur l'usage des photos utilise le composant commun.
 - **Vérification** : 97 tests de l'application ; `parcours-app-mobile.mjs` conforme, de l'inscription à la validation du dossier dans le portail puis au niveau 2 affiché en direct (captures `app-02b-identite-informations`, `app-03-dossier-rempli`, `app-04-dossier-en-examen`, `app-05-niveau-2`).
 
+## Refonte de l'application : notifications (24/12/2026)
+
+Mêmes notifications, mêmes liens vers les écrans (invitation, tontine, collecte, sécurité), même « Tout marquer comme lu ».
+
+- **Liste regroupée par jour** comme l'historique (« AUJOURD'HUI », « HIER », date) : une carte par jour, une ligne par notification, séparées par un trait fin. Les groupes apparaissent l'un après l'autre.
+- **Ligne** : tuile d'icône à la couleur de la sorte de notification, titre, texte en gris, heure à droite (la date pour les plus anciennes).
+- **Non lues** : fond bleu clair, titre en gras, heure en bleu et point bleu ; leur nombre est rappelé en tête de liste. Le passage à « lue » se fait en fondu.
+- **Lecteur d'écran** : même annonce qu'avant (« Non lue. Titre. Texte… »).
+- **Vérification** : 97 tests de l'application (le test de la liste attend la fin de l'apparition) ; `parcours-notifications-app.mjs` et `parcours-notifications-collectes-securite.mjs` conformes (captures `notifications-app-02-liste`, `notif-collectes-01-liste-validateur`).
+
 ---
 
 ## Outils pour l'équipe technique

@@ -109,7 +109,8 @@ void main() {
     final suivi = NotificationsSuivi(source: flux.stream, marquer: (_) async {});
     flux.add([_n('a', 'TONTINE_DEMANDE'), _n('b', 'CAGNOTTE_VERSEE', lue: true)]);
     await tester.pumpWidget(_app(const NotificationsScreen(), suivi));
-    await tester.pump();
+    // Les groupes apparaissent en fondu : leur contenu n'est annoncé qu'une fois visibles.
+    await tester.pumpAndSettle();
     final carte = find.bySemanticsLabel(RegExp(r'^Non lue\. Titre a\. Corps a'));
     expect(carte, findsOneWidget);
     expect(tester.getSemantics(carte).flagsCollection.isButton, isTrue);

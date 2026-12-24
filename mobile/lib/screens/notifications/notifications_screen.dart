@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/mouvement.dart';
 import '../../models/notification.dart';
 import '../../services/client_service.dart';
 import '../../services/notifications.dart';
@@ -98,7 +99,7 @@ String quandLisible(DateTime? d, [DateTime? maintenant]) {
   return jourLisible(d);
 }
 
-/// Les notifications du client, des plus récentes aux plus anciennes [NOT-01].
+/// Les notifications du client, des plus récentes aux plus anciennes [NOT-01], regroupées par jour.
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
 
@@ -108,6 +109,18 @@ class NotificationsScreen extends StatelessWidget {
     final liste = suivi?.liste ?? const <NotificationClient>[];
     final nonLues = suivi?.nonLues ?? 0;
     final tontines = TontinesPortee.maybeOf(context);
+    final groupes = <(String, List<NotificationClient>)>[];
+    for (final n in liste) {
+      final jour = n.creeLe == null ? 'Plus tôt' : jourRelatif(n.creeLe!);
+      if (groupes.isEmpty || groupes.last.$1 != jour) groupes.add((jour, []));
+      groupes.last.$2.add(n);
+    }
+    void ouvrir(NotificationClient n) {
+      suivi?.marquerLues([n.id]);
+      final lien = n.lien;
+      if (lien != null) ouvrirLien(Navigator.of(context), lien, tontines);
+    }
+
     return AppScrollPage(
       title: 'Notifications',
       actions: [
@@ -123,21 +136,48 @@ class NotificationsScreen extends StatelessWidget {
             title: 'Aucune notification',
             message: 'Tontines, collectes, rappels de cotisation et alertes de sécurité : tout s’affichera ici.',
           ))
-        else
-          for (final n in liste)
-            CarteNotification(
-              notification: n,
-              onTap: () {
-                suivi?.marquerLues([n.id]);
-                final lien = n.lien;
-                if (lien != null) ouvrirLien(Navigator.of(context), lien, tontines);
-              },
+        else ...[
+          if (nonLues > 0)
+            Padding(
+              padding: const EdgeInsets.only(left: AppSpace.xs),
+              child: Text('$nonLues non lue${nonLues > 1 ? 's' : ''}',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.blue)),
             ),
+          for (final (i, (jour, notifications)) in groupes.indexed)
+            Apparition(
+              rang: i,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(AppSpace.xs, AppSpace.l, AppSpace.xs, AppSpace.s),
+                    child: Text(
+                      jour.toUpperCase(),
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .7, color: AppColors.muted),
+                    ),
+                  ),
+                  appCard(
+                    Column(
+                      children: [
+                        for (final (j, n) in notifications.indexed) ...[
+                          if (j > 0) const Divider(height: 1, color: AppColors.line),
+                          CarteNotification(notification: n, onTap: () => ouvrir(n)),
+                        ],
+                      ],
+                    ),
+                    padding: EdgeInsets.zero,
+                  ),
+                ],
+              ),
+            ),
+        ],
       ],
     );
   }
 }
 
+/// Une notification dans la liste : tuile d'icône à la couleur de sa sorte, titre, texte et heure ;
+/// fond bleu clair et point bleu tant qu'elle n'est pas lue.
 class CarteNotification extends StatelessWidget {
   final NotificationClient notification;
   final VoidCallback onTap;
@@ -148,52 +188,50 @@ class CarteNotification extends StatelessWidget {
     final n = notification;
     final (icone, couleur) = apparenceNotification(n.type);
     final quand = quandLisible(n.creeLe);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Semantics(
-        button: true,
-        label: '${n.lue ? '' : 'Non lue. '}${n.titre}. ${n.corps}${quand.isEmpty ? '' : ' $quand.'}',
-        onTap: onTap,
-        excludeSemantics: true,
-        child: Material(
-          color: n.lue ? Colors.white : AppColors.bleuClair,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: n.lue ? AppColors.line : AppColors.blue.withValues(alpha: .25)),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: n.lue ? couleur.withValues(alpha: .1) : Colors.white, borderRadius: BorderRadius.circular(13)),
-                  child: Icon(icone, color: couleur, size: 21),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      Expanded(
-                        child: Text(n.titre,
-                            style: TextStyle(fontSize: 14, color: AppColors.ink, fontWeight: n.lue ? FontWeight.w700 : FontWeight.w800)),
-                      ),
-                      if (!n.lue)
-                        Container(width: 9, height: 9, decoration: const BoxDecoration(color: AppColors.blue, shape: BoxShape.circle)),
-                    ]),
-                    vGap(3),
-                    Text(n.corps, style: const TextStyle(fontSize: 13, color: AppColors.ink)),
-                    if (quand.isNotEmpty) ...[
-                      vGap(4),
-                      Text(quand, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+    // Dans un groupe du jour, l'heure suffit ; plus ancien, la date.
+    final recent = n.creeLe != null && DateTime.now().difference(n.creeLe!).inDays < 2;
+    final heure = n.creeLe == null ? '' : (recent ? heureCourte(n.creeLe!) : quand);
+    return Semantics(
+      button: true,
+      label: '${n.lue ? '' : 'Non lue. '}${n.titre}. ${n.corps}${quand.isEmpty ? '' : ' $quand.'}',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: AnimatedContainer(
+        duration: Mouvement.moyen,
+        color: n.lue ? Colors.white : AppColors.bleuClair.withValues(alpha: .6),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(AppSpace.l, 14, AppSpace.l, 14),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              TuileIcone(icone: icone, couleur: couleur, fond: n.lue ? null : Colors.white, taille: 40),
+              const SizedBox(width: AppSpace.m),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(
+                      child: Text(n.titre,
+                          style: TextStyle(fontSize: 14.5, color: AppColors.ink, fontWeight: n.lue ? FontWeight.w600 : FontWeight.w800)),
+                    ),
+                    if (heure.isNotEmpty) ...[
+                      const SizedBox(width: AppSpace.s),
+                      Text(heure, style: TextStyle(fontSize: 12, color: n.lue ? AppColors.muted : AppColors.blue, fontWeight: n.lue ? FontWeight.w400 : FontWeight.w600)),
                     ],
                   ]),
-                ),
-              ]),
-            ),
+                  vGap(3),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: Text(n.corps, style: const TextStyle(fontSize: 13, color: AppColors.muted, height: 1.4))),
+                    if (!n.lue)
+                      Container(
+                        width: 9,
+                        height: 9,
+                        margin: const EdgeInsets.only(left: AppSpace.s, top: 5),
+                        decoration: const BoxDecoration(color: AppColors.blue, shape: BoxShape.circle),
+                      ),
+                  ]),
+                ]),
+              ),
+            ]),
           ),
         ),
       ),
