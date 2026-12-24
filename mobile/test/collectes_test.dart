@@ -109,7 +109,8 @@ void main() {
     await tester.pumpWidget(_app(CollecteDetailScreen(collecte: _collecte(role: 'VALIDATEUR', retraits: const [_retraitAValider], peutRetirer: false), actualiser: false)));
     await tester.pumpAndSettle();
     expect(find.text('Retrait à valider'), findsOneWidget);
-    expect(find.text('Location de la salle'), findsOneWidget);
+    // Dans la carte à valider et dans la liste des retraits.
+    expect(find.text('Location de la salle'), findsNWidgets(2));
     expect(find.text('Approuver'), findsOneWidget);
     expect(find.text('Refuser'), findsOneWidget);
     expect(find.text('Demander un retrait'), findsNothing);

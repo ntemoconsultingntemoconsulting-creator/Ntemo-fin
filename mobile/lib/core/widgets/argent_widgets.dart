@@ -40,7 +40,17 @@ class SaisieMontant extends StatelessWidget {
   /// Montant le plus élevé possible : les montants rapides au-dessus sont masqués, et une pastille
   /// « Tout » le propose (null : pas de limite connue, pas de « Tout »).
   final int? maxi;
-  const SaisieMontant({super.key, required this.controller, required this.libelle, required this.montants, this.champ, this.maxi});
+  /// Ce que le lecteur d'écran annonce pour le champ.
+  final String semantique;
+  const SaisieMontant({
+    super.key,
+    required this.controller,
+    required this.libelle,
+    required this.montants,
+    this.champ,
+    this.maxi,
+    this.semantique = 'Montant en FCFA',
+  });
 
   @override
   Widget build(BuildContext context) => appCard(
@@ -56,7 +66,7 @@ class SaisieMontant extends StatelessWidget {
             Flexible(
               child: IntrinsicWidth(
                 child: Semantics(
-                  label: 'Montant en FCFA',
+                  label: semantique,
                   child: TextField(
                     key: champ,
                     controller: controller,

@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/app_icones.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/argent_widgets.dart';
+import '../../core/widgets/mouvement.dart';
 import '../../models/collecte.dart';
 import '../../services/argent_client.dart';
 import '../../services/client_service.dart';
@@ -27,6 +30,8 @@ class _ContribuerScreenState extends State<ContribuerScreen> {
   bool _occupe = false;
   String? _erreur;
   String? _reference;
+  // Montant pour lequel [_reference] a été tirée : un autre montant, une autre contribution.
+  int? _montantReference;
 
   String get _codeSaisi => _code.text.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
   String get _titre => widget.collecte?.titre ?? _apercu?.titre ?? '';
@@ -68,6 +73,8 @@ class _ContribuerScreenState extends State<ContribuerScreen> {
     if (preuve == null || !mounted) return;
     setState(() => _occupe = true);
     // Même référence si l'on réessaie le même montant : jamais deux contributions pour un double appui.
+    if (_montantReference != m) _reference = null;
+    _montantReference = m;
     _reference ??= ClientService.instance.nouvelleReference();
     final argent = ArgentPortee.of(context);
     final nav = Navigator.of(context);
@@ -96,36 +103,60 @@ class _ContribuerScreenState extends State<ContribuerScreen> {
   Widget _saisieMontant() {
     final solde = ArgentPortee.of(context).compte?.solde;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      ExcludeSemantics(child: appLabel('Montant de votre contribution')),
-      Semantics(
-        label: 'Montant de votre contribution, en FCFA',
-        child: TextField(
-          controller: _montant,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
-          decoration: appInputDecoration('Ex. : 10000').copyWith(suffixText: 'FCFA'),
-          onChanged: (_) => setState(() => _reference = null),
-        ),
+      SaisieMontant(
+        controller: _montant,
+        libelle: 'Montant de votre contribution',
+        semantique: 'Montant de votre contribution, en FCFA',
+        montants: const [2000, 5000, 10000, 25000],
       ),
-      vGap(6),
-      Wrap(spacing: 8, children: [
-        for (final m in const [2000, 5000, 10000, 25000])
-          ActionChip(label: Text(fcfa(m)), onPressed: () => setState(() {
-                _montant.text = '$m';
-                _reference = null;
-              })),
-      ]),
-      if (solde != null) ...[vGap(6), Text('Disponible sur votre épargne : ${fcfa(solde)}', style: const TextStyle(fontSize: 11, color: AppColors.muted))],
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        value: _anonyme,
-        onChanged: (v) => setState(() => _anonyme = v),
-        activeThumbColor: AppColors.green,
-        title: const Text('Contribuer anonymement', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-        subtitle: const Text('Votre nom n’est pas montré aux autres membres (l’établissement le voit).', style: TextStyle(fontSize: 11)),
+      if (solde != null) ...[
+        vGap(AppSpace.s),
+        NoteInfo(icone: AppIcones.epargner, texte: 'Disponible sur votre épargne : ${fcfa(solde)}'),
+      ],
+      vGap(AppSpace.m),
+      appCard(
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _anonyme,
+          onChanged: (v) => setState(() => _anonyme = v),
+          activeThumbColor: AppColors.green,
+          secondary: const TuileIcone(icone: AppIcones.masquer, taille: 38),
+          title: const Text('Contribuer anonymement', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+          subtitle: const Text('Votre nom n’est pas montré aux autres membres (l’établissement le voit).', style: TextStyle(fontSize: 12)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: AppSpace.xs),
       ),
     ]);
   }
+
+  /// La collecte retrouvée avec le code, avant de contribuer.
+  Widget _apercuCarte(ApercuCollecte a) => appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          pastilleCollecte(a.categorie),
+          const SizedBox(width: AppSpace.m),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(a.titre, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.ink)),
+              Text('${categoriesCollecte[a.categorie] ?? a.categorie} · organisée par ${a.createurNom}',
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+            ]),
+          ),
+        ]),
+        if (a.description != null) ...[vGap(AppSpace.m), Text(a.description!, style: const TextStyle(fontSize: 13.5, color: AppColors.ink, height: 1.4))],
+        if (a.total != null && a.objectif != null) ...[
+          vGap(AppSpace.l),
+          BarreProgression(valeur: a.total! / a.objectif!, couleur: couleurCollecte(a.categorie)),
+        ],
+        const Divider(height: 26, color: AppColors.line),
+        if (a.total != null) infoRow('Déjà collecté', a.objectif != null ? '${fcfa(a.total!)} sur ${fcfa(a.objectif!)}' : fcfa(a.total!)),
+        if (a.total == null && a.objectif != null) infoRow('Objectif', fcfa(a.objectif!)),
+        if (a.dateCloture != null) infoRow('Clôture', jourLisible(a.dateCloture!)),
+        infoRow('Trésorier', a.tresorier),
+        if (!a.ouverte) ...[
+          vGap(AppSpace.s),
+          const Text('Cette collecte ne reçoit plus de contributions.', style: TextStyle(fontSize: 13, color: AppColors.rouge, fontWeight: FontWeight.w700)),
+        ],
+      ]));
 
   @override
   Widget build(BuildContext context) {
@@ -144,62 +175,52 @@ class _ContribuerScreenState extends State<ContribuerScreen> {
       ]),
       children: [
         if (avecCode) ...[
-          MergeSemantics(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              appLabel('Code de la collecte'),
-              TextField(
-                controller: _code,
-                textCapitalization: TextCapitalization.characters,
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9 -]')), LengthLimitingTextInputFormatter(10)],
-                decoration: appInputDecoration('Ex. : K7MP2QXA'),
-                style: const TextStyle(letterSpacing: 2, fontWeight: FontWeight.w700),
-                onChanged: (_) {
-                  if (_apercu != null) setState(() => _apercu = null);
-                },
-                onSubmitted: (_) => _chercher(),
-              ),
-            ]),
-          ),
-          vGap(4),
-          const Text('Demandez ce code à la personne qui organise la collecte.', style: TextStyle(fontSize: 11, color: AppColors.muted)),
-          vGap(14),
-        ],
-        if (a != null)
           appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              pastilleCollecte(a.categorie),
-              const SizedBox(width: 12),
+            const Row(children: [
+              TuileIcone(icone: AppIcones.cle, taille: 38),
+              SizedBox(width: AppSpace.m),
               Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(a.titre, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.ink)),
-                  Text('${categoriesCollecte[a.categorie] ?? a.categorie} · organisée par ${a.createurNom}',
-                      style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-                ]),
+                child: Text('Le code reçu de la personne qui organise la collecte.',
+                    style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.4)),
               ),
             ]),
-            if (a.description != null) ...[vGap(6), Text(a.description!, style: const TextStyle(fontSize: 12))],
-            const Divider(height: 22),
-            if (a.total != null) infoRow('Déjà collecté', a.objectif != null ? '${fcfa(a.total!)} sur ${fcfa(a.objectif!)}' : fcfa(a.total!)),
-            if (a.total == null && a.objectif != null) infoRow('Objectif', fcfa(a.objectif!)),
-            if (a.dateCloture != null) infoRow('Clôture', jourLisible(a.dateCloture!)),
-            infoRow('Trésorier', a.tresorier),
-            if (!a.ouverte) ...[
-              vGap(8),
-              const Text('Cette collecte ne reçoit plus de contributions.', style: TextStyle(fontSize: 12, color: AppColors.rouge, fontWeight: FontWeight.w700)),
-            ],
-          ])),
-        if (widget.collecte != null)
-          appCard(Row(children: [
-            pastilleCollecte(widget.collecte!.categorie),
-            const SizedBox(width: 12),
-            Expanded(
+            vGap(AppSpace.l),
+            MergeSemantics(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Pour la collecte', style: TextStyle(fontSize: 12, color: AppColors.muted)),
-                Text(widget.collecte!.titre, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                appLabel('Code de la collecte'),
+                TextField(
+                  controller: _code,
+                  textCapitalization: TextCapitalization.characters,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9 -]')),
+                    LengthLimitingTextInputFormatter(10),
+                    TextInputFormatter.withFunction((_, v) => v.copyWith(text: v.text.toUpperCase())),
+                  ],
+                  decoration: appInputDecoration('Ex. : K7MP2QXA'),
+                  style: const TextStyle(fontSize: 20, letterSpacing: 4, fontWeight: FontWeight.w800, color: AppColors.navy),
+                  onChanged: (_) {
+                    if (_apercu != null) setState(() => _apercu = null);
+                  },
+                  onSubmitted: (_) => _chercher(),
+                ),
               ]),
             ),
           ])),
-        if (pret) ...[vGap(14), _saisieMontant()],
+          vGap(AppSpace.l),
+        ],
+        if (a != null) Apparition(child: _apercuCarte(a)),
+        if (widget.collecte != null)
+          appCard(Row(children: [
+            pastilleCollecte(widget.collecte!.categorie),
+            const SizedBox(width: AppSpace.m),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Pour la collecte', style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                Text(widget.collecte!.titre, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink)),
+              ]),
+            ),
+          ])),
+        if (pret) ...[vGap(AppSpace.l), _saisieMontant()],
       ],
     );
   }

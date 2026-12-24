@@ -2020,6 +2020,18 @@ Mêmes règles qu'avant (cotisation, garantie, prélèvement automatique, exclus
   - bandeaux d'information plus lisibles ; boutons Garder / Exclure et Refuser / Accepter à taille de bouton secondaire.
 - **Vérification** : 97 tests de l'application ; `parcours-tontines-app.mjs`, `parcours-exclusion-app.mjs`, `parcours-invitations-app.mjs`, `parcours-notifications-app.mjs`, `parcours-app-mobile.mjs` et `parcours-collectes-app.mjs` conformes (captures `tontines-app-*`, `exclusion-*`, `invitations-app-*`).
 
+## Refonte de l'application : Collectes (24/12/2026)
+
+Mêmes règles qu'avant (validateur, commission, retrait maximum, double approbation, clôture) ; mêmes libellés pour les actions.
+
+- **Composant partagé** : la carte d'action des Tontines devient `CarteAction` (`app_widgets.dart`), utilisée par les Tontines et les Collectes. `SaisieMontant` reçoit le texte lu par le lecteur d'écran (`semantique`).
+- **Liste** (`PageOnglet`) : carte « Mes dons » rose avec montant animé ; deux actions en cartes, « Contribuer avec un code » et « Créer une collecte » ; retraits à valider dans un encadré ; une carte par collecte (titre complet, catégorie et état en pastille, montant collecté en grand, barre d'avancement animée).
+- **Fiche d'une collecte** : en-tête à la couleur de la catégorie, avec barre animée ; message de réussite sur fond vert ; code à partager avec bouton « Copier » ; retrait à valider dans une carte bordée de bleu ; carte « Gestion de la collecte » ; retraits avec une icône par état ; contributions avec initiale ; « Clore la collecte » en rouge.
+- **Contribuer** : code saisi en grand, mis en majuscules pendant la saisie ; aperçu de la collecte avec barre d'avancement ; montant en grand avec montants rapides ; option anonyme en carte. La référence de la contribution reste la même tant que le montant ne change pas (pas de double contribution si l'on réessaie).
+- **Demander un retrait** : récapitulatif (disponible, commission, retrait maximum) ; montant en grand avec la pastille « Tout » (le retrait maximum) ; commission prélevée en note ; même règle de référence.
+- **Nouvelle collecte** : catégories en pastilles avec icône, pleines de leur couleur une fois choisies ; aides en notes ; option « Montrer le total » en carte.
+- **Vérification** : 97 tests de l'application ; `parcours-collectes-app.mjs`, `parcours-notifications-collectes-securite.mjs`, `parcours-tontines-app.mjs` et `parcours-app-mobile.mjs` conformes (captures `collectes-app-*`, `notif-collectes-*`).
+
 ---
 
 ## Outils pour l'équipe technique

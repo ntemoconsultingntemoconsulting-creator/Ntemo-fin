@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/argent_widgets.dart';
 import '../../models/collecte.dart';
 import '../../services/client_service.dart';
 import '../../services/regles.dart';
@@ -84,6 +85,42 @@ class _NouvelleCollecteScreenState extends State<NouvelleCollecteScreen> {
     }
   }
 
+  /// Catégorie : pastille arrondie avec l'icône, pleine de sa couleur quand elle est choisie.
+  Widget _puceCategorie(String cle, String libelle) {
+    final choisi = _categorie == cle;
+    final teinte = couleurCollecte(cle);
+    return Semantics(
+      button: true,
+      selected: choisi,
+      label: libelle,
+      excludeSemantics: true,
+      onTap: () => setState(() => _categorie = cle),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        decoration: BoxDecoration(
+          color: choisi ? teinte : Colors.white,
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(color: choisi ? teinte : AppColors.line),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: () => setState(() => _categorie = cle),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 9, 16, 9),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(iconeCollecte(cle), size: 18, color: choisi ? Colors.white : teinte),
+                const SizedBox(width: 6),
+                Text(libelle, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: choisi ? Colors.white : AppColors.ink)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AppScrollPage(
         title: 'Nouvelle collecte',
@@ -99,23 +136,10 @@ class _NouvelleCollecteScreenState extends State<NouvelleCollecteScreen> {
               appTextField('Titre', controller: _titre, hint: 'Ex. : Mariage de Grâce et Paul', maxLength: 60, capitalization: TextCapitalization.sentences,
                   validator: (v) => (v ?? '').trim().length < 3 ? 'Le titre compte au moins 3 caractères.' : null),
               appLabel('Pour quelle occasion ?'),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final e in categoriesCollecte.entries)
-                  ChoiceChip(
-                    avatar: Icon(iconeCollecte(e.key), size: 16, color: couleurCollecte(e.key)),
-                    label: Text(e.value),
-                    showCheckmark: false,
-                    selectedColor: couleurCollecte(e.key).withValues(alpha: .12),
-                    side: BorderSide(color: _categorie == e.key ? couleurCollecte(e.key) : AppColors.line),
-                    labelStyle: TextStyle(
-                      color: _categorie == e.key ? couleurCollecte(e.key) : AppColors.ink,
-                      fontWeight: _categorie == e.key ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                    selected: _categorie == e.key,
-                    onSelected: (_) => setState(() => _categorie = e.key),
-                  ),
+              Wrap(spacing: AppSpace.s, runSpacing: AppSpace.s, children: [
+                for (final e in categoriesCollecte.entries) _puceCategorie(e.key, e.value),
               ]),
-              vGap(12),
+              vGap(AppSpace.l),
               appTextField('Description (facultatif)', controller: _description, maxLength: 300, capitalization: TextCapitalization.sentences),
               appTextField('Objectif en FCFA (facultatif)', controller: _objectif, type: TextInputType.number, hint: 'Ex. : 500000', maxLength: 10,
                   validator: (v) {
@@ -134,9 +158,9 @@ class _NouvelleCollecteScreenState extends State<NouvelleCollecteScreen> {
                 ),
                 if (_cloture != null) IconButton(tooltip: 'Sans date de clôture', onPressed: () => setState(() => _cloture = null), icon: const Icon(AppIcones.fermer)),
               ]),
-              vGap(4),
-              const Text('Sans date, la collecte reste ouverte jusqu’à ce que vous la cloriez.', style: TextStyle(fontSize: 11, color: AppColors.muted)),
-              vGap(16),
+              vGap(AppSpace.s),
+              const NoteInfo(icone: AppIcones.info, texte: 'Sans date, la collecte reste ouverte jusqu’à ce que vous la cloriez.'),
+              vGap(AppSpace.l),
               ExcludeSemantics(child: appLabel('Numéro du validateur')),
               // Pas de MergeSemantics ici : le préfixe +242 a son propre nœud, qui ne se fusionne pas.
               Semantics(
@@ -149,28 +173,33 @@ class _NouvelleCollecteScreenState extends State<NouvelleCollecteScreen> {
                   validator: (_) => _numeroValidateur == null ? 'Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).' : null,
                 ),
               ),
-              vGap(4),
-              const Text(
-                'Un proche de confiance, client vérifié de votre établissement. Chaque retrait que vous demanderez devra être approuvé par lui.',
-                style: TextStyle(fontSize: 11, color: AppColors.muted),
+              vGap(AppSpace.s),
+              const NoteInfo(
+                icone: AppIcones.securite,
+                texte: 'Un proche de confiance, client vérifié de votre établissement. Chaque retrait que vous demanderez devra être approuvé par lui.',
               ),
-              vGap(8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _afficherMontants,
-                onChanged: (v) => setState(() => _afficherMontants = v),
-                activeThumbColor: AppColors.green,
-                title: const Text('Montrer le total aux contributeurs', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                subtitle: const Text('Sinon, chacun ne voit que ce qu’il a donné. Vous et le validateur voyez toujours tout.', style: TextStyle(fontSize: 11)),
+              vGap(AppSpace.l),
+              appCard(
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _afficherMontants,
+                  onChanged: (v) => setState(() => _afficherMontants = v),
+                  activeThumbColor: AppColors.green,
+                  secondary: const TuileIcone(icone: AppIcones.voir, taille: 38),
+                  title: const Text('Montrer le total aux contributeurs', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Sinon, chacun ne voit que ce qu’il a donné. Vous et le validateur voyez toujours tout.', style: TextStyle(fontSize: 12)),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: AppSpace.xs),
               ),
             ]),
           ),
-          appCard(const Text(
-            'Les contributions arrivent sur un compte propre à la collecte, dans votre établissement. '
-            'Les retraits vont sur votre épargne, après l’accord du validateur (et de l’établissement pour les gros montants). '
-            'L’établissement prélève une commission sur chaque retrait.',
-            style: TextStyle(fontSize: 12, color: AppColors.muted),
-          ), color: AppColors.bleuClair),
+          vGap(AppSpace.l),
+          const EncadreInfo(
+            icone: AppIcones.info,
+            texte: 'Les contributions arrivent sur un compte propre à la collecte, dans votre établissement. '
+                'Les retraits vont sur votre épargne, après l’accord du validateur (et de l’établissement pour les gros montants). '
+                'L’établissement prélève une commission sur chaque retrait.',
+          ),
         ],
       );
 }

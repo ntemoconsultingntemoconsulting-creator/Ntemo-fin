@@ -82,10 +82,10 @@ class _TontineScreenState extends State<TontineScreen> {
           vGap(AppSpace.l),
         ],
         bloc(Row(children: [
-          Expanded(child: _Action(icone: AppIcones.cle, libelle: 'Rejoindre avec un code', onTap: () => ouvrir(const RejoindreTontineScreen()))),
+          Expanded(child: CarteAction(icone: AppIcones.cle, libelle: 'Rejoindre avec un code', onTap: () => ouvrir(const RejoindreTontineScreen()))),
           if (d.peutCreer) ...[
             const SizedBox(width: AppSpace.m),
-            Expanded(child: _Action(icone: AppIcones.ajouter, libelle: 'Créer une tontine', principal: true, onTap: () => ouvrir(const NouvelleTontineScreen()))),
+            Expanded(child: CarteAction(icone: AppIcones.ajouter, libelle: 'Créer une tontine', principal: true, onTap: () => ouvrir(const NouvelleTontineScreen()))),
           ],
         ])),
         if (d.invitations.isNotEmpty) ...[
@@ -115,56 +115,6 @@ class _TontineScreenState extends State<TontineScreen> {
       ],
     );
   }
-}
-
-/// Action rapide de la liste : tuile d'icône et libellé, dans une carte (pleine pour l'action principale).
-class _Action extends StatelessWidget {
-  final IconData icone;
-  final String libelle;
-  final bool principal;
-  final VoidCallback onTap;
-  const _Action({required this.icone, required this.libelle, required this.onTap, this.principal = false});
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: libelle,
-    excludeSemantics: true,
-    onTap: onTap,
-    child: Pression(
-      onTap: onTap,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: principal ? const [BoxShadow(color: Color(0x401554C0), blurRadius: 18, offset: Offset(0, 8))] : AppOmbres.legere,
-        ),
-        child: Material(
-          color: principal ? AppColors.blue : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(children: [
-                TuileIcone(
-                  icone: icone,
-                  taille: 38,
-                  couleur: principal ? Colors.white : AppColors.blue,
-                  fond: principal ? Colors.white.withValues(alpha: .18) : AppColors.bleuClair,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(libelle,
-                      style: TextStyle(fontSize: 13.5, height: 1.25, fontWeight: FontWeight.w700, color: principal ? Colors.white : AppColors.ink)),
-                ),
-              ]),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 /// En-tête de la liste : la cotisation la plus urgente, sinon le nombre de tontines.

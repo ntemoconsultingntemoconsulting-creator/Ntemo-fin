@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/app_icones.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/argent_widgets.dart';
 import '../../models/collecte.dart';
 import '../../services/client_service.dart';
 import '../../services/regles.dart';
@@ -23,6 +24,17 @@ class _DemandeRetraitScreenState extends State<DemandeRetraitScreen> {
   bool _occupe = false;
   String? _erreur;
   String? _reference;
+  // Montant pour lequel [_reference] a été tirée : un autre montant, une autre demande.
+  int? _montantReference;
+
+  @override
+  void initState() {
+    super.initState();
+    // La commission affichée suit la saisie.
+    _montant.addListener(_surSaisie);
+  }
+
+  void _surSaisie() => setState(() {});
 
   @override
   void dispose() {
@@ -52,6 +64,8 @@ class _DemandeRetraitScreenState extends State<DemandeRetraitScreen> {
     final preuve = await demanderPin(context, titre: 'Retrait de ${fcfa(m)}', detail: 'Saisissez votre code PIN pour envoyer la demande au validateur.');
     if (preuve == null || !mounted) return;
     setState(() => _occupe = true);
+    if (_montantReference != m) _reference = null;
+    _montantReference = m;
     _reference ??= ClientService.instance.nouvelleReference();
     final nav = Navigator.of(context);
     try {
@@ -82,35 +96,33 @@ class _DemandeRetraitScreenState extends State<DemandeRetraitScreen> {
         appButton(_occupe ? 'Envoi…' : 'Envoyer au validateur', onPressed: _occupe ? null : _demander),
       ]),
       children: [
-        appCard(Column(children: [
-          infoRow('Disponible dans la collecte', fcfa(_c.solde ?? 0)),
-          infoRow('Retrait maximum', fcfa(_maximum)),
-          infoRow('Commission de l’établissement', pourcentage(_c.tauxCommission.toDouble())),
-        ])),
-        vGap(14),
-        ExcludeSemantics(child: appLabel('Montant versé sur votre épargne')),
-        Semantics(
-          label: 'Montant versé sur votre épargne, en FCFA',
-          child: TextField(
-            controller: _montant,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
-            decoration: appInputDecoration('Ex. : 100000').copyWith(suffixText: 'FCFA'),
-            onChanged: (_) => setState(() => _reference = null),
-          ),
+        CarteRecapitulatif(lignes: [
+          ligneRecap('Disponible dans la collecte', fcfa(_c.solde ?? 0)),
+          ligneRecap('Commission de l’établissement', pourcentage(_c.tauxCommission.toDouble())),
+          ligneRecap('Retrait maximum', fcfa(_maximum), total: true),
+        ]),
+        vGap(AppSpace.l),
+        SaisieMontant(
+          controller: _montant,
+          libelle: 'Montant versé sur votre épargne',
+          semantique: 'Montant versé sur votre épargne, en FCFA',
+          montants: const [10000, 25000, 50000, 100000],
+          maxi: _maximum,
         ),
         if (commission != null) ...[
-          vGap(6),
-          Text('Prélevé sur la collecte : ${fcfa(m! + commission)} (dont ${fcfa(commission)} de commission).',
-              style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+          vGap(AppSpace.s),
+          NoteInfo(
+            icone: AppIcones.info,
+            texte: 'Prélevé sur la collecte : ${fcfa(m! + commission)} (dont ${fcfa(commission)} de commission).',
+          ),
         ],
-        vGap(12),
+        vGap(AppSpace.l),
         appTextField('Motif', controller: _motif, hint: 'Ex. : Location de la salle', maxLength: 120, capitalization: TextCapitalization.sentences),
-        appCard(Text(
-          '${_c.validateur} doit approuver ce retrait. Pour un gros montant, l’établissement l’approuve aussi. '
-          'L’argent arrive ensuite sur votre épargne.',
-          style: const TextStyle(fontSize: 12, color: AppColors.muted),
-        ), color: AppColors.bleuClair),
+        EncadreInfo(
+          icone: AppIcones.inscription,
+          texte: '${_c.validateur} doit approuver ce retrait. Pour un gros montant, l’établissement l’approuve aussi. '
+              'L’argent arrive ensuite sur votre épargne.',
+        ),
       ],
     );
   }
