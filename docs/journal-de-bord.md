@@ -2041,6 +2041,17 @@ Mêmes actions qu'avant ; la logique du code PIN, de l'empreinte, des appareils 
 - **Sécurité du compte** : en-tête vert « Compte protégé » ; méthodes (empreinte avec interrupteur, code PIN, mot de passe ou Google), appareils connectés avec « Déconnecter » en rouge, dernières connexions (alertes en rouge), conseil en note. « Changer mon mot de passe » utilise la même barre de titre que les autres pages.
 - **Vérification** : 97 tests de l'application ; `visite-app.mjs`, `parcours-notifications-collectes-securite.mjs`, `parcours-connexion-mobile.mjs`, `parcours-app-mobile.mjs` et `parcours-collectes-app.mjs` conformes (captures `visite-05-profil`, `visite-10-securite`).
 
+## Refonte de l'application : entrée dans l'application (24/12/2026)
+
+Les écrans d'entrée (présentation, création du compte, connexion, mot de passe oublié) suivaient déjà les maquettes validées le 09/12/2026, avec leur propre style (en-tête bleu ondulé, titre bleu et vert). Ils ne sont donc pas refaits : seuls leurs défauts visibles sont corrigés.
+
+- **Présentation** :
+  - photos à coins arrondis ;
+  - illustration et texte regroupés au centre de l'écran (plus de grand vide entre les deux) ;
+  - dans les cartes d'exemple, le pourcentage passe sur la ligne du titre, et les montants tiennent sur une ligne.
+- **Erreur de compte** (compte inachevé, lecture impossible) : grande tuile d'icône, titre, explication et bouton « Se déconnecter » aux composants communs.
+- **Vérification** : 97 tests de l'application ; `parcours-app-mobile.mjs` (création du compte) et `parcours-connexion-mobile.mjs` conformes. Les trois pages de présentation ont été vérifiées sur grand et petit écran.
+
 ---
 
 ## Outils pour l'équipe technique

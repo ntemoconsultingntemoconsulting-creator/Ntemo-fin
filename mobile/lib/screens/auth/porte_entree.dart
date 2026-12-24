@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/marque.dart';
 import '../../navigation/main_navigation.dart';
 import '../../services/client_service.dart';
@@ -49,17 +50,22 @@ class _Erreur extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              const Icon(AppIcones.horsLigne, size: 48, color: AppColors.muted),
-              const SizedBox(height: 12),
-              Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
-              Text(detail, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
-              const SizedBox(height: 16),
-              OutlinedButton(onPressed: ClientService.instance.deconnecter, child: const Text('Se déconnecter')),
-            ]),
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpace.xl),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const TuileIcone(icone: AppIcones.horsLigne, couleur: AppColors.muted, fond: Colors.white, taille: 72),
+                  vGap(AppSpace.l),
+                  Text(message, textAlign: TextAlign.center, style: AppTexte.titreSection),
+                  vGap(AppSpace.s),
+                  Text(detail, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, fontSize: 13.5, height: 1.45)),
+                  vGap(AppSpace.xl),
+                  appButtonContour('Se déconnecter', icone: AppIcones.deconnexion, onPressed: ClientService.instance.deconnecter),
+                ]),
+              ),
+            ),
           ),
         ),
       );

@@ -230,11 +230,13 @@ class _Page extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 24),
+    // L'illustration et le texte forment un bloc centré : pas de grand vide entre les deux.
     child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
         SizedBox(height: compact ? 8 : 16),
-        // L'illustration prend la place qui reste ; elle se réduit sur un petit écran.
-        Expanded(child: FittedBox(child: illustration)),
+        // L'illustration prend au plus la place qui reste ; elle se réduit sur un petit écran.
+        Flexible(child: FittedBox(child: illustration)),
         SizedBox(height: compact ? 10 : 18),
         _Apparition(
           actif: actif,
@@ -381,7 +383,8 @@ class _Illustration extends StatelessWidget {
             width: 220,
             // Le fondu vers le blanc (bords droit et bas) est intégré à l'image.
             // La photo avance doucement pendant que la page est affichée.
-            child: ClipRect(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(26),
               child: AnimatedScale(
                 scale: actif ? 1.06 : 1,
                 duration: Duration(milliseconds: actif ? 5000 : 300),
@@ -476,13 +479,17 @@ class _CarteObjectif extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(titre, style: _gras),
-                  Text(montant, style: _gras.copyWith(fontSize: 10)),
-                  Text('sur $objectif', style: _petit),
+                  Row(
+                    children: [
+                      Expanded(child: Text(titre, style: _gras)),
+                      _Badge('${(part * 100).round()} %'),
+                    ],
+                  ),
+                  Text(montant, style: _gras.copyWith(fontSize: 10), maxLines: 1, softWrap: false),
+                  Text('sur $objectif', style: _petit, maxLines: 1, softWrap: false),
                 ],
               ),
             ),
-            _Badge('${(part * 100).round()} %'),
           ],
         ),
         const SizedBox(height: 6),
