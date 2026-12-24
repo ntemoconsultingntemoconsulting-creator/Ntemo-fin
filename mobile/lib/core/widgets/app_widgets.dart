@@ -676,3 +676,101 @@ class CarteAction extends StatelessWidget {
     ),
   );
 }
+
+/// Ligne d'un menu (Profil, Sécurité…) : tuile d'icône, titre, précision facultative et flèche
+/// (ou un élément à droite, ex. un interrupteur). Annoncée comme un bouton avec une phrase complète.
+class LigneMenu extends StatelessWidget {
+  final IconData icone;
+  final String titre;
+  final String? detail;
+  /// Précision à faire remarquer (action attendue) : en orange.
+  final bool alerte;
+  final Color couleur;
+  final VoidCallback? onTap;
+  final Widget? droite;
+  const LigneMenu({
+    super.key,
+    required this.icone,
+    required this.titre,
+    this.detail,
+    this.alerte = false,
+    this.couleur = AppColors.blue,
+    this.onTap,
+    this.droite,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final contenu = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: 13),
+      child: Row(
+        children: [
+          TuileIcone(icone: icone, couleur: couleur, taille: 38),
+          const SizedBox(width: AppSpace.m),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(titre, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.ink)),
+                if (detail != null) ...[
+                  const SizedBox(height: 2),
+                  Text(detail!, style: TextStyle(fontSize: 12.5, color: alerte ? const Color(0xFFB26A00) : AppColors.muted)),
+                ],
+              ],
+            ),
+          ),
+          droite ?? (onTap != null ? const Icon(AppIcones.suivant, color: AppColors.muted, size: 18) : const SizedBox.shrink()),
+        ],
+      ),
+    );
+    if (onTap == null) return contenu;
+    return Semantics(
+      button: true,
+      label: detail == null ? titre : '$titre. $detail',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: InkWell(onTap: onTap, child: contenu),
+    );
+  }
+}
+
+/// Groupe de lignes de menu dans une carte, séparées par un trait fin.
+class GroupeMenu extends StatelessWidget {
+  final List<Widget> lignes;
+  const GroupeMenu({super.key, required this.lignes});
+
+  @override
+  Widget build(BuildContext context) => appCard(
+    Column(
+      children: [
+        for (final (i, l) in lignes.indexed) ...[
+          if (i > 0) const Divider(height: 1, indent: 66, endIndent: AppSpace.l, color: AppColors.line),
+          l,
+        ],
+      ],
+    ),
+    padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
+  );
+}
+
+/// Message de réussite après une action (annoncé par le lecteur d'écran) : fond vert clair.
+class BandeauSucces extends StatelessWidget {
+  final String texte;
+  const BandeauSucces({super.key, required this.texte});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Container(
+      padding: const EdgeInsets.all(AppSpace.m),
+      decoration: BoxDecoration(color: AppColors.vertClair, borderRadius: BorderRadius.circular(18)),
+      child: Row(
+        children: [
+          const TuileIcone(icone: AppIcones.succes, couleur: AppColors.green, fond: Colors.white, taille: 34),
+          const SizedBox(width: AppSpace.m),
+          Expanded(child: Text(texte, style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w700, fontSize: 13.5))),
+        ],
+      ),
+    ),
+  );
+}

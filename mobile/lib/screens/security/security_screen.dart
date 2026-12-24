@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/argent_widgets.dart';
+import '../../core/widgets/mouvement.dart';
 import '../../core/widgets/champ_mot_de_passe.dart';
 import '../../models/securite.dart';
 import '../../services/client_service.dart';
@@ -98,71 +100,53 @@ class _SecurityScreenState extends State<SecurityScreen> {
       ]);
     }
     final biometrie = v?.biometriePrete ?? s.etat.biometrie;
+    final google = SessionClient.of(context).fiche.google;
     return AppScrollPage(
       title: 'Sécurité du compte',
       onRefresh: _charger,
       children: [
-        CarteDegrade(
-          couleurs: const [Color(0xFF0B5E1F), AppColors.green, Color(0xFF2E9E3A)],
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(14)),
-              child: const Icon(AppIcones.identite, color: Colors.white, size: 24),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Compte protégé', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
-                vGap(4),
-                Text(
-                  'Code PIN à ${s.etat.pinLongueur ?? 4} chiffres${biometrie ? ' et empreinte' : ''}. '
-                  'Demandé à l’ouverture, après 5 minutes d’inactivité et avant chaque retrait ou paiement.',
-                  style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.35),
-                ),
-              ]),
-            ),
-          ]),
-        ),
-        vGap(),
-        if (_succes != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Semantics(
-              liveRegion: true,
-              child: appCard(
-                Row(children: [
-                  const Icon(AppIcones.succes, color: AppColors.green, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(_succes!, style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w700, fontSize: 13))),
+        Apparition(
+          child: CarteDegrade(
+            couleurs: degradeDe(AppColors.green),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              TuileIcone(icone: AppIcones.securite, couleur: Colors.white, fond: Colors.white.withValues(alpha: .18), taille: 46),
+              const SizedBox(width: AppSpace.m),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Compte protégé', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                  vGap(AppSpace.xs),
+                  Text(
+                    'Code PIN à ${s.etat.pinLongueur ?? 4} chiffres${biometrie ? ' et empreinte' : ''}. '
+                    'Demandé à l’ouverture, après 5 minutes d’inactivité et avant chaque retrait ou paiement.',
+                    style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4),
+                  ),
                 ]),
-                color: AppColors.vertClair,
+              ),
+            ]),
+          ),
+        ),
+        vGap(AppSpace.l),
+        if (_succes != null) Padding(padding: const EdgeInsets.only(bottom: AppSpace.m), child: BandeauSucces(texte: _succes!)),
+        appErreur(_erreur),
+        sectionTitle('Méthodes de sécurité'),
+        GroupeMenu(lignes: [
+          MergeSemantics(
+            child: LigneMenu(
+              icone: AppIcones.empreinte,
+              titre: 'Empreinte ou visage',
+              detail: v?.biometrieMaterielle == true ? 'Pour ouvrir l’application sur cet appareil' : 'Non disponible sur cet appareil',
+              droite: Switch(
+                value: biometrie,
+                onChanged: _occupe || v == null || !v.biometrieMaterielle ? null : (x) => _basculerBiometrie(v, x),
+                activeThumbColor: Colors.white,
+                activeTrackColor: AppColors.green,
               ),
             ),
           ),
-        appErreur(_erreur),
-        sectionTitle('Méthodes de sécurité'),
-        appCard(Column(children: [
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            secondary: const Icon(AppIcones.empreinte, color: AppColors.navy),
-            value: biometrie,
-            onChanged: _occupe || v == null || !v.biometrieMaterielle ? null : (x) => _basculerBiometrie(v, x),
-            activeThumbColor: AppColors.green,
-            title: const Text('Empreinte ou visage', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-            subtitle: Text(
-              v?.biometrieMaterielle == true ? 'Pour ouvrir l’application sur cet appareil' : 'Non disponible sur cet appareil',
-              style: const TextStyle(fontSize: 11),
-            ),
-          ),
-          const Divider(color: AppColors.line),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(AppIcones.pin, color: AppColors.navy),
-            title: const Text('Changer mon code PIN', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-            subtitle: const Text('Ancien code, puis le nouveau', style: TextStyle(fontSize: 11)),
-            trailing: const Icon(AppIcones.suivant),
+          LigneMenu(
+            icone: AppIcones.pin,
+            titre: 'Changer mon code PIN',
+            detail: 'Ancien code, puis le nouveau',
             onTap: _occupe || v == null
                 ? null
                 : () async {
@@ -173,21 +157,17 @@ class _SecurityScreenState extends State<SecurityScreen> {
                     }
                   },
           ),
-          const Divider(color: AppColors.line),
-          if (SessionClient.of(context).fiche.google)
-            const ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(AppIcones.compte, color: AppColors.navy),
-              title: Text('Connexion avec Google', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              subtitle: Text('Votre mot de passe est celui de votre compte Google.', style: TextStyle(fontSize: 11)),
+          if (google)
+            const LigneMenu(
+              icone: AppIcones.compte,
+              titre: 'Connexion avec Google',
+              detail: 'Votre mot de passe est celui de votre compte Google.',
             )
           else
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(AppIcones.cle, color: AppColors.navy),
-              title: const Text('Changer mon mot de passe', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              subtitle: const Text('Pour vous connecter avec votre numéro', style: TextStyle(fontSize: 11)),
-              trailing: const Icon(AppIcones.suivant),
+            LigneMenu(
+              icone: AppIcones.cle,
+              titre: 'Changer mon mot de passe',
+              detail: 'Pour vous connecter avec votre numéro',
               onTap: _occupe
                   ? null
                   : () async {
@@ -195,45 +175,41 @@ class _SecurityScreenState extends State<SecurityScreen> {
                       if (ok == true && mounted) setState(() => _succes = 'Mot de passe modifié.');
                     },
             ),
-        ])),
+        ]),
         sectionTitle('Appareils connectés'),
-        appCard(Column(children: [
-          for (final (i, a) in s.appareils.indexed) ...[
-            if (i > 0) const Divider(color: AppColors.line),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(a.plateforme == 'web' ? AppIcones.ordinateur : AppIcones.telephone, color: AppColors.navy),
-              title: Text(a.actuel ? '${a.nom} (cet appareil)' : a.nom, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              subtitle: Text(a.deconnecte ? 'Déconnecté' : 'Dernière utilisation : ${_quand(a.dernierLe)}', style: const TextStyle(fontSize: 11)),
-              trailing: a.actuel || a.deconnecte
+        GroupeMenu(lignes: [
+          for (final a in s.appareils)
+            LigneMenu(
+              icone: a.plateforme == 'web' ? AppIcones.ordinateur : AppIcones.telephone,
+              couleur: a.deconnecte ? AppColors.muted : AppColors.blue,
+              titre: a.actuel ? '${a.nom} (cet appareil)' : a.nom,
+              detail: a.deconnecte ? 'Déconnecté' : 'Dernière utilisation : ${_quand(a.dernierLe)}',
+              droite: a.actuel || a.deconnecte
                   ? null
-                  : TextButton(onPressed: _occupe ? null : () => _deconnecter(a), child: const Text('Déconnecter')),
-            ),
-          ],
-        ])),
-        sectionTitle('Dernières connexions'),
-        appCard(s.connexions.isEmpty
-            ? const EmptyState(icon: AppIcones.identite, title: 'Aucune activité', message: 'Les ouvertures et les alertes de sécurité apparaîtront ici.')
-            : Column(children: [
-                for (final (i, c) in s.connexions.indexed) ...[
-                  if (i > 0) const Divider(color: AppColors.line, height: 12),
-                  Row(children: [
-                    Icon(c.alerte ? AppIcones.attention : AppIcones.succes, size: 18, color: c.alerte ? const Color(0xFFB3261E) : AppColors.green),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(c.libelle, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.ink)),
-                        Text('${_quand(c.date)}${c.appareil == null ? '' : ' · ${c.appareil}'}', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
-                      ]),
+                  : TextButton(
+                      style: TextButton.styleFrom(foregroundColor: AppColors.rouge),
+                      onPressed: _occupe ? null : () => _deconnecter(a),
+                      child: const Text('Déconnecter'),
                     ),
-                  ]),
-                ],
-              ])),
-        vGap(),
-        const Text(
-          'Après 5 codes PIN erronés, le compte est bloqué : il faut alors se reconnecter et confirmer son identité. '
-          'Un appareil que vous ne reconnaissez pas ? Déconnectez-le puis changez votre code PIN.',
-          style: TextStyle(color: AppColors.muted, fontSize: 11),
+            ),
+        ]),
+        sectionTitle('Dernières connexions'),
+        s.connexions.isEmpty
+            ? appCard(const EmptyState(icon: AppIcones.identite, title: 'Aucune activité', message: 'Les ouvertures et les alertes de sécurité apparaîtront ici.'))
+            : GroupeMenu(lignes: [
+                for (final c in s.connexions)
+                  LigneMenu(
+                    icone: c.alerte ? AppIcones.attention : AppIcones.succes,
+                    couleur: c.alerte ? AppColors.rouge : AppColors.green,
+                    titre: c.libelle,
+                    detail: '${_quand(c.date)}${c.appareil == null ? '' : ' · ${c.appareil}'}',
+                  ),
+              ]),
+        vGap(AppSpace.l),
+        const NoteInfo(
+          icone: AppIcones.info,
+          texte: 'Après 5 codes PIN erronés, le compte est bloqué : il faut alors se reconnecter et confirmer son identité. '
+              'Un appareil que vous ne reconnaissez pas ? Déconnectez-le puis changez votre code PIN.',
         ),
       ],
     );
@@ -345,9 +321,9 @@ class _ChangerMotDePasseScreenState extends State<ChangerMotDePasseScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Changer mon mot de passe', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.navy))),
-        body: SafeArea(
+  Widget build(BuildContext context) => AppPage(
+        title: 'Changer mon mot de passe',
+        child: SafeArea(
           child: Form(
             key: _form,
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [

@@ -352,18 +352,7 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
         if (_succes != null)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpace.l),
-            child: Semantics(
-              liveRegion: true,
-              child: Container(
-                padding: const EdgeInsets.all(AppSpace.m),
-                decoration: BoxDecoration(color: AppColors.vertClair, borderRadius: BorderRadius.circular(18)),
-                child: Row(children: [
-                  const TuileIcone(icone: AppIcones.succes, couleur: AppColors.green, fond: Colors.white, taille: 34),
-                  const SizedBox(width: AppSpace.m),
-                  Expanded(child: Text(_succes!, style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w700, fontSize: 13.5))),
-                ]),
-              ),
-            ),
+            child: BandeauSucces(texte: _succes!),
           ),
         appErreur(_erreur),
         if (c.description != null) ...[

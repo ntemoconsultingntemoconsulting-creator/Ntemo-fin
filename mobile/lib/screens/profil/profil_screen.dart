@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/mouvement.dart';
 import '../../models/client.dart';
 import '../../services/client_service.dart';
 import '../../services/session.dart';
@@ -22,79 +24,61 @@ class ProfilScreen extends StatelessWidget {
     final session = SessionClient.of(context);
     final f = session.fiche;
     final verifie = f.niveauKyc >= 2;
-    return AppScrollPage(
-      title: 'Profil',
+    var rang = 0;
+    Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
+    return PageOnglet(
+      titre: 'Profil',
       children: [
-        _EnTeteProfil(fiche: f),
-        sectionTitle('Mon compte'),
-        appCard(
-          Column(
-            children: [
-              _LigneProfil(
-                icone: AppIcones.identite,
-                titre: 'Vérification d’identité',
-                detail: verifie
-                    ? 'Niveau ${f.niveauKyc} : identité vérifiée'
-                    : session.dossierEnExamen
-                    ? 'Dossier en cours d’examen'
-                    : 'À faire pour ouvrir votre compte d’épargne',
-                alerte: !verifie && !session.dossierEnExamen,
-                onTap: () => _ouvrir(context, const IdentityScreen()),
-              ),
-              const Divider(height: 1, indent: 64),
-              _LigneProfil(
-                icone: AppIcones.releve,
-                titre: 'Historique des opérations',
-                detail: 'Dépôts, retraits, coffres, tontines et collectes',
-                onTap: () => _ouvrir(context, const HistoriqueScreen()),
-              ),
-            ],
+        bloc(_EnTeteProfil(fiche: f)),
+        bloc(sectionTitle('Mon compte')),
+        bloc(GroupeMenu(lignes: [
+          LigneMenu(
+            icone: AppIcones.identite,
+            titre: 'Vérification d’identité',
+            detail: verifie
+                ? 'Niveau ${f.niveauKyc} : identité vérifiée'
+                : session.dossierEnExamen
+                ? 'Dossier en cours d’examen'
+                : 'À faire pour ouvrir votre compte d’épargne',
+            alerte: !verifie && !session.dossierEnExamen,
+            onTap: () => _ouvrir(context, const IdentityScreen()),
           ),
-          padding: EdgeInsets.zero,
-        ),
-        sectionTitle('Sécurité'),
-        appCard(
-          _LigneProfil(
+          LigneMenu(
+            icone: AppIcones.releve,
+            titre: 'Historique des opérations',
+            detail: 'Dépôts, retraits, coffres, tontines et collectes',
+            onTap: () => _ouvrir(context, const HistoriqueScreen()),
+          ),
+        ])),
+        bloc(sectionTitle('Sécurité')),
+        bloc(GroupeMenu(lignes: [
+          LigneMenu(
             icone: AppIcones.securite,
             titre: 'Sécurité du compte',
             detail: 'Code PIN, empreinte, appareils et connexions',
             onTap: () => _ouvrir(context, const SecurityScreen()),
           ),
-          padding: EdgeInsets.zero,
-        ),
-        sectionTitle('Informations'),
-        appCard(
-          Column(
-            children: [
-              _LigneProfil(
-                icone: AppIcones.document,
-                titre: 'Conditions générales d’utilisation',
-                onTap: () => _lireDocument(context, 'CGU'),
-              ),
-              const Divider(height: 1, indent: 64),
-              _LigneProfil(
-                icone: AppIcones.confidentialite,
-                titre: 'Politique de confidentialité',
-                onTap: () => _lireDocument(context, 'CONFIDENTIALITE'),
-              ),
-            ],
-          ),
-          padding: EdgeInsets.zero,
-        ),
-        vGap(24),
-        SizedBox(
+        ])),
+        bloc(sectionTitle('Informations')),
+        bloc(GroupeMenu(lignes: [
+          LigneMenu(icone: AppIcones.document, titre: 'Conditions générales d’utilisation', onTap: () => _lireDocument(context, 'CGU')),
+          LigneMenu(icone: AppIcones.confidentialite, titre: 'Politique de confidentialité', onTap: () => _lireDocument(context, 'CONFIDENTIALITE')),
+        ])),
+        vGap(AppSpace.xl),
+        bloc(SizedBox(
           width: double.infinity,
           height: 52,
           child: OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.rouge,
+              backgroundColor: Colors.white,
               side: const BorderSide(color: Color(0xFFF1C7C4)),
             ),
             onPressed: () => _deconnecter(context),
             icon: const Icon(AppIcones.deconnexion),
             label: const Text('Se déconnecter'),
           ),
-        ),
+        )),
       ],
     );
   }
@@ -155,6 +139,8 @@ class ProfilScreen extends StatelessWidget {
   }
 }
 
+/// Carte d'identité du client : initiales, nom, téléphone, état de la vérification et numéro de
+/// compte (copiable).
 class _EnTeteProfil extends StatelessWidget {
   final FicheClient fiche;
   const _EnTeteProfil({required this.fiche});
@@ -169,107 +155,81 @@ class _EnTeteProfil extends StatelessWidget {
   Widget build(BuildContext context) {
     final verifie = fiche.niveauKyc >= 2;
     final nom = [fiche.prenoms, fiche.nom].where((x) => x.trim().isNotEmpty).join(' ');
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.navy, AppColors.blue, Color(0xFF1C6FE0)],
-        ),
-      ),
-      child: Row(
+    final etat = verifie ? 'Identité vérifiée' : 'Identité à vérifier';
+    final couleurEtat = verifie ? AppColors.green : const Color(0xFFB26A00);
+    return appCard(
+      Column(
         children: [
-          CircleAvatar(
-            radius: 30,
-            backgroundColor: Colors.white.withValues(alpha: .18),
-            child: Text(
-              _initiales.isEmpty ? '?' : _initiales,
-              style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+          ExcludeSemantics(
+            child: Container(
+              width: 76,
+              height: 76,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [AppColors.navy, AppColors.blue]),
+                boxShadow: [BoxShadow(color: Color(0x401554C0), blurRadius: 16, offset: Offset(0, 6))],
+              ),
+              child: Text(
+                _initiales.isEmpty ? '?' : _initiales,
+                style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800),
+              ),
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          vGap(AppSpace.m),
+          Text(nom, textAlign: TextAlign.center, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.ink)),
+          if (fiche.telephone.isNotEmpty) ...[
+            vGap(2),
+            Text(fiche.telephone, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+          ],
+          vGap(AppSpace.m),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: verifie ? AppColors.vertClair : const Color(0xFFFFF4E0),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  nom,
-                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 2),
-                Text(fiche.telephone, style: const TextStyle(color: Colors.white70, fontSize: 13)),
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: verifie ? const Color(0xFF2BB30B) : Colors.white.withValues(alpha: .2),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(verifie ? AppIcones.verifie : AppIcones.info, size: 14, color: Colors.white),
-                      const SizedBox(width: 4),
-                      Text(
-                        verifie ? 'Identité vérifiée' : 'Identité à vérifier',
-                        style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
-                      ),
-                    ],
-                  ),
-                ),
-                if (fiche.numeroCompte != null) ...[
-                  const SizedBox(height: 8),
-                  Text('Compte d’épargne n° ${fiche.numeroCompte}', style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
-                ],
+                Icon(verifie ? AppIcones.verifie : AppIcones.info, size: 15, color: couleurEtat),
+                const SizedBox(width: 5),
+                Text(etat, style: TextStyle(color: couleurEtat, fontSize: 12, fontWeight: FontWeight.w700)),
               ],
             ),
           ),
+          if (fiche.numeroCompte != null) ...[
+            vGap(AppSpace.l),
+            const Divider(height: 1, color: AppColors.line),
+            vGap(AppSpace.s),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Flexible(child: Text('Compte d’épargne', style: TextStyle(fontSize: 12.5, color: AppColors.muted))),
+                const SizedBox(width: AppSpace.s),
+                Flexible(
+                  child: Text(
+                    fiche.numeroCompte!,
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.ink, fontFeatures: [FontFeature.tabularFigures()]),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Copier le numéro de compte',
+                  visualDensity: VisualDensity.compact,
+                  color: AppColors.blue,
+                  icon: const Icon(AppIcones.copier, size: 18),
+                  onPressed: () async {
+                    final messager = ScaffoldMessenger.of(context);
+                    await Clipboard.setData(ClipboardData(text: fiche.numeroCompte!));
+                    messager.showSnackBar(const SnackBar(content: Text('Numéro de compte copié.')));
+                  },
+                ),
+              ],
+            ),
+          ],
         ],
       ),
+      padding: EdgeInsets.fromLTRB(AppSpace.l, AppSpace.xl, AppSpace.l, fiche.numeroCompte != null ? AppSpace.s : AppSpace.xl),
     );
   }
-}
-
-class _LigneProfil extends StatelessWidget {
-  final IconData icone;
-  final String titre;
-  final String? detail;
-  final bool alerte;
-  final VoidCallback onTap;
-  const _LigneProfil({required this.icone, required this.titre, this.detail, this.alerte = false, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(12)),
-            child: Icon(icone, color: AppColors.blue, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  titre,
-                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.ink),
-                ),
-                if (detail != null)
-                  Text(detail!, style: TextStyle(fontSize: 12, color: alerte ? const Color(0xFFB26A00) : AppColors.muted)),
-              ],
-            ),
-          ),
-          const Icon(AppIcones.suivant, color: AppColors.muted),
-        ],
-      ),
-    ),
-  );
 }

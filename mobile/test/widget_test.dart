@@ -304,7 +304,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Nadia MOBILE'), findsOneWidget);
     expect(find.text('Identité vérifiée'), findsOneWidget);
-    expect(find.text('Compte d’épargne n° EMFD-001'), findsOneWidget);
+    expect(find.text('Compte d’épargne'), findsOneWidget);
+    expect(find.text('EMFD-001'), findsOneWidget);
+    expect(find.byTooltip('Copier le numéro de compte'), findsOneWidget);
     for (final x in [
       'Vérification d’identité',
       'Historique des opérations',

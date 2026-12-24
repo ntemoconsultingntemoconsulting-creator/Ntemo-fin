@@ -2032,6 +2032,15 @@ Mêmes règles qu'avant (validateur, commission, retrait maximum, double approba
 - **Nouvelle collecte** : catégories en pastilles avec icône, pleines de leur couleur une fois choisies ; aides en notes ; option « Montrer le total » en carte.
 - **Vérification** : 97 tests de l'application ; `parcours-collectes-app.mjs`, `parcours-notifications-collectes-securite.mjs`, `parcours-tontines-app.mjs` et `parcours-app-mobile.mjs` conformes (captures `collectes-app-*`, `notif-collectes-*`).
 
+## Refonte de l'application : Profil et Sécurité (24/12/2026)
+
+Mêmes actions qu'avant ; la logique du code PIN, de l'empreinte, des appareils et de la déconnexion n'a pas changé.
+
+- **Composants partagés** (`app_widgets.dart`) : `LigneMenu` (tuile d'icône, titre, précision, flèche ou élément à droite), `GroupeMenu` (lignes dans une carte, séparées par un trait fin) et `BandeauSucces` (message de réussite, aussi utilisé par la fiche d'une collecte).
+- **Profil** (`PageOnglet`) : carte d'identité centrée avec initiales sur un rond bleu, nom, téléphone, pastille « Identité vérifiée » (orange si elle reste à faire) et numéro de compte d'épargne avec un bouton « Copier » ; groupes Mon compte, Sécurité et Informations ; « Se déconnecter » en rouge. Les éléments apparaissent l'un après l'autre.
+- **Sécurité du compte** : en-tête vert « Compte protégé » ; méthodes (empreinte avec interrupteur, code PIN, mot de passe ou Google), appareils connectés avec « Déconnecter » en rouge, dernières connexions (alertes en rouge), conseil en note. « Changer mon mot de passe » utilise la même barre de titre que les autres pages.
+- **Vérification** : 97 tests de l'application ; `visite-app.mjs`, `parcours-notifications-collectes-securite.mjs`, `parcours-connexion-mobile.mjs`, `parcours-app-mobile.mjs` et `parcours-collectes-app.mjs` conformes (captures `visite-05-profil`, `visite-10-securite`).
+
 ---
 
 ## Outils pour l'équipe technique
