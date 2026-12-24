@@ -114,28 +114,8 @@ class PuceMontant extends StatelessWidget {
   const PuceMontant({super.key, required this.texte, required this.choisi, required this.onTap});
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: choisi,
-    label: '$texte FCFA',
-    excludeSemantics: true,
-    onTap: onTap,
-    child: Material(
-      color: choisi ? AppColors.blue : Colors.white,
-      shape: StadiumBorder(side: BorderSide(color: choisi ? AppColors.blue : const Color(0xFFE1E7F3), width: 1.5)),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Text(
-            texte,
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: choisi ? Colors.white : AppColors.ink, fontFeatures: const [FontFeature.tabularFigures()]),
-          ),
-        ),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) =>
+      PuceChoix(texte: texte, choisi: choisi, onTap: onTap, semantique: '$texte FCFA', chiffres: true);
 }
 
 /// Couleurs d'un opérateur, pour sa pastille (le nom est toujours écrit à côté : la couleur seule

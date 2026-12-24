@@ -102,6 +102,20 @@ String fcfa(int montant) {
   return '$signe${groupes.join(' ')} FCFA';
 }
 
+/// Heure seule : « 14:32 ».
+String heureCourte(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+const _mois = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+/// Jour d'une liste groupée : « Aujourd’hui », « Hier », « 22 décembre », « 3 mars 2025 ».
+String jourRelatif(DateTime d, {DateTime? maintenant}) {
+  final n = maintenant ?? DateTime.now();
+  final ecart = DateTime(n.year, n.month, n.day).difference(DateTime(d.year, d.month, d.day)).inDays;
+  if (ecart == 0) return 'Aujourd’hui';
+  if (ecart == 1) return 'Hier';
+  return '${d.day} ${_mois[d.month - 1]}${d.year == n.year ? '' : ' ${d.year}'}';
+}
+
 /// Date et heure courtes : « 05/12 · 14:32 ».
 String dateHeureCourte(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} · ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';

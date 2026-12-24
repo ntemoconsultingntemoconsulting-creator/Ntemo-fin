@@ -71,4 +71,13 @@ void main() {
     expect(epargneMensuelleConseillee(10000, DateTime(2026, 12, 23), maintenant), isNull, reason: 'date du jour');
     expect(epargneMensuelleConseillee(10000, DateTime(2026, 1, 1), maintenant), isNull, reason: 'date dépassée');
   });
+
+  test('jour relatif des listes groupées', () {
+    final n = DateTime(2026, 12, 24, 10);
+    expect(jourRelatif(DateTime(2026, 12, 24, 0, 5), maintenant: n), 'Aujourd’hui');
+    expect(jourRelatif(DateTime(2026, 12, 23, 23, 59), maintenant: n), 'Hier');
+    expect(jourRelatif(DateTime(2026, 12, 2), maintenant: n), '2 décembre');
+    expect(jourRelatif(DateTime(2025, 3, 3), maintenant: n), '3 mars 2025');
+    expect(heureCourte(DateTime(2026, 1, 1, 9, 5)), '09:05');
+  });
 }

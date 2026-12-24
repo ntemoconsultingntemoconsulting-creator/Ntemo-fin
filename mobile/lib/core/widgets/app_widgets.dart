@@ -407,3 +407,50 @@ class ChampDate extends StatelessWidget {
     );
   }
 }
+
+/// Pastille de choix (montant rapide, filtre) : arrondie, pleine et bleue quand elle est choisie.
+class PuceChoix extends StatelessWidget {
+  final String texte;
+  final bool choisi;
+  final VoidCallback onTap;
+  /// Libellé lu par le lecteur d'écran, s'il diffère du texte.
+  final String? semantique;
+  /// Chiffres à chasse fixe (montants).
+  final bool chiffres;
+  const PuceChoix({super.key, required this.texte, required this.choisi, required this.onTap, this.semantique, this.chiffres = false});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: choisi,
+    label: semantique ?? texte,
+    excludeSemantics: true,
+    onTap: onTap,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      decoration: ShapeDecoration(
+        color: choisi ? AppColors.blue : Colors.white,
+        shape: StadiumBorder(side: BorderSide(color: choisi ? AppColors.blue : const Color(0xFFE1E7F3), width: 1.5)),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Text(
+              texte,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: choisi ? Colors.white : AppColors.ink,
+                fontFeatures: chiffres ? const [FontFeature.tabularFigures()] : null,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}

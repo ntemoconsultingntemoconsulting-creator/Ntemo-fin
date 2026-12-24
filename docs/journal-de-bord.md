@@ -1975,6 +1975,15 @@ Mêmes règles qu'avant (montant minimal, solde, frais calculés par le serveur,
 - **Retour** : sur tous les écrans, un bouton rond blanc (même libellé « Retour » pour le lecteur d'écran).
 - **Vérification** : 94 tests de l'application (nouveau : saisie groupée, montants rapides, opérateur unique) ; nouveau parcours `parcours-argent-app.mjs` (dépôt MTN de 12 500 FCFA, retrait Airtel de 10 000 FCFA avec code PIN, captures `argent-app-*.png`) ; les autres parcours de l'application rejoués, conformes.
 
+## Refonte de l'application : Historique (24/12/2026)
+
+- **Groupé par jour** : « Aujourd’hui », « Hier », puis « 22 décembre » (avec l'année si ce n'est pas l'année en cours). Chaque ligne n'indique plus que l'heure, puisque le jour est dans le titre.
+- **Filtres** : Toutes, puis seulement les familles présentes dans l'historique du client (Dépôts, Retraits, Tontines, Coffres, Collectes). Un filtre ne mène donc jamais à une liste vide. La liste change en fondu.
+- **Couleurs par famille**, comme sur l'accueil (même règle `familleOperation`).
+- **Retraits en attente de l'établissement** : un encadré bleu clair en haut, avec le montant et la date de chaque demande.
+- Pas de recherche : les opérations récentes tiennent sur un écran, et les filtres suffisent.
+- **Vérification** : 96 tests de l'application (nouveaux : jours relatifs, groupement et filtre) ; `parcours-argent-app.mjs` ouvre l'historique de Ben après son retrait et filtre ses retraits (captures `argent-app-08` et `09`).
+
 ---
 
 ## Outils pour l'équipe technique

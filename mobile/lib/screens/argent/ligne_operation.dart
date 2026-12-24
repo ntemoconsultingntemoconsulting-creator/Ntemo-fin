@@ -9,16 +9,18 @@ import '../../core/app_icones.dart';
 /// Une opération de l'historique : libellé, date, montant signé et statut écrit en clair.
 class LigneOperation extends StatelessWidget {
   final OperationClient op;
-  const LigneOperation({super.key, required this.op});
+  /// Dans une liste groupée par jour : l'heure seule, sans la date.
+  final bool heureSeule;
+  const LigneOperation({super.key, required this.op, this.heureSeule = false});
 
   @override
   Widget build(BuildContext context) {
     final credit = op.effet > 0;
     final (icone, couleur, fond) = apparenceOperation(op.type);
     final sousTitre = [
-      dateHeureCourte(op.date),
+      heureSeule ? heureCourte(op.date) : dateHeureCourte(op.date),
       if (op.operateur != null) libellesOperateur[op.operateur] ?? op.operateur!,
-      if (op.frais > 0 && !op.echouee) 'frais ${fcfa(op.frais)}',
+      if (op.frais > 0 && !op.echouee) 'frais\u00a0${fcfa(op.frais)}',
     ].join(' · ');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -65,15 +67,35 @@ class LigneOperation extends StatelessWidget {
   }
 }
 
+/// Familles d'opérations, pour les couleurs et les filtres de l'historique.
+enum FamilleOperation {
+  depot('Dépôts'),
+  retrait('Retraits'),
+  tontine('Tontines'),
+  coffre('Coffres'),
+  collecte('Collectes'),
+  autre('Autres');
+
+  final String libelle;
+  const FamilleOperation(this.libelle);
+}
+
+FamilleOperation familleOperation(String type) {
+  if (type.contains('COLLECTE') || type.contains('CONTRIBUTION')) return FamilleOperation.collecte;
+  if (type.contains('COFFRE')) return FamilleOperation.coffre;
+  if (type.contains('TONTINE') || type.contains('COTISATION') || type.contains('TOUR') || type.contains('GARANTIE')) return FamilleOperation.tontine;
+  if (type.contains('DEPOT')) return FamilleOperation.depot;
+  if (type.contains('RETRAIT')) return FamilleOperation.retrait;
+  return FamilleOperation.autre;
+}
+
 /// Icône et couleurs d'une opération, d'après sa famille : dépôt (vert), retrait (bleu),
 /// tontine, coffre (orange), collecte (rose) ; un autre mouvement reste neutre.
-(IconData, Color, Color) apparenceOperation(String type) {
-  if (type.contains('COLLECTE') || type.contains('CONTRIBUTION')) return (AppIcones.collecte, const Color(0xFFAD1457), const Color(0xFFFCE8F0));
-  if (type.contains('COFFRE')) return (AppIcones.epargner, const Color(0xFFB45309), const Color(0xFFFFF3E6));
-  if (type.contains('TONTINE') || type.contains('COTISATION') || type.contains('TOUR') || type.contains('GARANTIE')) {
-    return (AppIcones.tontine, AppColors.blue, AppColors.bleuClair);
-  }
-  if (type.contains('DEPOT')) return (AppIcones.depot, AppColors.green, AppColors.vertClair);
-  if (type.contains('RETRAIT')) return (AppIcones.retrait, AppColors.blue, AppColors.bleuClair);
-  return (AppIcones.echange, AppColors.muted, const Color(0xFFF0F2F7));
-}
+(IconData, Color, Color) apparenceOperation(String type) => switch (familleOperation(type)) {
+  FamilleOperation.collecte => (AppIcones.collecte, const Color(0xFFAD1457), const Color(0xFFFCE8F0)),
+  FamilleOperation.coffre => (AppIcones.epargner, const Color(0xFFB45309), const Color(0xFFFFF3E6)),
+  FamilleOperation.tontine => (AppIcones.tontine, AppColors.blue, AppColors.bleuClair),
+  FamilleOperation.depot => (AppIcones.depot, AppColors.green, AppColors.vertClair),
+  FamilleOperation.retrait => (AppIcones.retrait, AppColors.blue, AppColors.bleuClair),
+  FamilleOperation.autre => (AppIcones.echange, AppColors.muted, const Color(0xFFF0F2F7)),
+};

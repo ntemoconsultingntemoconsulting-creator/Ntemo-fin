@@ -6,7 +6,7 @@
 import puppeteer from 'puppeteer-core';
 import { exigerEmulateurs } from './garde.mjs';
 import { ouvrirApp as ouvrirApp_, pause } from './outils-app.mjs';
-import { clientVerifie, ok, reussir, solde, verifier } from './outils-client.mjs';
+import { clientVerifie, ok, reference, reussir, solde, verifier } from './outils-client.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
 await exigerEmulateurs(BASE);
@@ -41,6 +41,10 @@ try {
   ok('Awa : dépôt de 12 500 FCFA depuis MTN — montant groupé, récapitulatif gratuit, validation sur le téléphone (simulateur), « Dépôt reçu » ; solde 62 500 FCFA');
 
   // ---------- Ben retire 10 000 FCFA vers Airtel (montant rapide, code PIN) ----------
+  // Avant : 5 000 FCFA mis dans un coffre, pour un historique à plusieurs familles.
+  await reussir(ben, 'clientCreerCoffre', { reference: reference(), nom: 'Voyage', categorie: 'VOYAGE', bloque: false });
+  const coffre = (await reussir(ben, 'clientCompte')).liste_coffres[0];
+  await reussir(ben, 'clientAlimenterCoffre', { reference: reference(), coffre_id: coffre.id, montant: 5000 });
   const b = await ouvrirApp(ben);
   await b.clic('Retirer', 1, true);
   await b.visible('Montant à retirer');
@@ -60,8 +64,22 @@ try {
   await b.visible('Retrait payé', 30000);
   await b.capture('07-retrait-paye');
   const apres = await solde(ben);
-  verifier(apres <= 40000 && apres > 30000, `solde de Ben après retrait : ${apres}`);
+  verifier(apres <= 35000 && apres > 25000, `solde de Ben après retrait : ${apres}`);
   ok(`Ben : retrait de 10 000 FCFA vers Airtel — montant rapide, récapitulatif avec frais, code PIN, « Retrait payé » ; solde ${apres} FCFA`);
+
+  // ---------- Historique : groupé par jour, filtre ----------
+  await b.clic('Terminé', 1, true);
+  await b.clic('Historique', 1, true);
+  await b.visible('AUJOURD’HUI');
+  await b.visible('Retraits');
+  await b.visible('Coffres');
+  await pause(800);
+  await b.capture('08-historique');
+  await b.clic('Retraits', 1, true);
+  await pause(800);
+  await b.visible('Retrait mobile money');
+  await b.capture('09-historique-retraits');
+  ok('Ben : historique groupé par jour (« Aujourd’hui »), filtres Dépôts / Retraits / Coffres, filtre « Retraits » appliqué');
 
   await pause(300);
   ok('captures : tests-e2e/captures/argent-app-*.png');

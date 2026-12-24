@@ -328,6 +328,21 @@ void main() {
     expect(find.text('+ 12\u202f500\u00a0FCFA'), findsOneWidget);
   });
 
+  testWidgets('historique : groupé par jour, filtre limité aux familles présentes', (tester) async {
+    await tester.pumpWidget(_app(const HistoriqueScreen(), fiche: _ouvert, compte: _compte));
+    await tester.pumpAndSettle();
+    // Titre calculé : le test reste juste l'année suivante (« 5 décembre 2026 »).
+    expect(find.text(jourRelatif(DateTime(2026, 12, 5)).toUpperCase()), findsOneWidget);
+    expect(find.text(jourRelatif(DateTime(2026, 12, 4)).toUpperCase()), findsOneWidget);
+    expect(find.text('Toutes'), findsOneWidget);
+    expect(find.text('Tontines'), findsNothing, reason: 'aucune opération de tontine');
+    await tester.tap(find.text('Dépôts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dépôt mobile money'), findsOneWidget);
+    expect(find.text('Retrait mobile money'), findsNothing);
+    expect(find.text('09:05 · MTN Mobile Money'), findsOneWidget, reason: 'l’heure seule, la date est dans le titre du jour');
+  });
+
   testWidgets('dépôt : fermé en ligne tant que les opérateurs ne sont pas branchés', (tester) async {
     final ferme = CompteClient(ouvert: true, solde: 0, operateur: 'MTN', mobileMoney: 'FERME');
     await tester.pumpWidget(_app(const OperationArgentScreen(depot: true), fiche: _ouvert, compte: ferme));
