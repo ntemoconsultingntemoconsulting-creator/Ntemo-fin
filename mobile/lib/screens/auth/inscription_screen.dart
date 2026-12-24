@@ -10,6 +10,7 @@ import '../../models/client.dart';
 import '../../services/client_service.dart';
 import '../../services/environnement.dart';
 import '../../services/regles.dart';
+import '../../core/app_icones.dart';
 
 /// Création du compte, en un écran court : numéro de téléphone, mot de passe (ou Google), prénom,
 /// date de naissance, code de parrainage (facultatif), conditions et test « je ne suis pas un
@@ -222,7 +223,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
     future: _chargement,
     builder: (context, s) {
       Widget page(List<Widget> enfants) => PageMarque(
-        icone: Icons.person_add_alt_1_rounded,
+        icone: AppIcones.ajouterMembre,
         titre: 'Créez votre ',
         motCle: 'compte',
         sousTitre: 'En moins d’une minute. Vous ouvrirez ensuite votre compte d’épargne depuis l’application.',
@@ -253,7 +254,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
       if (documents.length < 2) {
         return page([
           InfoMarque(
-            icone: Icons.schedule_rounded,
+            icone: AppIcones.horloge,
             titre: 'Les inscriptions ouvrent très bientôt',
             texte:
                 'Nous finalisons les derniers préparatifs. Revenez dans quelques instants pour créer votre compte.'
@@ -283,7 +284,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
         ),
       ),
     if (_google) ...[
-      _Encadre(icone: Icons.verified_user_outlined, texte: 'Connecté avec Google : ${widget.emailGoogle}'),
+      _Encadre(icone: AppIcones.identite, texte: 'Connecté avec Google : ${widget.emailGoogle}'),
       const SizedBox(height: 20),
     ] else ...[
       BoutonGoogle(onPressed: _occupe ? null : _avecGoogle),
@@ -293,7 +294,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
       'Numéro de téléphone',
       controller: _numero,
       indication: '06 123 45 67',
-      icone: Icons.phone_iphone,
+      icone: AppIcones.telephone,
       type: TextInputType.phone,
       autofillHints: const [AutofillHints.telephoneNumber],
       validator: (v) => normaliserMobile(v ?? '') == null ? 'Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).' : null,
@@ -319,7 +320,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
     ChampMarque(
       'Prénom',
       controller: _prenom,
-      icone: Icons.person_outline,
+      icone: AppIcones.profil,
       majuscules: TextCapitalization.words,
       autofillHints: const [AutofillHints.givenName],
       validator: _obligatoire,
@@ -327,7 +328,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
     ),
     const LibelleMarque('Date de naissance'),
     ChampTouche(
-      icone: Icons.cake_outlined,
+      icone: AppIcones.anniversaire,
       texte: _naissance == null ? 'Choisir la date' : jourLisible(_naissance!),
       vide: _naissance == null,
       onTap: _choisirNaissance,
@@ -338,7 +339,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
       ChampMarque(
         'Code de parrainage',
         controller: _parrainage,
-        icone: Icons.card_giftcard_outlined,
+        icone: AppIcones.cadeau,
         majuscules: TextCapitalization.characters,
         longueurMax: 20,
         validator: (v) => (v == null || v.trim().isEmpty || RegExp(r'^[A-Za-z0-9]{3,20}$').hasMatch(v.trim())) ? null : 'Code invalide',
@@ -348,7 +349,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
           onPressed: () => setState(() => _avecParrainage = true),
-          icon: const Icon(Icons.card_giftcard_outlined, size: 20),
+          icon: const Icon(AppIcones.cadeau, size: 20),
           label: const Text('J’ai un code de parrainage', style: TextStyle(fontWeight: FontWeight.w600)),
           style: TextButton.styleFrom(foregroundColor: Marque.bleu, padding: EdgeInsets.zero),
         ),

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 /// Identité visuelle des écrans d'accueil (maquettes du 09/12/2026) : bleu et vert du logo.
 class Marque {
-  static const bleu = Color(0xFF0045BE);
-  static const bleuTitre = Color(0xFF0B2F9F);
+  static const bleu = Color(0xFF1554C0);
+  static const bleuTitre = Color(0xFF003DA5);
   static const vert = Color(0xFF2BB30B);
 
   /// Vert assez foncé pour un mot en couleur dans un titre (contraste suffisant sur blanc).

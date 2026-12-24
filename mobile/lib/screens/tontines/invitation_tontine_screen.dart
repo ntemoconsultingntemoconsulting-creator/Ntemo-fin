@@ -8,6 +8,7 @@ import '../../services/regles.dart';
 import '../../services/tontines_suivi.dart';
 import 'rejoindre_tontine_screen.dart';
 import 'tontine_detail_screen.dart';
+import '../../core/app_icones.dart';
 
 /// Invitation reçue par numéro : le client lit la tontine et son règlement, puis accepte (il devient
 /// membre tout de suite, sans validation du créateur) ou refuse.
@@ -76,14 +77,14 @@ class _InvitationTontineScreenState extends State<InvitationTontineScreen> {
           appButton(_occupe ? 'Envoi…' : 'Accepter et rejoindre', onPressed: _occupe || !_accepte ? null : () => _repondre(true)),
           vGap(10),
         ],
-        appButtonContour('Refuser', icone: Icons.close_rounded, onPressed: _occupe ? null : () => _repondre(false)),
+        appButtonContour('Refuser', icone: AppIcones.fermer, onPressed: _occupe ? null : () => _repondre(false)),
       ]),
       children: [
         CarteDegrade(
           couleurs: const [AppColors.navy, AppColors.blue, Color(0xFF1C6FE0)],
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Row(children: [
-              Icon(Icons.mail_outline_rounded, color: Colors.white70, size: 18),
+              Icon(AppIcones.invitation, color: Colors.white70, size: 18),
               SizedBox(width: 6),
               Text('Invitation à une tontine', style: TextStyle(color: Colors.white70, fontSize: 13)),
             ]),
@@ -152,7 +153,7 @@ class CarteInvitation extends StatelessWidget {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(14)),
-                  child: const Icon(Icons.mail_outline_rounded, color: AppColors.blue, size: 22),
+                  child: const Icon(AppIcones.invitation, color: AppColors.blue, size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

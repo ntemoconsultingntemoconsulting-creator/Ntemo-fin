@@ -198,7 +198,7 @@ void main() {
     final v = await _verrou(const EtatSecurite(pinDefini: true, pinLongueur: 4));
     await tester.pumpWidget(_ecran(v));
     await tester.pumpAndSettle();
-    expect(find.text('Bonjour Nadia'), findsOneWidget);
+    expect(find.bySemanticsLabel('Bonjour Nadia'), findsOneWidget);
     expect(find.byTooltip('Utiliser l’empreinte'), findsNothing);
     // Chaque touche est un bouton utilisable au lecteur d'écran (TalkBack, VoiceOver).
     expect(tester.getSemantics(find.bySemanticsLabel('5')), matchesSemantics(label: '5', isButton: true, hasTapAction: true));

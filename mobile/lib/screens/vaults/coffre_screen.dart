@@ -8,6 +8,7 @@ import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import 'coffre_carte.dart';
 import 'montant_coffre_screen.dart';
+import '../../core/app_icones.dart';
 
 /// Un coffre : montant, objectif, blocage, déblocage en cours ; ajouter, retirer, clôturer.
 class CoffreScreen extends StatefulWidget {
@@ -63,7 +64,7 @@ class _CoffreScreenState extends State<CoffreScreen> {
     if (k == null) {
       return const AppPage(
         title: 'Coffre',
-        child: EmptyState(icon: Icons.lock_outline, title: 'Coffre introuvable', message: 'Il a peut-être été clôturé.'),
+        child: EmptyState(icon: AppIcones.cadenas, title: 'Coffre introuvable', message: 'Il a peut-être été clôturé.'),
       );
     }
     final d = k.demande;
@@ -80,7 +81,7 @@ class _CoffreScreenState extends State<CoffreScreen> {
         Expanded(
           child: appButtonContour(
             'Retirer',
-            icone: Icons.south_west_rounded,
+            icone: AppIcones.depot,
             onPressed: _occupe || vide || d != null ? null : () => _ouvrir(MontantCoffreScreen(coffreId: k.id, ajout: false)),
           ),
         ),
@@ -92,7 +93,7 @@ class _CoffreScreenState extends State<CoffreScreen> {
         if (widget.nouveau && vide) ...[
           appCard(
             const Row(children: [
-              Icon(Icons.check_circle, color: vertReussite),
+              Icon(AppIcones.succesPlein, color: vertReussite),
               SizedBox(width: 10),
               Expanded(child: Text('Coffre créé. Ajoutez-y de l’argent depuis votre épargne.', style: TextStyle(fontSize: 13))),
             ]),
@@ -105,7 +106,7 @@ class _CoffreScreenState extends State<CoffreScreen> {
           vGap(12),
           appCard(
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.tips_and_updates_outlined, color: AppColors.blue, size: 22),
+              const Icon(AppIcones.conseil, color: AppColors.blue, size: 22),
               const SizedBox(width: 10),
               Expanded(
                 child: Text.rich(
@@ -164,7 +165,7 @@ class _CoffreScreenState extends State<CoffreScreen> {
                         await _agir(() => ClientService.instance.cloturerCoffre(k.id), fermer: true);
                       }
                     },
-              icon: const Icon(Icons.delete_outline, size: 18),
+              icon: const Icon(AppIcones.supprimer, size: 18),
               label: const Text('Clôturer ce coffre'),
             ),
           ),
@@ -209,7 +210,7 @@ class EnTeteCoffre extends StatelessWidget {
                 Text(etatCoffre(k), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
               ]),
             ),
-            if (k.bloque && !k.libre) const Icon(Icons.lock_rounded, color: Colors.white, size: 20),
+            if (k.bloque && !k.libre) const Icon(AppIcones.cadenasPlein, color: Colors.white, size: 20),
           ]),
           vGap(18),
           FittedBox(

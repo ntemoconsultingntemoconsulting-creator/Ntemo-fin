@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../app_theme.dart';
+import '../app_icones.dart';
 
 class AppPage extends StatelessWidget {
   final String title;
@@ -324,7 +325,7 @@ Widget appErreur(String? message) => message == null
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB3261E), size: 18),
+          const Icon(AppIcones.erreur, color: Color(0xFFB3261E), size: 18),
           const SizedBox(width: 8),
           Expanded(child: Text(message, style: const TextStyle(color: Color(0xFF8C1D18), fontSize: 12))),
         ]),
@@ -373,7 +374,7 @@ class ChampDate extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const Icon(Icons.calendar_today_outlined, size: 18, color: AppColors.blue),
+                    const Icon(AppIcones.calendrier, size: 18, color: AppColors.blue),
                   ],
                 ),
               ),

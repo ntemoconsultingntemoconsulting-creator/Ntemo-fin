@@ -6,6 +6,7 @@ import '../../core/widgets/formulaire_marque.dart';
 import '../../core/widgets/marque.dart';
 import '../../services/client_service.dart';
 import '../../services/regles.dart';
+import '../../core/app_icones.dart';
 
 /// Mot de passe oublié [SEC-04] : numéro, date de naissance et, si l'identité a été vérifiée, numéro
 /// de la pièce ; puis nouveau mot de passe. Après 5 erreurs, seule l'agence peut débloquer.
@@ -85,7 +86,7 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
 
   @override
   Widget build(BuildContext context) => PageMarque(
-    icone: Icons.key_rounded,
+    icone: AppIcones.cle,
     titre: 'Mot de passe ',
     motCle: 'oublié',
     sousTitre:
@@ -102,13 +103,13 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
               'Votre numéro de téléphone',
               controller: _numero,
               indication: '06 123 45 67',
-              icone: Icons.phone_iphone,
+              icone: AppIcones.telephone,
               type: TextInputType.phone,
               validator: (v) => normaliserMobile(v ?? '') == null ? 'Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).' : null,
             ),
             const LibelleMarque('Date de naissance'),
             ChampTouche(
-              icone: Icons.cake_outlined,
+              icone: AppIcones.anniversaire,
               texte: _naissance == null ? 'Choisir la date' : jourLisible(_naissance!),
               vide: _naissance == null,
               onTap: _choisirNaissance,
@@ -117,7 +118,7 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
             ChampMarque(
               'Numéro de votre pièce d’identité',
               controller: _piece,
-              icone: Icons.badge_outlined,
+              icone: AppIcones.pieceIdentite,
               majuscules: TextCapitalization.characters,
               longueurMax: 40,
               aide: 'Seulement si votre établissement a déjà vérifié votre identité : le numéro de la pièce envoyée.',

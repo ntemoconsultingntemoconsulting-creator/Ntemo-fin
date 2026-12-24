@@ -11,16 +11,17 @@ import '../../services/regles.dart';
 import '../security/clavier_pin.dart';
 import 'contribuer_screen.dart';
 import 'demande_retrait_screen.dart';
+import '../../core/app_icones.dart';
 
 /// Icône de chaque catégorie de collecte.
 IconData iconeCollecte(String categorie) => switch (categorie) {
-  'MARIAGE' => Icons.favorite_border_rounded,
-  'DEUIL' => Icons.local_florist_outlined,
-  'EGLISE' => Icons.church_outlined,
-  'ASSOCIATION' => Icons.diversity_3_outlined,
-  'PROJET' => Icons.rocket_launch_outlined,
-  'URGENCE' => Icons.health_and_safety_outlined,
-  _ => Icons.volunteer_activism_outlined,
+  'MARIAGE' => AppIcones.coeur,
+  'DEUIL' => AppIcones.deuil,
+  'EGLISE' => AppIcones.religion,
+  'ASSOCIATION' => AppIcones.communaute,
+  'PROJET' => AppIcones.lancer,
+  'URGENCE' => AppIcones.garantie,
+  _ => AppIcones.collecte,
 };
 
 /// Couleur de chaque catégorie (sobre pour un deuil), assez foncée pour une icône sur fond clair.
@@ -252,7 +253,7 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
                   style: const TextStyle(fontSize: 24, letterSpacing: 4, fontWeight: FontWeight.w800, color: AppColors.navy)),
             ),
             TextButton.icon(
-              icon: const Icon(Icons.copy_rounded, size: 18),
+              icon: const Icon(AppIcones.copier, size: 18),
               label: const Text('Copier', semanticsLabel: 'Copier le message à partager'),
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(
@@ -268,7 +269,7 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
 
   Widget _aDecider(RetraitCollecte r) => appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Row(children: [
-          Icon(Icons.how_to_reg_outlined, color: AppColors.blue, size: 20),
+          Icon(AppIcones.inscription, color: AppColors.blue, size: 20),
           SizedBox(width: 8),
           Text('Retrait à valider', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink)),
         ]),
@@ -326,7 +327,7 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
               liveRegion: true,
               child: appCard(
                 Row(children: [
-                  const Icon(Icons.check_circle_outline, color: AppColors.green, size: 20),
+                  const Icon(AppIcones.succes, color: AppColors.green, size: 20),
                   const SizedBox(width: 10),
                   Expanded(child: Text(_succes!, style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w700, fontSize: 13))),
                 ]),
@@ -357,7 +358,7 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
               vGap(10),
               appButtonContour(
                 'Demander un retrait',
-                icone: Icons.north_east,
+                icone: AppIcones.retrait,
                 onPressed: _occupe ? null : () => _ouvrirPourResultat(DemandeRetraitScreen(collecte: c), 'Demande envoyée à ${c.validateur}.'),
               ),
             ],

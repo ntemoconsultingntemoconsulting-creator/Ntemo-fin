@@ -5,6 +5,7 @@ import '../../core/widgets/app_widgets.dart';
 import '../../services/argent_client.dart';
 import '../../services/regles.dart';
 import 'ligne_operation.dart';
+import '../../core/app_icones.dart';
 
 /// Toutes les opérations récentes du compte d'épargne (30 dernières).
 class HistoriqueScreen extends StatelessWidget {
@@ -33,7 +34,7 @@ class HistoriqueScreen extends StatelessWidget {
           const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
         else if (c == null || c.operations.isEmpty)
           appCard(const EmptyState(
-            icon: Icons.receipt_long_outlined,
+            icon: AppIcones.releve,
             title: 'Aucune opération',
             message: 'Vos dépôts et retraits apparaîtront ici.',
           ))

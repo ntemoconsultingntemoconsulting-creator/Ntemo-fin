@@ -8,6 +8,7 @@ import '../../models/client.dart';
 import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import '../../services/session.dart';
+import '../../core/app_icones.dart';
 
 /// Vérification d'identité [KYC-02..05] : le client photographie sa pièce et prend un selfie,
 /// les photos partent dans Storage (rangées sous son dossier), puis le dossier est envoyé à son
@@ -31,7 +32,7 @@ class IdentityScreen extends StatelessWidget {
         if (f.bloque)
           appCard(
             const EmptyState(
-              icon: Icons.block,
+              icon: AppIcones.bloque,
               title: 'Compte suspendu',
               message: 'Votre compte ne permet pas de nouvelle demande. Contactez le support.',
             ),
@@ -41,7 +42,7 @@ class IdentityScreen extends StatelessWidget {
         else if (f.niveauKyc >= 3)
           appCard(
             const EmptyState(
-              icon: Icons.verified_user,
+              icon: AppIcones.identitePlein,
               title: 'Identité entièrement vérifiée',
               message: 'Votre compte est au niveau le plus élevé.',
             ),
@@ -54,7 +55,7 @@ class IdentityScreen extends StatelessWidget {
         const Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.lock_outline_rounded, size: 16, color: AppColors.muted),
+            Icon(AppIcones.cadenas, size: 16, color: AppColors.muted),
             SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -102,7 +103,7 @@ class IdentityScreen extends StatelessWidget {
                     border: niveau >= n ? null : Border.all(color: n == niveau + 1 ? AppColors.blue : AppColors.line),
                   ),
                   child: niveau >= n
-                      ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                      ? const Icon(AppIcones.coche, size: 16, color: Colors.white)
                       : Text('$n', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: n == niveau + 1 ? AppColors.blue : AppColors.muted)),
                 ),
                 const SizedBox(width: 12),
@@ -126,19 +127,19 @@ class IdentityScreen extends StatelessWidget {
   Widget _etatDossier(DossierKyc d) {
     final (icone, couleur, titre, texte) = switch (d.statut) {
       'SOUMIS' => (
-        Icons.hourglass_top,
+        AppIcones.enAttente,
         AppColors.blue,
         'Dossier en cours d’examen',
         'Votre établissement vérifie vos documents. Vous serez prévenu ici dès sa décision.',
       ),
       'A_COMPLETER' => (
-        Icons.edit_note,
+        AppIcones.modifier,
         const Color(0xFFB26A00),
         'Dossier à compléter',
         d.motif ?? 'Votre établissement demande un complément.',
       ),
-      'REFUSE' => (Icons.cancel_outlined, AppColors.rouge, 'Dossier refusé', d.motif ?? 'Votre établissement a refusé le dossier.'),
-      _ => (Icons.check_circle, AppColors.green, 'Dossier validé', 'Votre identité est vérifiée (niveau ${d.niveauDemande}).'),
+      'REFUSE' => (AppIcones.annule, AppColors.rouge, 'Dossier refusé', d.motif ?? 'Votre établissement a refusé le dossier.'),
+      _ => (AppIcones.succesPlein, AppColors.green, 'Dossier validé', 'Votre identité est vérifiée (niveau ${d.niveauDemande}).'),
     };
     return appCard(
       color: couleur.withValues(alpha: .07),
@@ -269,12 +270,12 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
               child: Wrap(
                 children: [
                   ListTile(
-                    leading: const Icon(Icons.photo_camera_outlined),
+                    leading: const Icon(AppIcones.camera),
                     title: const Text('Prendre une photo'),
                     onTap: () => Navigator.pop(c, ImageSource.camera),
                   ),
                   ListTile(
-                    leading: const Icon(Icons.photo_library_outlined),
+                    leading: const Icon(AppIcones.galerie),
                     title: const Text('Choisir dans la galerie'),
                     onTap: () => Navigator.pop(c, ImageSource.gallery),
                   ),
@@ -449,7 +450,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
   Widget _resumeIdentite() => appCard(
     Row(
       children: [
-        const Icon(Icons.person_outline, color: AppColors.blue),
+        const Icon(AppIcones.profil, color: AppColors.blue),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
@@ -619,7 +620,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
                 child: f == null
                     ? Container(
                         color: AppColors.bleuClair,
-                        child: Icon(type == 'SELFIE' ? Icons.face_outlined : Icons.credit_card, color: AppColors.blue),
+                        child: Icon(type == 'SELFIE' ? AppIcones.selfie : AppIcones.carte, color: AppColors.blue),
                       )
                     : Image.memory(f.octets, fit: BoxFit.cover),
               ),
@@ -632,7 +633,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
                   Text(libellesPhoto[type]!, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.ink)),
                   Row(
                     children: [
-                      if (f != null) ...[const Icon(Icons.check_circle_rounded, size: 14, color: AppColors.green), const SizedBox(width: 4)],
+                      if (f != null) ...[const Icon(AppIcones.succesPlein, size: 14, color: AppColors.green), const SizedBox(width: 4)],
                       Flexible(
                         child: Text(
                           f != null ? 'Photo ajoutée' : (type == 'SELFIE' ? 'Visage découvert' : 'À photographier'),
@@ -647,7 +648,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
             ),
             TextButton.icon(
               onPressed: _occupe ? null : () => _photographier(type),
-              icon: Icon(f == null ? Icons.photo_camera_outlined : Icons.refresh, size: 18),
+              icon: Icon(f == null ? AppIcones.camera : AppIcones.actualiser, size: 18),
               label: Text(f == null ? 'Ajouter' : 'Reprendre'),
             ),
           ],

@@ -1949,6 +1949,20 @@ Objectif : une application épurée et premium. Les écrans étaient trop charg�
 - **Vérification** : 93 tests de l'application ; parcours `parcours-app-mobile.mjs`, `parcours-tontines-app.mjs`, `parcours-invitations-app.mjs`, `parcours-notifications-app.mjs`, `parcours-collectes-app.mjs` conformes ; nouvelle visite `visite-accueil.mjs` (captures `accueil-*.png`).
 - **Suite** : les autres écrans, un par un, avec la même base (tontines, coffres, collectes, argent, profil et sécurité, connexion).
 
+## Refonte de l'application : socle et accueil (24/12/2026)
+
+Maquettes de la refonte (10 écrans reliés) validées avant le travail : accueil, déposer, retirer, historique, profil, coffres, épargner, tontines, détail d'une tontine, collectes. Règle : **seule l'apparence change** ; règles métier, frais, appels au serveur et sécurité restent identiques.
+
+- **Choix retenus** (par défaut, faute de décision contraire) : pas de retrait vers un compte bancaire ni de bouton d'assistance (ces fonctions n'existent pas) ; icônes Phosphor seulement, sans illustration ni émoji ; MTN et Airtel affichés par leur nom sur une pastille de leur couleur, en attendant les logos officiels ; les initiales du client, jamais la photo du selfie.
+- **Couleurs de la charte** : bleu principal `#1554C0`, bleu foncé `#003DA5`, bleu clair `#EAF1FF`, fond `#F5F7FC`, vert `#16834A`, texte `#17243A` (`app_theme.dart`, et les deux bleus de `marque.dart`).
+- **Police Inter** embarquée (`assets/polices`, licence OFL) : rien n'est téléchargé au lancement.
+- **Icônes** : toutes passent par `lib/core/app_icones.dart` (95 icônes nommées par leur sens : `depot`, `coffre`, `tontine`…), tracé Phosphor « Regular », « Fill » pour l'onglet actif. Le paquet `phosphor_flutter` 2.1.0 (dernière version) ne compile plus avec Flutter 3.47 (`IconData` y est devenue une classe finale) : ses polices sont reprises telles quelles dans `assets/polices` (licence MIT) et les codes d'icônes recopiés.
+- **Barre de navigation flottante** (`BarreOnglets`) : carte blanche arrondie, détachée des bords ; l'onglet actif a un fond bleu clair, une icône pleine et un libellé bleu, avec un changement animé.
+- **Accueil** : pastille d'initiales, « Bonjour » et le prénom, dégradé bleu foncé → bleu de la charte, gestes Épargner (tirelire) et Historique (horloge). Les opérations ont une pastille colorée selon leur famille : dépôt (vert), retrait et tontine (bleu), coffre (orange), collecte (rose).
+- **Correction (détail d'une tontine)** : la confirmation d'une action (« … est exclu de la tontine », « Cotisation payée »…) s'affichait en haut de la page, invisible quand on avait agi plus bas. Elle apparaît désormais en bas de l'écran, toujours visible.
+- **Accessibilité** : chaque onglet est un bouton annoncé avec son nom et son état « sélectionné », et il réagit au toucher du lecteur d'écran.
+- **Vérification** : 93 tests de l'application ; sur les émulateurs, `visite-accueil.mjs`, `parcours-app-mobile.mjs`, `parcours-tontines-app.mjs`, `parcours-collectes-app.mjs`, `parcours-notifications-app.mjs`, `parcours-invitations-app.mjs` et `parcours-exclusion-app.mjs` conformes.
+
 ---
 
 ## Outils pour l'équipe technique

@@ -7,6 +7,7 @@ import '../../services/client_service.dart';
 import '../../services/session.dart';
 import 'presentation_screen.dart';
 import 'inscription_screen.dart';
+import '../../core/app_icones.dart';
 
 /// Aiguillage selon l'état du client (suivi par SessionPortee) : pas connecté → présentation,
 /// connexion ou création du compte ; connecté avec Google sans fiche → fin de l'inscription ;
@@ -51,7 +52,7 @@ class _Erreur extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              const Icon(Icons.cloud_off_outlined, size: 48, color: AppColors.muted),
+              const Icon(AppIcones.horsLigne, size: 48, color: AppColors.muted),
               const SizedBox(height: 12),
               Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),

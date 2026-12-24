@@ -18,6 +18,7 @@ import '../tontines/tontine_detail_screen.dart';
 import '../../services/tontines_suivi.dart';
 import '../identity/identity_screen.dart';
 import '../../services/session.dart';
+import '../../core/app_icones.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -59,10 +60,24 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             bloc(Row(
               children: [
+                _Initiales(prenoms: f.prenoms, nom: f.nom),
+                const SizedBox(width: AppSpace.m),
                 Expanded(
-                  child: Text(
-                    'Bonjour ${f.prenoms.split(' ').first}',
-                    style: const TextStyle(fontSize: 26, color: AppColors.navy, fontWeight: FontWeight.w800, letterSpacing: -.5),
+                  child: Semantics(
+                    label: 'Bonjour ${f.prenoms.split(' ').first}',
+                    excludeSemantics: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Bonjour', style: TextStyle(fontSize: 13, color: AppColors.muted)),
+                        Text(
+                          f.prenoms.split(' ').first,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 21, color: AppColors.ink, fontWeight: FontWeight.w800, letterSpacing: -.4),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const ClocheNotifications(),
@@ -83,10 +98,10 @@ class _HomeScreenState extends State<HomeScreen> {
             bloc(Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                _Geste(icone: Icons.south_west_rounded, libelle: 'Déposer', principal: true, onTap: () => _open(context, const SaveScreen())),
-                _Geste(icone: Icons.north_east_rounded, libelle: 'Retirer', onTap: () => _open(context, const WithdrawScreen())),
-                _Geste(icone: Icons.savings_outlined, libelle: 'Épargner', onTap: () => _open(context, const VaultsScreen())),
-                _Geste(icone: Icons.receipt_long_outlined, libelle: 'Historique', onTap: () => _open(context, const HistoriqueScreen())),
+                _Geste(icone: AppIcones.depot, libelle: 'Déposer', principal: true, onTap: () => _open(context, const SaveScreen())),
+                _Geste(icone: AppIcones.retrait, libelle: 'Retirer', onTap: () => _open(context, const WithdrawScreen())),
+                _Geste(icone: AppIcones.epargner, libelle: 'Épargner', onTap: () => _open(context, const VaultsScreen())),
+                _Geste(icone: AppIcones.historique, libelle: 'Historique', onTap: () => _open(context, const HistoriqueScreen())),
               ],
             )),
             for (final a in attention) ...[vGap(AppSpace.m), bloc(a)],
@@ -124,7 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ] else if (ouvert) ...[
               vGap(AppSpace.xl),
               bloc(_Suggestion(
-                icone: Icons.savings_outlined,
+                icone: AppIcones.coffre,
                 titre: 'Créez votre premier coffre',
                 texte: 'Mettez de côté pour un projet : maison, études, voyage…',
                 onTap: () => _open(context, const VaultsScreen()),
@@ -158,7 +173,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final enRetard = p.cotisation.statut == 'EN_RETARD';
     final couleur = enRetard ? AppColors.rouge : AppColors.blue;
     return _Rappel(
-      icone: enRetard ? Icons.warning_amber_rounded : Icons.event_outlined,
+      icone: enRetard ? AppIcones.attention : AppIcones.calendrier,
       couleur: couleur,
       titre: '${fcfa(p.tontine.cotisation)} · ${p.tontine.nom}',
       texte: enRetard ? 'Tour ${p.cotisation.tour} en retard : payez au plus vite.' : 'Cotisation du tour ${p.cotisation.tour} · ${_quand(p.cotisation.jour)}',
@@ -190,12 +205,35 @@ class _HomeScreenState extends State<HomeScreen> {
         ? ('Dossier refusé', d.motif ?? 'Envoyez un nouveau dossier.', 'Recommencer')
         : ('Ouvrez votre compte d’épargne', 'Choisissez votre établissement, puis envoyez votre pièce d’identité et un selfie.', 'Ouvrir');
     return _Rappel(
-      icone: Icons.verified_user_outlined,
+      icone: AppIcones.identite,
       couleur: AppColors.blue,
       titre: titre,
       texte: texte,
       action: action,
       onTap: () => _open(context, const IdentityScreen()),
+    );
+  }
+}
+
+/// Initiales du client dans une pastille (jamais la photo du selfie : elle sert seulement à la
+/// vérification d'identité).
+class _Initiales extends StatelessWidget {
+  final String prenoms;
+  final String nom;
+  const _Initiales({required this.prenoms, required this.nom});
+
+  @override
+  Widget build(BuildContext context) {
+    String premiere(String t) => t.trim().isEmpty ? '' : t.trim()[0].toUpperCase();
+    final texte = '${premiere(prenoms)}${premiere(nom)}';
+    return ExcludeSemantics(
+      child: Container(
+        width: 46,
+        height: 46,
+        alignment: Alignment.center,
+        decoration: const BoxDecoration(color: AppColors.bleuClair, shape: BoxShape.circle),
+        child: Text(texte, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.blue)),
+      ),
     );
   }
 }
@@ -224,9 +262,10 @@ class _CarteSolde extends StatelessWidget {
       gradient: const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0xFF0A2A8C), AppColors.blue, Color(0xFF2A7BEA)],
+        colors: [AppColors.navy, AppColors.blue, Color(0xFF2E74E6)],
+        stops: [0, .55, 1],
       ),
-      boxShadow: const [BoxShadow(color: Color(0x380045BE), blurRadius: 32, offset: Offset(0, 14))],
+      boxShadow: const [BoxShadow(color: Color(0x47003DA5), blurRadius: 32, offset: Offset(0, 14))],
     ),
     clipBehavior: Clip.antiAlias,
     child: Stack(
@@ -246,7 +285,7 @@ class _CarteSolde extends StatelessWidget {
                     onPressed: onMasquer,
                     color: Colors.white70,
                     iconSize: 20,
-                    icon: Icon(masque ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                    icon: Icon(masque ? AppIcones.masquer : AppIcones.voir),
                   ),
                 ],
               ),
@@ -330,7 +369,7 @@ class _Geste extends StatelessWidget {
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: SizedBox(
-          width: 72,
+          width: 76,
           child: Column(
             children: [
               Container(
@@ -339,7 +378,7 @@ class _Geste extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: principal ? AppColors.blue : Colors.white,
                   borderRadius: BorderRadius.circular(20),
-                  boxShadow: principal ? const [BoxShadow(color: Color(0x400045BE), blurRadius: 16, offset: Offset(0, 6))] : AppOmbres.legere,
+                  boxShadow: principal ? const [BoxShadow(color: Color(0x4D1554C0), blurRadius: 18, offset: Offset(0, 8))] : AppOmbres.legere,
                 ),
                 child: Icon(icone, color: principal ? Colors.white : AppColors.blue, size: 24),
               ),
@@ -441,7 +480,7 @@ class _Suggestion extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded, color: AppColors.green),
+                const Icon(AppIcones.suivant, color: AppColors.green),
               ],
             ),
           ),

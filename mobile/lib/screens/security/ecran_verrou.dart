@@ -6,6 +6,7 @@ import '../../services/client_service.dart';
 import '../../services/session.dart';
 import '../../services/verrou.dart';
 import 'clavier_pin.dart';
+import '../../core/app_icones.dart';
 
 /// Écran posé par-dessus l'application tant qu'elle est verrouillée.
 class EcranVerrou extends StatelessWidget {
@@ -22,7 +23,7 @@ class EcranVerrou extends StatelessWidget {
       EtatVerrou.reinitialiser => const _Reinitialisation(),
       EtatVerrou.erreur => _Cadre(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.cloud_off_outlined, size: 48, color: AppColors.muted),
+            const Icon(AppIcones.horsLigne, size: 48, color: AppColors.muted),
             const SizedBox(height: 12),
             Text(v.erreur ?? 'Erreur', textAlign: TextAlign.center, style: const TextStyle(color: AppColors.ink, fontSize: 14)),
             const SizedBox(height: 16),
@@ -109,7 +110,7 @@ class _SaisiePinState extends State<_SaisiePin> {
     final prenom = s.etat == EtatSession.pret ? s.fiche.prenoms.split(' ').first : '';
     return _Cadre(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const _Pastille(Icons.lock_outline_rounded),
+        const _Pastille(AppIcones.cadenas),
         const SizedBox(height: 16),
         Text(prenom.isEmpty ? 'Bonjour' : 'Bonjour $prenom', style: const TextStyle(color: AppColors.ink, fontSize: 22, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
@@ -120,7 +121,7 @@ class _SaisiePinState extends State<_SaisiePin> {
           erreur: _erreur,
           surValider: v.saisirPin,
           toucheSupplementaire: v.biometriePrete
-              ? IconButton(tooltip: 'Utiliser l’empreinte', onPressed: _biometrie, icon: const Icon(Icons.fingerprint, size: 34, color: AppColors.blue))
+              ? IconButton(tooltip: 'Utiliser l’empreinte', onPressed: _biometrie, icon: const Icon(AppIcones.empreinte, size: 34, color: AppColors.blue))
               : null,
         ),
         const SizedBox(height: 8),
@@ -139,7 +140,7 @@ class _Reconnexion extends StatelessWidget {
     final bloque = v.securite?.bloque == true;
     return _Cadre(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        _Pastille(bloque ? Icons.lock_person_outlined : Icons.login_rounded, alerte: bloque),
+        _Pastille(bloque ? AppIcones.verrou : AppIcones.connexion, alerte: bloque),
         const SizedBox(height: 16),
         Text(bloque ? 'Compte bloqué' : 'Reconnexion nécessaire',
             style: const TextStyle(color: AppColors.ink, fontSize: 22, fontWeight: FontWeight.w800)),
@@ -222,7 +223,7 @@ class _ReinitialisationState extends State<_Reinitialisation> {
     }
     return _Cadre(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        const Center(child: _Pastille(Icons.verified_user_outlined)),
+        const Center(child: _Pastille(AppIcones.identite)),
         const SizedBox(height: 16),
         const Text('Confirmez votre identité', textAlign: TextAlign.center, style: TextStyle(color: AppColors.ink, fontSize: 22, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),

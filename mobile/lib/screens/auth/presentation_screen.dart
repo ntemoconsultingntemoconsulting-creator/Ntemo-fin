@@ -4,6 +4,7 @@ import '../../core/widgets/marque.dart';
 import 'connexion_screen.dart';
 import 'inscription_screen.dart';
 import 'mot_de_passe_oublie_screen.dart';
+import '../../core/app_icones.dart';
 
 /// Ce que voit un visiteur non connecté : la présentation, puis la création du compte, la
 /// connexion ou le mot de passe oublié.
@@ -335,7 +336,7 @@ class _BoutonFleche extends StatelessWidget {
         alignment: Alignment.center,
         children: [
           Text(libelle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          const Align(alignment: Alignment.centerRight, child: Icon(Icons.arrow_forward, size: 26)),
+          const Align(alignment: Alignment.centerRight, child: Icon(AppIcones.continuer, size: 26)),
         ],
       ),
     ),
@@ -498,9 +499,9 @@ class _CartesEpargne extends StatelessWidget {
   Widget build(BuildContext context) => _Cascade(
     actif: actif,
     cartes: const [
-      _CarteObjectif(Icons.home_outlined, 'Maison', '7 500 000 FCFA', '15 000 000 FCFA', 0.5),
-      _CarteObjectif(Icons.school_outlined, 'Études', '1 200 000 FCFA', '2 000 000 FCFA', 0.6),
-      _CarteObjectif(Icons.flight_outlined, 'Voyage', '750 000 FCFA', '1 500 000 FCFA', 0.5),
+      _CarteObjectif(AppIcones.accueil, 'Maison', '7 500 000 FCFA', '15 000 000 FCFA', 0.5),
+      _CarteObjectif(AppIcones.etudes, 'Études', '1 200 000 FCFA', '2 000 000 FCFA', 0.6),
+      _CarteObjectif(AppIcones.voyage, 'Voyage', '750 000 FCFA', '1 500 000 FCFA', 0.5),
     ],
   );
 }
@@ -515,7 +516,7 @@ class _CartesGroupes extends StatelessWidget {
       const _Carte(
         child: Row(
           children: [
-            _Pastille(Icons.groups_outlined),
+            _Pastille(AppIcones.tontine),
             SizedBox(width: 8),
             Expanded(
               child: Column(
@@ -535,7 +536,7 @@ class _CartesGroupes extends StatelessWidget {
           children: [
             Row(
               children: [
-                _Pastille(Icons.savings_outlined, couleur: Marque.vertTexte),
+                _Pastille(AppIcones.coffre, couleur: Marque.vertTexte),
                 SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -558,7 +559,7 @@ class _CartesGroupes extends StatelessWidget {
       const _Carte(
         child: Row(
           children: [
-            _Pastille(Icons.calendar_month_outlined),
+            _Pastille(AppIcones.calendrier),
             SizedBox(width: 8),
             Expanded(
               child: Column(
@@ -580,7 +581,7 @@ class _CartesGroupes extends StatelessWidget {
           children: [
             const Row(
               children: [
-                Icon(Icons.check_circle_outline, size: 16, color: Marque.vertTexte),
+                Icon(AppIcones.succes, size: 16, color: Marque.vertTexte),
                 SizedBox(width: 6),
                 Flexible(
                   child: Text('Contributions reçues', style: _gras, overflow: TextOverflow.ellipsis),
@@ -592,7 +593,7 @@ class _CartesGroupes extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 5),
                 child: Row(
                   children: [
-                    const Icon(Icons.person_outline, size: 13, color: Marque.texte),
+                    const Icon(AppIcones.profil, size: 13, color: Marque.texte),
                     const SizedBox(width: 4),
                     Expanded(child: Text(nom, style: _petit.copyWith(fontSize: 9.5))),
                     Flexible(
@@ -603,7 +604,7 @@ class _CartesGroupes extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 3),
-                    const Icon(Icons.check_circle, size: 11, color: Marque.vertTexte),
+                    const Icon(AppIcones.succesPlein, size: 11, color: Marque.vertTexte),
                   ],
                 ),
               ),
@@ -642,15 +643,15 @@ class _CartesOperations extends StatelessWidget {
     cartes: [
       Row(
         children: [
-          _operation(Icons.add_card_outlined, 'Dépôt', Marque.bleu),
+          _operation(AppIcones.ajouterArgent, 'Dépôt', Marque.bleu),
           const SizedBox(width: 8),
-          _operation(Icons.output_outlined, 'Retrait', Marque.vertTexte),
+          _operation(AppIcones.sortie, 'Retrait', Marque.vertTexte),
         ],
       ),
       _Carte(
         child: Row(
           children: [
-            const Icon(Icons.lock_outline, size: 26, color: Marque.bleu),
+            const Icon(AppIcones.cadenas, size: 26, color: Marque.bleu),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -677,7 +678,7 @@ class _CartesOperations extends StatelessWidget {
             CircleAvatar(
               radius: 15,
               backgroundColor: Color(0x222BB30B),
-              child: Icon(Icons.check, size: 18, color: Marque.vertTexte),
+              child: Icon(AppIcones.coche, size: 18, color: Marque.vertTexte),
             ),
             SizedBox(width: 8),
             Expanded(

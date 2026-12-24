@@ -1,26 +1,26 @@
 import 'package:flutter/material.dart';
 
-/// Couleurs de l'application, alignées sur la charte de l'accueil et de la connexion (Marque) :
-/// bleu et vert du logo, textes gris ardoise, fond très légèrement bleuté sous des cartes blanches.
+/// Couleurs de l'application (charte de la refonte) : bleu principal et bleu foncé, fond très
+/// légèrement bleuté sous des cartes blanches, vert pour l'argent reçu et les succès.
 class AppColors {
-  /// Titres et montants (bleu du titre de la marque).
-  static const navy = Color(0xFF0B2F9F);
+  /// Bleu foncé : titres de marque, haut des dégradés.
+  static const navy = Color(0xFF003DA5);
 
   /// Vert lisible sur fond blanc (succès, montants reçus, accents).
-  static const green = Color(0xFF138A0C);
+  static const green = Color(0xFF16834A);
 
-  /// Bleu de la marque : boutons, liens, icônes actives.
-  static const blue = Color(0xFF0045BE);
+  /// Bleu principal : boutons, liens, icônes actives.
+  static const blue = Color(0xFF1554C0);
   static const ink = Color(0xFF17243A);
   static const muted = Color(0xFF5A6478);
   /// Texte tertiaire (indications, dates) : encore lisible (contraste ≥ 4,5 sur blanc).
   static const discret = Color(0xFF6B7488);
-  static const background = Color(0xFFF4F6FB);
+  static const background = Color(0xFFF5F7FC);
   static const line = Color(0xFFE6EBF5);
 
   /// Fonds teintés des pastilles d'icônes.
-  static const bleuClair = Color(0xFFE8EFFC);
-  static const vertClair = Color(0xFFE7F6E4);
+  static const bleuClair = Color(0xFFEAF1FF);
+  static const vertClair = Color(0xFFE8F5EE);
   static const rouge = Color(0xFFB3261E);
 }
 
@@ -38,8 +38,10 @@ class AppSpace {
 
 /// Ombres douces, teintées du bleu de la marque, à la place des bordures grises.
 class AppOmbres {
-  static const carte = [BoxShadow(color: Color(0x0F0B2F9F), blurRadius: 24, offset: Offset(0, 8))];
-  static const legere = [BoxShadow(color: Color(0x0A0B2F9F), blurRadius: 12, offset: Offset(0, 4))];
+  static const carte = [BoxShadow(color: Color(0x12003DA5), blurRadius: 24, offset: Offset(0, 8))];
+  static const legere = [BoxShadow(color: Color(0x0D003DA5), blurRadius: 12, offset: Offset(0, 4))];
+  /// Barre de navigation flottante et boutons ronds posés sur le fond.
+  static const flottante = [BoxShadow(color: Color(0x21003DA5), blurRadius: 30, offset: Offset(0, 10))];
 }
 
 /// Styles de texte communs. Les montants ont des chiffres à chasse fixe : ils ne « dansent » pas
@@ -48,11 +50,16 @@ class AppTexte {
   static const _chiffres = [FontFeature.tabularFigures()];
   static TextStyle montant(double taille, {Color couleur = AppColors.ink}) =>
       TextStyle(fontSize: taille, fontWeight: FontWeight.w800, color: couleur, letterSpacing: -taille * .02, fontFeatures: _chiffres, height: 1.1);
-  static const titreSection = TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -.2);
+  static const titreSection = TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -.3);
+  /// Titre d'un écran principal (onglet).
+  static const titreEcran = TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -.6, height: 1.15);
   static const etiquette = TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted);
 }
 
 class AppTheme {
+  /// Police de toute l'application (embarquée, voir pubspec.yaml).
+  static const police = 'Inter';
+
   static ThemeData get light {
     final schema = ColorScheme.fromSeed(
       seedColor: AppColors.blue,
@@ -66,7 +73,7 @@ class AppTheme {
       useMaterial3: true,
       colorScheme: schema,
       scaffoldBackgroundColor: AppColors.background,
-      fontFamily: 'Roboto',
+      fontFamily: AppTheme.police,
       // Transition entre écrans : l'écran suivant glisse et apparaît en fondu, l'ancien s'efface.
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
@@ -79,20 +86,20 @@ class AppTheme {
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.background,
-        foregroundColor: AppColors.navy,
+        foregroundColor: AppColors.ink,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: TextStyle(fontFamily: 'Roboto', fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.navy),
+        titleTextStyle: TextStyle(fontFamily: AppTheme.police, fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -.3),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.blue,
           foregroundColor: Colors.white,
-          minimumSize: const Size(64, 48),
+          minimumSize: const Size(64, 52),
           shape: pilule,
-          textStyle: const TextStyle(fontFamily: 'Roboto', fontSize: 15, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(fontFamily: AppTheme.police, fontSize: 16, fontWeight: FontWeight.w700),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -101,13 +108,13 @@ class AppTheme {
           minimumSize: const Size(64, 48),
           side: const BorderSide(color: Color(0xFFC9D6F2)),
           shape: pilule,
-          textStyle: const TextStyle(fontFamily: 'Roboto', fontSize: 15, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(fontFamily: AppTheme.police, fontSize: 15, fontWeight: FontWeight.w700),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: AppColors.blue,
-          textStyle: const TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(fontFamily: AppTheme.police, fontWeight: FontWeight.w700),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -135,7 +142,7 @@ class AppTheme {
         selectedColor: AppColors.bleuClair,
         side: const BorderSide(color: AppColors.line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        labelStyle: const TextStyle(fontFamily: 'Roboto', color: AppColors.ink, fontWeight: FontWeight.w600),
+        labelStyle: const TextStyle(fontFamily: AppTheme.police, color: AppColors.ink, fontWeight: FontWeight.w600),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.white,
@@ -148,7 +155,7 @@ class AppTheme {
         ),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (s) => TextStyle(
-            fontFamily: 'Roboto',
+            fontFamily: AppTheme.police,
             fontSize: 12,
             fontWeight: s.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
             color: s.contains(WidgetState.selected) ? AppColors.blue : AppColors.muted,

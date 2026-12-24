@@ -8,6 +8,7 @@ import '../identity/identity_screen.dart';
 import 'coffre_carte.dart';
 import 'coffre_screen.dart';
 import 'nouveau_coffre_screen.dart';
+import '../../core/app_icones.dart';
 
 /// Coffres d'épargne par objectif [COF-01..04] : total, liste, création.
 class VaultsScreen extends StatelessWidget {
@@ -32,7 +33,7 @@ class VaultsScreen extends StatelessWidget {
     if (!c.ouvert) {
       return AppScrollPage(title: 'Mes coffres', children: [
         appCard(const EmptyState(
-          icon: Icons.lock_outline,
+          icon: AppIcones.cadenas,
           title: 'Compte pas encore ouvert',
           message: 'Vous pourrez créer vos coffres dès que votre établissement aura vérifié votre identité.',
         )),
@@ -51,7 +52,7 @@ class VaultsScreen extends StatelessWidget {
           couleurs: degradeCoffres,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Row(children: [
-              Icon(Icons.savings_outlined, color: Colors.white70, size: 18),
+              Icon(AppIcones.coffre, color: Colors.white70, size: 18),
               SizedBox(width: 6),
               Text('Total dans les coffres', style: TextStyle(color: Colors.white70, fontSize: 13)),
             ]),
@@ -77,7 +78,7 @@ class VaultsScreen extends StatelessWidget {
         sectionTitle('Mes objectifs'),
         if (c.listeCoffres.isEmpty)
           appCard(const EmptyState(
-            icon: Icons.savings_outlined,
+            icon: AppIcones.coffre,
             title: 'Aucun coffre pour l’instant',
             message: 'Un coffre met de côté l’argent d’un projet : maison, études, voyage… Vous pouvez le bloquer jusqu’à une date pour ne pas y toucher.',
           ))

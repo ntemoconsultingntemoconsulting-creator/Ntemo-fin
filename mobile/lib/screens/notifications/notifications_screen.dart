@@ -13,6 +13,7 @@ import '../security/security_screen.dart';
 import '../tontines/invitation_tontine_screen.dart';
 import '../tontines/tontine_detail_screen.dart';
 import '../tontines/tontine_screen.dart';
+import '../../core/app_icones.dart';
 
 const _orange = Color(0xFFB54708);
 
@@ -54,32 +55,32 @@ Future<void> ouvrirLien(NavigatorState nav, LienNotification lien, TontinesSuivi
 
 /// Icône et couleur de chaque sorte de notification.
 (IconData, Color) apparenceNotification(String type) => switch (type) {
-      'TONTINE_INVITATION' => (Icons.mail_outline_rounded, AppColors.blue),
-      'TONTINE_INVITATION_ACCEPTEE' || 'TONTINE_DEMANDE_ACCEPTEE' => (Icons.how_to_reg_outlined, AppColors.green),
-      'TONTINE_DEMANDE' => (Icons.person_add_alt_outlined, AppColors.blue),
-      'TONTINE_DEMANDE_REFUSEE' || 'TONTINE_ANNULEE' => (Icons.block_outlined, AppColors.rouge),
-      'TONTINE_DEMARREE' => (Icons.play_circle_outline, AppColors.green),
-      'COTISATION_RAPPEL' => (Icons.event_outlined, AppColors.blue),
-      'COTISATION_DERNIER_JOUR' || 'GARANTIE_MOBILISEE' => (Icons.warning_amber_rounded, _orange),
-      'CAGNOTTE_VERSEE' => (Icons.savings_outlined, AppColors.green),
-      'COTISATION_PRELEVEMENT_DEMAIN' => (Icons.autorenew_rounded, AppColors.blue),
-      'COTISATION_PRELEVEE' => (Icons.task_alt_rounded, AppColors.green),
-      'COTISATION_PRELEVEMENT_ECHEC' || 'TONTINE_RETARD_AVERTISSEMENT' || 'TONTINE_EXCLUSION_PROPOSEE' => (Icons.warning_amber_rounded, _orange),
-      'TONTINE_EXCLU' => (Icons.person_off_outlined, AppColors.rouge),
-      'TONTINE_MEMBRE_EXCLU' => (Icons.person_remove_outlined, AppColors.muted),
-      'TONTINE_CAS_EMF' || 'TONTINE_CAS_EMF_CREATEUR' => (Icons.account_balance_outlined, AppColors.rouge),
-      'COLLECTE_VALIDATEUR' => (Icons.verified_user_outlined, AppColors.blue),
-      'COLLECTE_CONTRIBUTION' => (Icons.volunteer_activism_outlined, AppColors.green),
-      'COLLECTE_RETRAIT_A_APPROUVER' => (Icons.pending_actions_outlined, _orange),
-      'COLLECTE_RETRAIT_TRANSMIS' => (Icons.account_balance_outlined, AppColors.blue),
-      'COLLECTE_RETRAIT_PAYE' => (Icons.savings_outlined, AppColors.green),
-      'COLLECTE_RETRAIT_REFUSE' => (Icons.block_outlined, AppColors.rouge),
-      'COLLECTE_CLOSE' => (Icons.lock_clock_outlined, AppColors.muted),
-      'SECURITE_NOUVEL_APPAREIL' => (Icons.phonelink_lock_outlined, _orange),
-      'SECURITE_COMPTE_BLOQUE' || 'SECURITE_CONNEXION_SUSPENDUE' => (Icons.gpp_maybe_outlined, AppColors.rouge),
-      'SECURITE_PIN_CHANGE' || 'SECURITE_MOT_DE_PASSE_CHANGE' => (Icons.key_outlined, AppColors.blue),
-      'SECURITE_DEBLOQUE' => (Icons.lock_open_outlined, AppColors.green),
-      _ => (Icons.notifications_none_rounded, AppColors.blue),
+      'TONTINE_INVITATION' => (AppIcones.invitation, AppColors.blue),
+      'TONTINE_INVITATION_ACCEPTEE' || 'TONTINE_DEMANDE_ACCEPTEE' => (AppIcones.inscription, AppColors.green),
+      'TONTINE_DEMANDE' => (AppIcones.ajouterMembre, AppColors.blue),
+      'TONTINE_DEMANDE_REFUSEE' || 'TONTINE_ANNULEE' => (AppIcones.bloque, AppColors.rouge),
+      'TONTINE_DEMARREE' => (AppIcones.demarrer, AppColors.green),
+      'COTISATION_RAPPEL' => (AppIcones.calendrier, AppColors.blue),
+      'COTISATION_DERNIER_JOUR' || 'GARANTIE_MOBILISEE' => (AppIcones.attention, _orange),
+      'CAGNOTTE_VERSEE' => (AppIcones.coffre, AppColors.green),
+      'COTISATION_PRELEVEMENT_DEMAIN' => (AppIcones.automatique, AppColors.blue),
+      'COTISATION_PRELEVEE' => (AppIcones.succes, AppColors.green),
+      'COTISATION_PRELEVEMENT_ECHEC' || 'TONTINE_RETARD_AVERTISSEMENT' || 'TONTINE_EXCLUSION_PROPOSEE' => (AppIcones.attention, _orange),
+      'TONTINE_EXCLU' => (AppIcones.retirerMembre, AppColors.rouge),
+      'TONTINE_MEMBRE_EXCLU' => (AppIcones.retirerMembre, AppColors.muted),
+      'TONTINE_CAS_EMF' || 'TONTINE_CAS_EMF_CREATEUR' => (AppIcones.etablissement, AppColors.rouge),
+      'COLLECTE_VALIDATEUR' => (AppIcones.identite, AppColors.blue),
+      'COLLECTE_CONTRIBUTION' => (AppIcones.collecte, AppColors.green),
+      'COLLECTE_RETRAIT_A_APPROUVER' => (AppIcones.aValider, _orange),
+      'COLLECTE_RETRAIT_TRANSMIS' => (AppIcones.etablissement, AppColors.blue),
+      'COLLECTE_RETRAIT_PAYE' => (AppIcones.coffre, AppColors.green),
+      'COLLECTE_RETRAIT_REFUSE' => (AppIcones.bloque, AppColors.rouge),
+      'COLLECTE_CLOSE' => (AppIcones.bloqueJusqua, AppColors.muted),
+      'SECURITE_NOUVEL_APPAREIL' => (AppIcones.appareils, _orange),
+      'SECURITE_COMPTE_BLOQUE' || 'SECURITE_CONNEXION_SUSPENDUE' => (AppIcones.alerteSecurite, AppColors.rouge),
+      'SECURITE_PIN_CHANGE' || 'SECURITE_MOT_DE_PASSE_CHANGE' => (AppIcones.cle, AppColors.blue),
+      'SECURITE_DEBLOQUE' => (AppIcones.debloque, AppColors.green),
+      _ => (AppIcones.cloche, AppColors.blue),
     };
 
 /// « à l'instant », « il y a 5 min », « hier », « 12/12/2026 ».
@@ -118,7 +119,7 @@ class NotificationsScreen extends StatelessWidget {
           const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
         else if (liste.isEmpty)
           appCard(const EmptyState(
-            icon: Icons.notifications_none_rounded,
+            icon: AppIcones.cloche,
             title: 'Aucune notification',
             message: 'Tontines, collectes, rappels de cotisation et alertes de sécurité : tout s’affichera ici.',
           ))
@@ -212,12 +213,12 @@ class ClocheNotifications extends StatelessWidget {
     return IconButton(
       tooltip: n == 0 ? 'Notifications' : 'Notifications, $n non lue${n > 1 ? 's' : ''}',
       onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsScreen())),
-      style: IconButton.styleFrom(backgroundColor: Colors.white, fixedSize: const Size(46, 46), shadowColor: const Color(0x220B2F9F), elevation: 3),
+      style: IconButton.styleFrom(backgroundColor: Colors.white, fixedSize: const Size(46, 46), shadowColor: const Color(0x33003DA5), elevation: 3),
       icon: Badge(
         isLabelVisible: n > 0,
         backgroundColor: AppColors.rouge,
         label: Text(n > 9 ? '9+' : '$n'),
-        child: const Icon(Icons.notifications_none_rounded, color: AppColors.navy),
+        child: const Icon(AppIcones.cloche, color: AppColors.ink, size: 22),
       ),
     );
   }

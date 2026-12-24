@@ -171,7 +171,8 @@ void main() {
 
   testWidgets('accueil : prénom et invitation à vérifier son identité', (tester) async {
     await tester.pumpWidget(_app(const MainNavigation()));
-    expect(find.text('Bonjour Nadia'), findsOneWidget);
+    expect(find.text('Bonjour'), findsOneWidget);
+    expect(find.text('Nadia'), findsOneWidget);
     expect(find.text('Ouvrez votre compte d’épargne'), findsOneWidget);
     expect(find.text('Ouvrir'), findsOneWidget);
   });
@@ -296,10 +297,10 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(_app(const MainNavigation(), fiche: _ouvert, compte: _compte));
     for (final onglet in ['Accueil', 'Coffres', 'Tontines', 'Collectes', 'Profil']) {
-      expect(find.widgetWithText(NavigationDestination, onglet), findsOneWidget, reason: onglet);
+      expect(find.widgetWithText(BarreOnglets, onglet), findsOneWidget, reason: onglet);
     }
     expect(find.byTooltip('Plus d’options'), findsNothing);
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Profil'));
+    await tester.tap(find.descendant(of: find.byType(BarreOnglets), matching: find.text('Profil')));
     await tester.pumpAndSettle();
     expect(find.text('Nadia MOBILE'), findsOneWidget);
     expect(find.text('Identité vérifiée'), findsOneWidget);

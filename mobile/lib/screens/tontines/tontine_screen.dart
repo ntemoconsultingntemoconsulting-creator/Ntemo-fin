@@ -11,6 +11,7 @@ import 'invitation_tontine_screen.dart';
 import 'nouvelle_tontine_screen.dart';
 import 'rejoindre_tontine_screen.dart';
 import 'tontine_detail_screen.dart';
+import '../../core/app_icones.dart';
 
 /// Tontines du client [TON-01..09] : celles dont il est membre ou qu'il a demandé à rejoindre,
 /// création (selon son offre) et adhésion par code d'invitation.
@@ -42,7 +43,7 @@ class _TontineScreenState extends State<TontineScreen> {
     if (compte != null && !compte.ouvert) {
       return AppScrollPage(title: 'Mes tontines', children: [
         appCard(const EmptyState(
-          icon: Icons.lock_outline,
+          icon: AppIcones.cadenas,
           title: 'Compte pas encore ouvert',
           message: 'Vous pourrez rejoindre ou créer une tontine dès que votre établissement aura vérifié votre identité.',
         )),
@@ -73,7 +74,7 @@ class _TontineScreenState extends State<TontineScreen> {
       title: 'Mes tontines',
       onRefresh: suivi.rafraichir,
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
-        appButtonContour('Rejoindre avec un code', icone: Icons.vpn_key_outlined, onPressed: () => ouvrir(const RejoindreTontineScreen())),
+        appButtonContour('Rejoindre avec un code', icone: AppIcones.cle, onPressed: () => ouvrir(const RejoindreTontineScreen())),
         if (d.peutCreer) ...[vGap(10), appButton('Créer une tontine', onPressed: () => ouvrir(const NouvelleTontineScreen()))],
       ]),
       children: [
@@ -87,7 +88,7 @@ class _TontineScreenState extends State<TontineScreen> {
         ],
         if (d.tontines.isEmpty && d.invitations.isEmpty)
           appCard(const EmptyState(
-            icon: Icons.groups_outlined,
+            icon: AppIcones.tontine,
             title: 'Aucune tontine pour l’instant',
             message: 'Une tontine, c’est un groupe de proches qui cotisent ensemble : à chaque tour, l’un d’eux reçoit la cagnotte. '
                 'Demandez à la personne qui l’organise de vous inviter avec votre numéro, ou son code d’invitation.',
@@ -123,7 +124,7 @@ class _Resume extends StatelessWidget {
     final retard = p?.cotisation.statut == 'EN_RETARD';
     final contenu = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        Icon(p == null ? Icons.groups_outlined : Icons.event_available_outlined, color: Colors.white70, size: 18),
+        Icon(p == null ? AppIcones.tontine : AppIcones.calendrierOk, color: Colors.white70, size: 18),
         const SizedBox(width: 6),
         Expanded(
           child: Text(p == null ? 'Mes tontines' : 'Prochaine cotisation', style: const TextStyle(color: Colors.white70, fontSize: 13)),
@@ -223,7 +224,7 @@ class _CarteTontine extends StatelessWidget {
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(14)),
-                    child: Icon(Icons.groups_outlined, color: icone, size: 22),
+                    child: Icon(AppIcones.tontine, color: icone, size: 22),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -241,7 +242,7 @@ class _CarteTontine extends StatelessWidget {
                           )),
                     ]),
                   ),
-                  const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                  const Icon(AppIcones.suivant, color: AppColors.muted),
                 ]),
                 vGap(12),
                 Row(children: [

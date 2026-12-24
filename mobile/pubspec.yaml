@@ -47,7 +47,6 @@ dependencies:
   cloudflare_turnstile: ^3.8.1
   google_sign_in: ^7.2.0
   firebase_messaging: ^17.2.0
-
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -73,6 +72,29 @@ flutter:
   # Logo et photos des écrans d'accueil (provisoires : extraits des maquettes).
   assets:
     - assets/marque/
+
+  # Police Inter (SIL Open Font License, voir assets/polices/Inter-LICENCE.txt), embarquée :
+  # aucun téléchargement au lancement, même hors ligne.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/polices/Inter-Regular.ttf
+        - asset: assets/polices/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/polices/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/polices/Inter-Bold.ttf
+          weight: 700
+        - asset: assets/polices/Inter-ExtraBold.ttf
+          weight: 800
+    # Icônes Phosphor (licence MIT, voir assets/polices/Phosphor-LICENCE.txt), tracé « Regular » et
+    # « Fill ». Polices du paquet phosphor_flutter 2.1.0, qui ne compile plus avec Flutter 3.47.
+    - family: PhosphorRegular
+      fonts:
+        - asset: assets/polices/Phosphor-Regular.ttf
+    - family: PhosphorFill
+      fonts:
+        - asset: assets/polices/Phosphor-Fill.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

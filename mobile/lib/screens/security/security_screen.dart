@@ -10,6 +10,7 @@ import '../../services/securite_locale.dart';
 import '../../services/session.dart';
 import '../../services/verrou.dart';
 import 'clavier_pin.dart';
+import '../../core/app_icones.dart';
 
 /// Sécurité du compte [SEC-02, SEC-06] : empreinte, code PIN, appareils connectés et dernières connexions.
 class SecurityScreen extends StatefulWidget {
@@ -108,7 +109,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
               width: 44,
               height: 44,
               decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(14)),
-              child: const Icon(Icons.verified_user_outlined, color: Colors.white, size: 24),
+              child: const Icon(AppIcones.identite, color: Colors.white, size: 24),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -132,7 +133,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
               liveRegion: true,
               child: appCard(
                 Row(children: [
-                  const Icon(Icons.check_circle_outline, color: AppColors.green, size: 20),
+                  const Icon(AppIcones.succes, color: AppColors.green, size: 20),
                   const SizedBox(width: 10),
                   Expanded(child: Text(_succes!, style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w700, fontSize: 13))),
                 ]),
@@ -145,7 +146,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
         appCard(Column(children: [
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            secondary: const Icon(Icons.fingerprint, color: AppColors.navy),
+            secondary: const Icon(AppIcones.empreinte, color: AppColors.navy),
             value: biometrie,
             onChanged: _occupe || v == null || !v.biometrieMaterielle ? null : (x) => _basculerBiometrie(v, x),
             activeThumbColor: AppColors.green,
@@ -158,10 +159,10 @@ class _SecurityScreenState extends State<SecurityScreen> {
           const Divider(color: AppColors.line),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.password, color: AppColors.navy),
+            leading: const Icon(AppIcones.pin, color: AppColors.navy),
             title: const Text('Changer mon code PIN', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
             subtitle: const Text('Ancien code, puis le nouveau', style: TextStyle(fontSize: 11)),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const Icon(AppIcones.suivant),
             onTap: _occupe || v == null
                 ? null
                 : () async {
@@ -176,17 +177,17 @@ class _SecurityScreenState extends State<SecurityScreen> {
           if (SessionClient.of(context).fiche.google)
             const ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.account_circle_outlined, color: AppColors.navy),
+              leading: Icon(AppIcones.compte, color: AppColors.navy),
               title: Text('Connexion avec Google', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               subtitle: Text('Votre mot de passe est celui de votre compte Google.', style: TextStyle(fontSize: 11)),
             )
           else
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.key_outlined, color: AppColors.navy),
+              leading: const Icon(AppIcones.cle, color: AppColors.navy),
               title: const Text('Changer mon mot de passe', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               subtitle: const Text('Pour vous connecter avec votre numéro', style: TextStyle(fontSize: 11)),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(AppIcones.suivant),
               onTap: _occupe
                   ? null
                   : () async {
@@ -201,7 +202,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
             if (i > 0) const Divider(color: AppColors.line),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(a.plateforme == 'web' ? Icons.laptop_outlined : Icons.smartphone_outlined, color: AppColors.navy),
+              leading: Icon(a.plateforme == 'web' ? AppIcones.ordinateur : AppIcones.telephone, color: AppColors.navy),
               title: Text(a.actuel ? '${a.nom} (cet appareil)' : a.nom, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               subtitle: Text(a.deconnecte ? 'Déconnecté' : 'Dernière utilisation : ${_quand(a.dernierLe)}', style: const TextStyle(fontSize: 11)),
               trailing: a.actuel || a.deconnecte
@@ -212,12 +213,12 @@ class _SecurityScreenState extends State<SecurityScreen> {
         ])),
         sectionTitle('Dernières connexions'),
         appCard(s.connexions.isEmpty
-            ? const EmptyState(icon: Icons.verified_user_outlined, title: 'Aucune activité', message: 'Les ouvertures et les alertes de sécurité apparaîtront ici.')
+            ? const EmptyState(icon: AppIcones.identite, title: 'Aucune activité', message: 'Les ouvertures et les alertes de sécurité apparaîtront ici.')
             : Column(children: [
                 for (final (i, c) in s.connexions.indexed) ...[
                   if (i > 0) const Divider(color: AppColors.line, height: 12),
                   Row(children: [
-                    Icon(c.alerte ? Icons.warning_amber_rounded : Icons.check_circle_outline, size: 18, color: c.alerte ? const Color(0xFFB3261E) : AppColors.green),
+                    Icon(c.alerte ? AppIcones.attention : AppIcones.succes, size: 18, color: c.alerte ? const Color(0xFFB3261E) : AppColors.green),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

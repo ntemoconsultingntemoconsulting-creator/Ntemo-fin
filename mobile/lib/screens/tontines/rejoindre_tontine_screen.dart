@@ -8,6 +8,7 @@ import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import '../../services/tontines_suivi.dart';
 import 'tontine_detail_screen.dart';
+import '../../core/app_icones.dart';
 
 /// Adhésion par code [TON-03] : le client saisit le code reçu, lit le règlement, l'accepte, puis
 /// attend que le créateur valide sa demande.
@@ -154,7 +155,7 @@ class CarteApercuTontine extends StatelessWidget {
           width: 44,
           height: 44,
           decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(14)),
-          child: const Icon(Icons.groups_outlined, color: AppColors.blue, size: 22),
+          child: const Icon(AppIcones.tontine, color: AppColors.blue, size: 22),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -199,7 +200,7 @@ class ReglementTontine extends StatelessWidget {
   static Widget _regle(String texte) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.check_circle_outline, size: 15, color: AppColors.green)),
+          const Padding(padding: EdgeInsets.only(top: 2), child: Icon(AppIcones.succes, size: 15, color: AppColors.green)),
           const SizedBox(width: 8),
           Expanded(child: Text(texte, style: const TextStyle(fontSize: 12))),
         ]),

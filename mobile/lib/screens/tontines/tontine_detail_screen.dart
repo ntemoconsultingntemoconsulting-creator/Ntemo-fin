@@ -9,6 +9,7 @@ import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import '../../services/tontines_suivi.dart';
 import '../security/clavier_pin.dart';
+import '../../core/app_icones.dart';
 
 const _rouge = AppColors.rouge;
 const _orange = Color(0xFFB54708);
@@ -26,7 +27,6 @@ class TontineDetailScreen extends StatefulWidget {
 class _TontineDetailScreenState extends State<TontineDetailScreen> {
   bool _occupe = false;
   String? _erreur;
-  String? _succes;
   final _numero = TextEditingController();
   String? _erreurNumero;
 
@@ -55,11 +55,25 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
   }
 
   /// Lance une action du client ; la tontine renvoyée remplace l'ancienne, le solde est relu.
+  /// Confirmation d'une action, en bas de l'écran : visible même quand la page est défilée
+  /// (l'action se trouve souvent loin du haut de la page).
+  void _annoncer(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        duration: const Duration(seconds: 5),
+        content: Row(children: [
+          const Icon(AppIcones.succes, color: Colors.white, size: 20),
+          const SizedBox(width: 10),
+          Expanded(child: Text(message)),
+        ]),
+      ));
+  }
+
   Future<void> _agir(Future<Tontine?> Function() action, {String? succes, bool fermer = false}) async {
     setState(() {
       _occupe = true;
       _erreur = null;
-      _succes = null;
     });
     final suivi = TontinesPortee.of(context);
     final argent = ArgentPortee.of(context);
@@ -73,7 +87,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
         nav.pop();
         return;
       }
-      if (mounted) setState(() => _succes = succes);
+      if (mounted && succes != null) _annoncer(succes);
     } on ErreurApp catch (e) {
       if (mounted) setState(() => _erreur = e.message);
     } finally {
@@ -223,11 +237,10 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
       bottom: bas,
       children: [
         _entete(t),
-        if (_succes != null) ...[vGap(10), _bandeau(_succes!, AppColors.green, Icons.check_circle_outline)],
         if (_erreur != null) ...[vGap(10), appErreur(_erreur)],
         if (t.demandeEnAttente) ...[
           vGap(10),
-          _bandeau('Demande envoyée. ${t.createurNom} doit l’accepter ; vous pourrez ensuite verser votre garantie.', AppColors.blue, Icons.hourglass_top),
+          _bandeau('Demande envoyée. ${t.createurNom} doit l’accepter ; vous pourrez ensuite verser votre garantie.', AppColors.blue, AppIcones.enAttente),
         ],
         if (t.enCours && moi != null) ...[vGap(10), _maSituation(t, moi)],
         if (t.enCours && t.estCreateur && (t.exclusionsProposees.isNotEmpty || t.casEmf.isNotEmpty)) ...[
@@ -314,7 +327,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(13)),
-            child: const Icon(Icons.groups_outlined, color: Colors.white, size: 22),
+            child: const Icon(AppIcones.tontine, color: Colors.white, size: 22),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -378,7 +391,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
       return appCard(
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Row(children: [
-            Icon(Icons.person_off_outlined, color: _rouge, size: 20),
+            Icon(AppIcones.retirerMembre, color: _rouge, size: 20),
             SizedBox(width: 8),
             Expanded(child: Text('Vous êtes exclu de la tontine', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: _rouge))),
           ]),
@@ -440,7 +453,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
 
   Widget _interrupteurPrelevement(Tontine t, MaPlace moi) => MergeSemantics(
         child: Row(children: [
-          const Icon(Icons.autorenew_rounded, size: 20, color: AppColors.blue),
+          const Icon(AppIcones.automatique, size: 20, color: AppColors.blue),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -488,7 +501,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.account_balance_outlined, size: 18, color: _orange),
+              const Icon(AppIcones.etablissement, size: 18, color: _orange),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -525,11 +538,11 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
                   style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: 4, color: AppColors.navy)),
             ),
             TextButton.icon(
-              icon: const Icon(Icons.copy_rounded, size: 18),
+              icon: const Icon(AppIcones.copier, size: 18),
               label: const Text('Copier'),
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: 'Rejoins ma tontine « ${t.nom} » sur NTÊMO avec le code ${t.codeInvitation}'));
-                if (mounted) setState(() => _succes = 'Invitation copiée : collez-la dans un SMS ou WhatsApp.');
+                if (mounted) _annoncer('Invitation copiée : collez-la dans un SMS ou WhatsApp.');
               },
             ),
           ]),
@@ -599,7 +612,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Row(children: [
-              const Icon(Icons.schedule_rounded, size: 18, color: AppColors.blue),
+              const Icon(AppIcones.horloge, size: 18, color: AppColors.blue),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

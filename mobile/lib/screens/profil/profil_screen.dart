@@ -8,6 +8,7 @@ import '../../services/session.dart';
 import '../argent/historique_screen.dart';
 import '../identity/identity_screen.dart';
 import '../security/security_screen.dart';
+import '../../core/app_icones.dart';
 
 /// Onglet « Profil » : qui je suis, mon identité, mon historique, ma sécurité, les textes en
 /// vigueur et la déconnexion. Tout ce qui ne concerne pas l'argent au quotidien est ici.
@@ -30,7 +31,7 @@ class ProfilScreen extends StatelessWidget {
           Column(
             children: [
               _LigneProfil(
-                icone: Icons.verified_user_outlined,
+                icone: AppIcones.identite,
                 titre: 'Vérification d’identité',
                 detail: verifie
                     ? 'Niveau ${f.niveauKyc} : identité vérifiée'
@@ -42,7 +43,7 @@ class ProfilScreen extends StatelessWidget {
               ),
               const Divider(height: 1, indent: 64),
               _LigneProfil(
-                icone: Icons.receipt_long_outlined,
+                icone: AppIcones.releve,
                 titre: 'Historique des opérations',
                 detail: 'Dépôts, retraits, coffres, tontines et collectes',
                 onTap: () => _ouvrir(context, const HistoriqueScreen()),
@@ -54,7 +55,7 @@ class ProfilScreen extends StatelessWidget {
         sectionTitle('Sécurité'),
         appCard(
           _LigneProfil(
-            icone: Icons.shield_outlined,
+            icone: AppIcones.securite,
             titre: 'Sécurité du compte',
             detail: 'Code PIN, empreinte, appareils et connexions',
             onTap: () => _ouvrir(context, const SecurityScreen()),
@@ -66,13 +67,13 @@ class ProfilScreen extends StatelessWidget {
           Column(
             children: [
               _LigneProfil(
-                icone: Icons.description_outlined,
+                icone: AppIcones.document,
                 titre: 'Conditions générales d’utilisation',
                 onTap: () => _lireDocument(context, 'CGU'),
               ),
               const Divider(height: 1, indent: 64),
               _LigneProfil(
-                icone: Icons.privacy_tip_outlined,
+                icone: AppIcones.confidentialite,
                 titre: 'Politique de confidentialité',
                 onTap: () => _lireDocument(context, 'CONFIDENTIALITE'),
               ),
@@ -90,7 +91,7 @@ class ProfilScreen extends StatelessWidget {
               side: const BorderSide(color: Color(0xFFF1C7C4)),
             ),
             onPressed: () => _deconnecter(context),
-            icon: const Icon(Icons.logout),
+            icon: const Icon(AppIcones.deconnexion),
             label: const Text('Se déconnecter'),
           ),
         ),
@@ -209,7 +210,7 @@ class _EnTeteProfil extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(verifie ? Icons.verified : Icons.info_outline, size: 14, color: Colors.white),
+                      Icon(verifie ? AppIcones.verifie : AppIcones.info, size: 14, color: Colors.white),
                       const SizedBox(width: 4),
                       Text(
                         verifie ? 'Identité vérifiée' : 'Identité à vérifier',
@@ -266,7 +267,7 @@ class _LigneProfil extends StatelessWidget {
               ],
             ),
           ),
-          const Icon(Icons.chevron_right, color: AppColors.muted),
+          const Icon(AppIcones.suivant, color: AppColors.muted),
         ],
       ),
     ),

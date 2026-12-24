@@ -4,17 +4,18 @@ import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../models/argent.dart';
 import '../../services/regles.dart';
+import '../../core/app_icones.dart';
 
 /// Icône de chaque catégorie de coffre.
 IconData iconeCoffre(String categorie) => switch (categorie) {
-  'MAISON' => Icons.home_outlined,
-  'ETUDES' => Icons.school_outlined,
-  'VEHICULE' => Icons.directions_car_outlined,
-  'VOYAGE' => Icons.flight_takeoff,
-  'URGENCE' => Icons.health_and_safety_outlined,
-  'COMMERCE' => Icons.storefront_outlined,
-  'FETE' => Icons.celebration_outlined,
-  _ => Icons.savings_outlined,
+  'MAISON' => AppIcones.accueil,
+  'ETUDES' => AppIcones.etudes,
+  'VEHICULE' => AppIcones.voiture,
+  'VOYAGE' => AppIcones.voyage,
+  'URGENCE' => AppIcones.garantie,
+  'COMMERCE' => AppIcones.agence,
+  'FETE' => AppIcones.fete,
+  _ => AppIcones.coffre,
 };
 
 /// Couleur de chaque catégorie : reconnaître un coffre d'un coup d'œil.
@@ -132,12 +133,12 @@ class CoffreCarte extends StatelessWidget {
                                 if (k.demande != null)
                                   const Padding(
                                     padding: EdgeInsets.only(right: 4),
-                                    child: Icon(Icons.hourglass_top_rounded, size: 13, color: Color(0xFFB85C00)),
+                                    child: Icon(AppIcones.enAttente, size: 13, color: Color(0xFFB85C00)),
                                   )
                                 else if (k.bloque && !k.libre)
                                   const Padding(
                                     padding: EdgeInsets.only(right: 4),
-                                    child: Icon(Icons.lock_rounded, size: 13, color: AppColors.muted),
+                                    child: Icon(AppIcones.cadenasPlein, size: 13, color: AppColors.muted),
                                   ),
                                 Flexible(
                                   child: Text(
@@ -152,7 +153,7 @@ class CoffreCarte extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                      const Icon(AppIcones.suivant, color: AppColors.muted),
                     ],
                   ),
                   vGap(14),

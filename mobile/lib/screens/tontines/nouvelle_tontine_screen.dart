@@ -8,6 +8,7 @@ import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import '../../services/tontines_suivi.dart';
 import 'tontine_detail_screen.dart';
+import '../../core/app_icones.dart';
 
 /// Création d'une tontine [TON-01] : nom, cotisation, fréquence, nombre de membres, ordre de passage.
 /// La garantie (une cotisation), la commission de l'EMF et la pénalité de retard sont fixées par le
@@ -142,7 +143,7 @@ class _NouvelleTontineScreenState extends State<NouvelleTontineScreen> {
                 IconButton(
                   tooltip: 'Un membre de moins',
                   onPressed: _membres > 3 ? () => setState(() => _membres--) : null,
-                  icon: const Icon(Icons.remove_circle_outline),
+                  icon: const Icon(AppIcones.retirer),
                 ),
                 Expanded(
                   child: Semantics(
@@ -153,7 +154,7 @@ class _NouvelleTontineScreenState extends State<NouvelleTontineScreen> {
                 IconButton(
                   tooltip: 'Un membre de plus',
                   onPressed: _membres < 20 ? () => setState(() => _membres++) : null,
-                  icon: const Icon(Icons.add_circle_outline),
+                  icon: const Icon(AppIcones.ajouter),
                 ),
               ]),
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),

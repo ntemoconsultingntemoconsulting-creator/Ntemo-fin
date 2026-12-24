@@ -8,6 +8,7 @@ import '../../core/widgets/marque.dart';
 import '../../services/client_service.dart';
 import '../../services/environnement.dart';
 import '../../services/regles.dart';
+import '../../core/app_icones.dart';
 
 /// Connexion d'un client : numéro de téléphone et mot de passe (avec le test « je ne suis pas un
 /// robot »), ou compte Google. Plus de code SMS (décision du 09/12/2026).
@@ -86,7 +87,7 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
   @override
   Widget build(BuildContext context) => AutofillGroup(
     child: PageMarque(
-      icone: Icons.lock_open_rounded,
+      icone: AppIcones.debloque,
       titre: 'Connexion à votre ',
       motCle: 'compte',
       sousTitre: 'Avec votre numéro et votre mot de passe, ou avec votre compte Google.',
@@ -104,7 +105,7 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
           key: const Key('champ-telephone'),
           controller: _numero,
           indication: '06 123 45 67',
-          icone: Icons.phone_iphone,
+          icone: AppIcones.telephone,
           type: TextInputType.phone,
           autofillHints: const [AutofillHints.telephoneNumber],
         ),

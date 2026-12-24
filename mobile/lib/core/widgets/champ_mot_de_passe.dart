@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_widgets.dart';
 import 'formulaire_marque.dart';
+import '../app_icones.dart';
 
 /// Champ de mot de passe avec « afficher / masquer ». Pas de MergeSemantics : le bouton de l'œil
 /// garde son propre nœud pour le lecteur d'écran ; le champ porte son libellé.
@@ -36,7 +37,7 @@ class _ChampMotDePasseState extends State<ChampMotDePasse> {
   Widget _oeil() => IconButton(
     tooltip: _masque ? 'Afficher le mot de passe' : 'Masquer le mot de passe',
     onPressed: () => setState(() => _masque = !_masque),
-    icon: Icon(_masque ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+    icon: Icon(_masque ? AppIcones.voir : AppIcones.masquer),
   );
 
   Widget _champ(InputDecoration decoration) => Semantics(
@@ -65,7 +66,7 @@ class _ChampMotDePasseState extends State<ChampMotDePasse> {
         LibelleMarque(widget.libelle),
         Stack(
           children: [
-            _champ(decorationMarque(icone: Icons.lock_outline, suffixe: const SizedBox(width: 48))),
+            _champ(decorationMarque(icone: AppIcones.cadenas, suffixe: const SizedBox(width: 48))),
             Positioned(right: 4, top: 4, child: _oeil()),
           ],
         ),

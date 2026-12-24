@@ -5,6 +5,7 @@ import '../../core/widgets/app_widgets.dart';
 import '../../models/securite.dart';
 import '../../services/securite_locale.dart';
 import '../../services/verrou.dart';
+import '../../core/app_icones.dart';
 
 /// Pavé numérique du code PIN, sans clavier du système (le code ne passe par aucune saisie
 /// semi-automatique). [longueur] connue : envoi dès le dernier chiffre ; sinon 4 ou 6 chiffres
@@ -108,7 +109,7 @@ class _ClavierPinState extends State<ClavierPin> {
                 : Semantics(
                     liveRegion: true,
                     child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      const Icon(Icons.error_outline_rounded, color: AppColors.rouge, size: 18),
+                      const Icon(AppIcones.erreur, color: AppColors.rouge, size: 18),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(erreur, textAlign: TextAlign.center,
@@ -126,7 +127,7 @@ class _ClavierPinState extends State<ClavierPin> {
       Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
         SizedBox(width: 72, height: 66, child: widget.toucheSupplementaire),
         _touche('0'),
-        _Touche(semantique: 'Effacer', onTap: _effacer, child: const Icon(Icons.backspace_outlined, color: AppColors.muted)),
+        _Touche(semantique: 'Effacer', onTap: _effacer, child: const Icon(AppIcones.effacer, color: AppColors.muted)),
       ]),
       if (widget.longueur == null) ...[
         const SizedBox(height: 12),
@@ -259,7 +260,7 @@ Future<PreuvePin?> demanderPin(BuildContext context, {required String titre, Str
             width: 48,
             height: 48,
             decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(16)),
-            child: const Icon(Icons.lock_outline_rounded, color: AppColors.blue),
+            child: const Icon(AppIcones.cadenas, color: AppColors.blue),
           ),
           const SizedBox(height: 10),
           Text(titre, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.ink, fontSize: 18, fontWeight: FontWeight.w800)),

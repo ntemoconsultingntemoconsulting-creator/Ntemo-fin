@@ -7,6 +7,7 @@ import '../../models/collecte.dart';
 import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import 'collecte_detail_screen.dart';
+import '../../core/app_icones.dart';
 
 /// Création d'une collecte [COT-01] : le créateur en est le trésorier ; il désigne un validateur,
 /// qui approuvera chaque retrait avec lui.
@@ -127,11 +128,11 @@ class _NouvelleCollecteScreenState extends State<NouvelleCollecteScreen> {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _choisirDate,
-                    icon: const Icon(Icons.event_outlined),
+                    icon: const Icon(AppIcones.calendrier),
                     label: Text(_cloture == null ? 'Choisir la date' : jourLisible(_cloture!)),
                   ),
                 ),
-                if (_cloture != null) IconButton(tooltip: 'Sans date de clôture', onPressed: () => setState(() => _cloture = null), icon: const Icon(Icons.close)),
+                if (_cloture != null) IconButton(tooltip: 'Sans date de clôture', onPressed: () => setState(() => _cloture = null), icon: const Icon(AppIcones.fermer)),
               ]),
               vGap(4),
               const Text('Sans date, la collecte reste ouverte jusqu’à ce que vous la cloriez.', style: TextStyle(fontSize: 11, color: AppColors.muted)),

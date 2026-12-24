@@ -10,6 +10,7 @@ import '../../services/regles.dart';
 import '../../services/session.dart';
 import '../identity/identity_screen.dart';
 import '../security/clavier_pin.dart';
+import '../../core/app_icones.dart';
 
 /// Dépôt ou retrait mobile money, en trois temps :
 /// 1. le montant ; 2. le récapitulatif (frais, montant crédité ou débité) ; 3. la validation sur le
@@ -127,7 +128,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
     if (session.fiche.niveauKyc < 2 || (c != null && !c.ouvert)) {
       return AppScrollPage(title: titre, children: [
         appCard(const EmptyState(
-          icon: Icons.verified_user_outlined,
+          icon: AppIcones.identite,
           title: 'Compte pas encore ouvert',
           message: 'Votre compte d’épargne sera ouvert dès que votre établissement aura vérifié votre identité.',
         )),
@@ -149,7 +150,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
     if (!c.mobileMoneyOuvert) {
       return AppScrollPage(title: titre, children: [
         appCard(EmptyState(
-          icon: Icons.schedule,
+          icon: AppIcones.horloge,
           title: c.operateur == null ? 'Mobile money indisponible' : 'Bientôt disponible',
           message: c.operateur == null
               ? 'Votre numéro n’est pas un numéro MTN ou Airtel du Congo.'
@@ -204,7 +205,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
           if (_erreur != null) ...[vGap(10), appErreur(_erreur)],
           sectionTitle(_depot ? 'Depuis' : 'Vers'),
           appCard(appItemTile(
-            Icons.phone_android,
+            AppIcones.telephone,
             libellesOperateur[c.operateur] ?? c.operateur!,
             '${SessionClient.of(context).fiche.telephone} · votre numéro confirmé par votre établissement',
           )),
@@ -265,15 +266,15 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
     final enCours = op == null ? !_enValidation : op.enCours;
     final reussi = op != null && op.statut == 'REUSSIE';
     final (icone, couleur, texteTitre, texte) = _enValidation
-        ? (Icons.hourglass_top, AppColors.blue, 'Retrait envoyé à votre établissement',
+        ? (AppIcones.enAttente, AppColors.blue, 'Retrait envoyé à votre établissement',
             'Deux personnes de votre établissement vont le valider. Vous serez payé ensuite sur votre numéro ; suivez-le dans l’historique.')
         : reussi
-            ? (Icons.check_circle, const Color(0xFF14743F), _depot ? 'Dépôt reçu' : 'Retrait payé',
+            ? (AppIcones.succesPlein, const Color(0xFF14743F), _depot ? 'Dépôt reçu' : 'Retrait payé',
                 _depot ? '${fcfa(op.effet)} ont été crédités sur votre épargne.' : '${fcfa(op.montant)} ont été envoyés sur votre numéro.')
             : (op?.echouee ?? false)
-                ? (Icons.cancel_outlined, const Color(0xFFB3261E), _depot ? 'Dépôt non abouti' : 'Retrait non abouti',
+                ? (AppIcones.annule, const Color(0xFFB3261E), _depot ? 'Dépôt non abouti' : 'Retrait non abouti',
                     '${op!.motif ?? 'L’opérateur a refusé l’opération.'}${_depot ? '' : ' Le montant vous a été restitué.'}')
-                : (Icons.phone_iphone, AppColors.blue, 'Validez sur votre téléphone',
+                : (AppIcones.telephone, AppColors.blue, 'Validez sur votre téléphone',
                     '${libellesOperateur[_apercu?.operateur] ?? 'Votre opérateur'} vous demande de confirmer le ${_depot ? 'paiement' : 'retrait'} de '
                         '${fcfa(_valeur!)} avec votre code secret. Cet écran se met à jour tout seul.');
     return AppScrollPage(

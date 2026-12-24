@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'marque.dart';
+import '../app_icones.dart';
 
 /// Les écrans de connexion et d'inscription, dans le style des pages d'accueil : fond blanc, courbes
 /// bleu et vert en haut, titre bleu avec un mot en vert, champs arrondis, boutons « pilule ».
@@ -267,7 +268,7 @@ class BoutonRetour extends StatelessWidget {
       side: BorderSide(color: surFonce ? Colors.white.withValues(alpha: 0.35) : const Color(0xFFE3E7EF)),
       fixedSize: const Size(44, 44),
     ),
-    icon: Icon(Icons.arrow_back, color: surFonce ? Colors.white : Marque.bleuTitre, size: 22),
+    icon: Icon(AppIcones.retour, color: surFonce ? Colors.white : Marque.bleuTitre, size: 22),
   );
 }
 
@@ -320,7 +321,7 @@ class ChampTouche extends StatelessWidget {
               Expanded(
                 child: Text(texte, style: TextStyle(fontSize: 16, color: vide ? const Color(0xFF9AA3B2) : _encre)),
               ),
-              const Icon(Icons.calendar_month_outlined, color: Marque.bleu, size: 21),
+              const Icon(AppIcones.calendrier, color: Marque.bleu, size: 21),
             ],
           ),
         ),
@@ -490,7 +491,7 @@ class BoutonMarque extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: occupe
                 ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                : const Icon(Icons.arrow_forward, size: 24),
+                : const Icon(AppIcones.continuer, size: 24),
           ),
         ],
       ),
@@ -691,7 +692,7 @@ class ErreurMarque extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.error_outline, color: _rouge, size: 20),
+              const Icon(AppIcones.erreur, color: _rouge, size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(message!, style: const TextStyle(color: Color(0xFF8C1D18), fontSize: 13.5, height: 1.35)),

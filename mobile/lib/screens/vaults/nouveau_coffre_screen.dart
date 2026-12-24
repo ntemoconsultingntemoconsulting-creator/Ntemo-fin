@@ -9,6 +9,7 @@ import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import 'coffre_carte.dart';
 import 'coffre_screen.dart';
+import '../../core/app_icones.dart';
 
 /// Création d'un coffre : nom, catégorie, objectif facultatif, date de déblocage et blocage.
 class NouveauCoffreScreen extends StatefulWidget {
@@ -146,11 +147,11 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
             appLabel(_bloque ? 'Date de déblocage' : 'Date visée (facultative)'),
             appCard(
               Row(children: [
-                const Icon(Icons.event_outlined, color: AppColors.muted, size: 20),
+                const Icon(AppIcones.calendrier, color: AppColors.muted, size: 20),
                 const SizedBox(width: 10),
                 Expanded(child: Text(_date == null ? 'Aucune date' : jourLisible(_date!), style: const TextStyle(fontSize: 14))),
                 if (_date != null && !_bloque)
-                  IconButton(tooltip: 'Retirer la date', onPressed: () => setState(() => _date = null), icon: const Icon(Icons.close, size: 18)),
+                  IconButton(tooltip: 'Retirer la date', onPressed: () => setState(() => _date = null), icon: const Icon(AppIcones.fermer, size: 18)),
                 TextButton(onPressed: _choisirDate, child: Text(_date == null ? 'Choisir' : 'Changer')),
               ]),
               padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
@@ -168,7 +169,7 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
                   padding: const EdgeInsets.only(top: 10),
                   child: appCard(
                     Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Icon(Icons.tips_and_updates_outlined, color: AppColors.blue, size: 20),
+                      const Icon(AppIcones.conseil, color: AppColors.blue, size: 20),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text.rich(

@@ -9,6 +9,7 @@ import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import '../security/clavier_pin.dart';
 import 'coffre_carte.dart';
+import '../../core/app_icones.dart';
 
 /// Ajouter de l'argent à un coffre (depuis l'épargne) ou en retirer (vers l'épargne), en trois temps :
 /// le montant, le récapitulatif, le résultat. Un retrait d'un coffre bloqué avant sa date est un
@@ -96,7 +97,7 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
     final titre = _ajout ? 'Ajouter au coffre' : 'Retirer du coffre';
     if (_etape == _Etape.termine) return _termine(titre);
     if (c == null || k == null) {
-      return AppPage(title: titre, child: const EmptyState(icon: Icons.lock_outline, title: 'Coffre introuvable', message: 'Il a peut-être été clôturé.'));
+      return AppPage(title: titre, child: const EmptyState(icon: AppIcones.cadenas, title: 'Coffre introuvable', message: 'Il a peut-être été clôturé.'));
     }
     return _etape == _Etape.saisie ? _saisie(titre, c, k) : _recapitulatif(titre, c, k);
   }
@@ -114,7 +115,7 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(14)),
-                  child: const Icon(Icons.account_balance_wallet_outlined, color: AppColors.blue, size: 22),
+                  child: const Icon(AppIcones.portefeuille, color: AppColors.blue, size: 22),
                 )
               : PastilleCoffre(categorie: k.categorie),
           const SizedBox(width: 12),
@@ -219,11 +220,11 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
     final dispo = DateTime.tryParse(r['disponible_le'] as String? ?? '')?.toLocal();
     final net = (r['net'] as num?)?.toInt() ?? _valeur!;
     final (icone, titreResultat, texte) = _ajout
-        ? (Icons.check_circle, 'Argent mis de côté', '${fcfa(_valeur!)} sont dans votre coffre.')
+        ? (AppIcones.succesPlein, 'Argent mis de côté', '${fcfa(_valeur!)} sont dans votre coffre.')
         : enDelai
-            ? (Icons.hourglass_top, 'Déblocage demandé',
+            ? (AppIcones.enAttente, 'Déblocage demandé',
                 '${fcfa(net)} seront versés sur votre épargne le ${dispo == null ? '' : jourLisible(dispo)}. Vous pouvez annuler d’ici là.')
-            : (Icons.check_circle, 'Retrait effectué', '${fcfa(net)} sont revenus sur votre épargne.');
+            : (AppIcones.succesPlein, 'Retrait effectué', '${fcfa(net)} sont revenus sur votre épargne.');
     final couleur = enDelai ? AppColors.blue : vertReussite;
     return AppScrollPage(
       title: titre,

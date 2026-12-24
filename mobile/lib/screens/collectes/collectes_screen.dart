@@ -11,6 +11,7 @@ import '../identity/identity_screen.dart';
 import 'collecte_detail_screen.dart';
 import 'contribuer_screen.dart';
 import 'nouvelle_collecte_screen.dart';
+import '../../core/app_icones.dart';
 
 /// Collectes du client [COT-01..06] : celles qu'il gère (trésorier, validateur) ou auxquelles il a
 /// contribué ; création, et contribution avec un code d'invitation.
@@ -79,7 +80,7 @@ class _CollectesScreenState extends State<CollectesScreen> {
     if (compte != null && !compte.ouvert) {
       return AppScrollPage(title: titre, children: [
         appCard(const EmptyState(
-          icon: Icons.lock_outline,
+          icon: AppIcones.cadenas,
           title: 'Compte pas encore ouvert',
           message: 'Vous pourrez contribuer à une collecte ou en créer une dès que votre établissement aura vérifié votre identité.',
         )),
@@ -111,7 +112,7 @@ class _CollectesScreenState extends State<CollectesScreen> {
       title: titre,
       onRefresh: _charger,
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
-        appButtonContour('Contribuer avec un code', icone: Icons.vpn_key_outlined, onPressed: () => _ouvrir(const ContribuerScreen())),
+        appButtonContour('Contribuer avec un code', icone: AppIcones.cle, onPressed: () => _ouvrir(const ContribuerScreen())),
         vGap(10),
         appButton('Créer une collecte', onPressed: () => _ouvrir(const NouvelleCollecteScreen())),
       ]),
@@ -121,7 +122,7 @@ class _CollectesScreenState extends State<CollectesScreen> {
             couleurs: const [Color(0xFF7A0E3C), Color(0xFFAD1457), Color(0xFFD0457E)],
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Row(children: [
-                Icon(Icons.volunteer_activism_outlined, color: Colors.white70, size: 18),
+                Icon(AppIcones.collecte, color: Colors.white70, size: 18),
                 SizedBox(width: 6),
                 Text('Mes dons', style: TextStyle(color: Colors.white70, fontSize: 13)),
               ]),
@@ -148,7 +149,7 @@ class _CollectesScreenState extends State<CollectesScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(color: AppColors.blue.withValues(alpha: .12), borderRadius: BorderRadius.circular(13)),
-                  child: const Icon(Icons.how_to_reg_outlined, color: AppColors.blue, size: 22),
+                  child: const Icon(AppIcones.inscription, color: AppColors.blue, size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -161,7 +162,7 @@ class _CollectesScreenState extends State<CollectesScreen> {
           ),
         if (l.isEmpty)
           appCard(const EmptyState(
-            icon: Icons.volunteer_activism_outlined,
+            icon: AppIcones.collecte,
             title: 'Aucune collecte pour l’instant',
             message: 'Une collecte rassemble l’argent de vos proches pour un mariage, un deuil, l’église ou un projet. '
                 'Créez-en une, ou contribuez à celle d’un proche avec son code.',
@@ -224,7 +225,7 @@ class _CarteCollecte extends StatelessWidget {
                           maxLines: 2, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
                     ]),
                   ),
-                  const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                  const Icon(AppIcones.suivant, color: AppColors.muted),
                 ]),
                 vGap(12),
                 Row(children: [
