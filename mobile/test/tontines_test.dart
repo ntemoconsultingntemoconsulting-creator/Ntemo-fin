@@ -117,6 +117,7 @@ void main() {
   testWidgets('liste : tontine en cours avec cotisation en retard, carte annoncée comme bouton', (tester) async {
     final semantique = tester.ensureSemantics();
     await tester.pumpWidget(_app(const TontineScreen(), TontinesClient(peutCreer: true, tontines: [_enCours(statut: 'EN_RETARD')])));
+    await tester.pumpAndSettle(); // apparition en fondu terminée
     expect(find.text('Créer une tontine'), findsOneWidget);
     final carte = find.bySemanticsLabel(RegExp(r'^Famille\. Tour 2 sur 3\. Cotisation du tour 2 en retard'));
     expect(carte, findsOneWidget);
@@ -273,6 +274,7 @@ void main() {
   testWidgets('invitations reçues : en tête de liste, carte annoncée comme bouton', (tester) async {
     final semantique = tester.ensureSemantics();
     await tester.pumpWidget(_app(const TontineScreen(), TontinesClient(invitations: [_invitation()])));
+    await tester.pumpAndSettle(); // apparition en fondu terminée
     expect(find.text('Invitations (1)'), findsOneWidget);
     expect(find.text('Aucune tontine pour l’instant'), findsNothing, reason: 'une invitation n’est pas une liste vide');
     final carte = find.bySemanticsLabel(RegExp(r'^Paul NGOMA vous invite dans Amis du quartier\.'));

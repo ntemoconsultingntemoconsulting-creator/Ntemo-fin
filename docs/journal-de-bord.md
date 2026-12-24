@@ -2007,6 +2007,19 @@ Principe : plus de style recodé écran par écran. Les écrans s'assemblent à 
 - Règles inchangées : contrôle du disponible et du contenu du coffre, frais et délai du déblocage anticipé, code PIN pour un retrait.
 - **Vérification** : 97 tests de l'application (nouveau : Épargner) ; `visite-coffres.mjs` étendu à Épargner (captures `coffres-01` à `11`) ; tous les parcours de l'application rejoués, conformes.
 
+## Refonte de l'application : Tontines (24/12/2026)
+
+Mêmes règles qu'avant (cotisation, garantie, prélèvement automatique, exclusion, invitations) ; mêmes libellés pour les actions.
+
+- **Liste** (`PageOnglet`) : grand titre ; carte bleue de la prochaine cotisation (rouge si elle est en retard) ; deux actions en cartes, « Rejoindre avec un code » et « Créer une tontine » (selon l'offre) ; invitations reçues ; une carte par groupe (état en pastille, cagnotte par tour en grand, rythme, barre d'avancement animée) ; limite de l'offre dans une note.
+- **Détail d'une tontine** :
+  - en-tête bleu (gris si la tontine est terminée), avec « Reçu à chaque tour par le bénéficiaire » en grand, la cagnotte et la commission, et la barre « Tour N sur M » ;
+  - « Ma situation » en carte, avec des avertissements courts et une icône (retard, garantie à reconstituer, risque d'exclusion), et le prélèvement automatique sur une tuile ;
+  - membres numérotés dans des pastilles rondes, la mienne en bleu ;
+  - calendrier des tours en frise : pastille numérotée, pleine pour le tour en cours, reliée au tour suivant ;
+  - bandeaux d'information plus lisibles ; boutons Garder / Exclure et Refuser / Accepter à taille de bouton secondaire.
+- **Vérification** : 97 tests de l'application ; `parcours-tontines-app.mjs`, `parcours-exclusion-app.mjs`, `parcours-invitations-app.mjs`, `parcours-notifications-app.mjs`, `parcours-app-mobile.mjs` et `parcours-collectes-app.mjs` conformes (captures `tontines-app-*`, `exclusion-*`, `invitations-app-*`).
+
 ---
 
 ## Outils pour l'équipe technique

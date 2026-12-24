@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/mouvement.dart';
 import '../../models/tontine.dart';
 import '../../services/argent_client.dart';
 import '../../services/client_service.dart';
@@ -236,13 +237,13 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
       onRefresh: suivi.rafraichir,
       bottom: bas,
       children: [
-        _entete(t),
+        Apparition(child: _entete(t)),
         if (_erreur != null) ...[vGap(10), appErreur(_erreur)],
         if (t.demandeEnAttente) ...[
           vGap(10),
           _bandeau('Demande envoyée. ${t.createurNom} doit l’accepter ; vous pourrez ensuite verser votre garantie.', AppColors.blue, AppIcones.enAttente),
         ],
-        if (t.enCours && moi != null) ...[vGap(10), _maSituation(t, moi)],
+        if (t.enCours && moi != null) ...[vGap(AppSpace.l), Apparition(rang: 1, child: _maSituation(t, moi))],
         if (t.enCours && t.estCreateur && (t.exclusionsProposees.isNotEmpty || t.casEmf.isNotEmpty)) ...[
           sectionTitle('Retards répétés'),
           _retardsRepetes(t),
@@ -274,15 +275,13 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
         ],
         if (t.tours.isNotEmpty) ...[
           sectionTitle('Calendrier des tours'),
-          appCard(Column(children: [
-            for (final (i, x) in t.tours.indexed) ...[
-              if (i > 0) const Divider(height: 1, color: AppColors.line),
-              _tour(t, x),
-            ],
-          ])),
+          appCard(
+            Column(children: [for (final (i, x) in t.tours.indexed) _tour(t, x, dernier: i == t.tours.length - 1)]),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: AppSpace.s),
+          ),
         ],
         sectionTitle('Règlement'),
-        appCard(Column(children: [
+        appCard(padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: AppSpace.s), Column(children: [
           infoRow('Garantie', fcfa(t.garantie)),
           infoRow('Délai de grâce', '${t.delaiGraceJours} jour${t.delaiGraceJours > 1 ? 's' : ''}'),
           infoRow('Pénalité par retard', fcfa(t.penaliteRetard)),
@@ -316,23 +315,15 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
             ? '${t.membres.length} membre${t.membres.length > 1 ? 's' : ''} sur ${t.nbMembres}'
             : null;
     return CarteDegrade(
-      couleurs: t.enCours
-          ? const [Color(0xFF0B5E1F), AppColors.green, Color(0xFF2E9E3A)]
-          : t.enRecrutement
-              ? const [AppColors.navy, AppColors.blue, Color(0xFF1C6FE0)]
-              : const [Color(0xFF3B4357), Color(0xFF5A6478), Color(0xFF7A8396)],
+      couleurs: t.enCours || t.enRecrutement ? degradeMarque : degradeDe(const Color(0xFF5A6478)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(13)),
-            child: const Icon(AppIcones.tontine, color: Colors.white, size: 22),
-          ),
-          const SizedBox(width: 10),
+          TuileIcone(icone: AppIcones.tontine, taille: 40, couleur: Colors.white, fond: Colors.white.withValues(alpha: .18)),
+          const SizedBox(width: AppSpace.m),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Organisée par ${t.createurNom}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              vGap(2),
               Text(
                 '${fcfa(t.cotisation)} · ${frequencesTontine[t.frequence]?.toLowerCase() ?? ''}',
                 style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
@@ -341,30 +332,26 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
           ),
           appPill(statutsTontine[t.statut] ?? t.statut, color: Colors.white, background: Colors.white24),
         ]),
-        if (t.description != null) ...[vGap(8), Text(t.description!, style: const TextStyle(color: Colors.white70, fontSize: 12))],
-        vGap(16),
+        if (t.description != null) ...[vGap(AppSpace.s), Text(t.description!, style: const TextStyle(color: Colors.white70, fontSize: 12))],
+        vGap(AppSpace.l + 2),
+        const Text('Reçu à chaque tour par le bénéficiaire', style: TextStyle(color: Colors.white70, fontSize: 12.5)),
+        vGap(4),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(fcfa(t.netParTour), style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+          child: Text(fcfa(t.netParTour), style: AppTexte.montant(32, couleur: Colors.white)),
         ),
+        vGap(2),
         Text(
-          'reçus à chaque tour par le bénéficiaire (cagnotte de ${fcfa(t.cagnotte)}, moins la commission)',
+          'cagnotte de ${fcfa(t.cagnotte)}, moins la commission',
           style: const TextStyle(color: Colors.white70, fontSize: 12),
         ),
         if (avancement != null && suivi != null) ...[
-          vGap(14),
+          vGap(AppSpace.l),
           Row(children: [
-            Expanded(
-              child: ExcludeSemantics(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(value: avancement, minHeight: 8, backgroundColor: Colors.white24, color: Colors.white),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Text(suivi, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+            Expanded(child: BarreProgression(valeur: avancement, couleur: Colors.white, fond: Colors.white24)),
+            const SizedBox(width: AppSpace.m),
+            Text(suivi, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800)),
           ]),
         ],
       ]),
@@ -373,14 +360,25 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
 
   Widget _bandeau(String texte, Color couleur, IconData icone) => Semantics(
         liveRegion: true,
-        child: appCard(
-          Row(children: [
+        child: Container(
+          padding: const EdgeInsets.all(AppSpace.l),
+          decoration: BoxDecoration(color: couleur.withValues(alpha: .08), borderRadius: BorderRadius.circular(18)),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(icone, color: couleur, size: 20),
-            const SizedBox(width: 10),
-            Expanded(child: Text(texte, style: TextStyle(fontSize: 12, color: couleur, fontWeight: FontWeight.w700))),
+            const SizedBox(width: AppSpace.m),
+            Expanded(child: Text(texte, style: TextStyle(fontSize: 13, height: 1.4, color: couleur, fontWeight: FontWeight.w600))),
           ]),
-          color: couleur.withValues(alpha: .08),
         ),
+      );
+
+  /// Avertissement court sous une ligne de « Ma situation » : icône et texte de la même couleur.
+  Widget _alerte(String texte, Color couleur, {bool fort = false}) => Padding(
+        padding: const EdgeInsets.only(top: 2, bottom: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.only(top: 1), child: Icon(AppIcones.info, size: 14, color: couleur)),
+          const SizedBox(width: 6),
+          Expanded(child: Text(texte, style: TextStyle(fontSize: 12, height: 1.4, color: couleur, fontWeight: fort ? FontWeight.w700 : FontWeight.w400))),
+        ]),
       );
 
   /// Ce que le membre doit savoir pendant le cycle : prochaine cotisation, son tour, ses retards.
@@ -413,39 +411,38 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
     final dejaServi = tour?.statut == 'VERSE';
     final seuil = t.nbRetardsAvantExclusion;
     return appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Ma situation', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink)),
-      vGap(4),
+      const Row(children: [
+        TuileIcone(icone: AppIcones.profil, taille: 36),
+        SizedBox(width: AppSpace.m),
+        Text('Ma situation', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.ink)),
+      ]),
+      vGap(AppSpace.s),
       if (c == null)
         infoRow('Cotisations', 'À jour pour tout le cycle', valueColor: AppColors.green)
       else ...[
         infoRow('Prochaine cotisation', 'Tour ${c.tour} · ${jourLisible(c.jour)}',
             valueColor: c.statut == 'EN_RETARD' ? _rouge : AppColors.ink),
         if (c.statut == 'EN_RETARD')
-          Text('En retard depuis le ${jourLisible(c.limite)} : payez vite pour éviter que votre garantie soit utilisée.',
-              style: const TextStyle(fontSize: 11, color: _rouge))
+          _alerte('En retard depuis le ${jourLisible(c.limite)} : payez vite pour éviter que votre garantie soit utilisée.', _rouge)
         else if (!c.payable)
-          Text('Paiement possible à partir de 7 jours avant la date du tour.', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+          _alerte('Paiement possible à partir de 7 jours avant la date du tour.', AppColors.muted),
       ],
       if (tour != null)
         infoRow('Mon tour', tour.statut == 'VERSE' ? 'Reçu : ${fcfa(tour.net)}' : 'Tour ${tour.numero} · ${jourLisible(tour.date)}',
             valueColor: tour.statut == 'VERSE' ? AppColors.green : AppColors.ink),
       infoRow('Ma garantie', fcfa(moi.garantie)),
       if (moi.garantieAVerser > 0)
-        Text('Votre garantie a couvert un retard : reconstituez-la (${fcfa(moi.garantieAVerser)}).',
-            style: const TextStyle(fontSize: 11, color: _orange)),
+        _alerte('Votre garantie a couvert un retard : reconstituez-la (${fcfa(moi.garantieAVerser)}).', _orange),
       if (moi.incidents > 0 || moi.penalitesDues > 0)
         infoRow('Retards', '${moi.incidents} · pénalités ${fcfa(moi.penalitesDues)}', valueColor: _orange),
       if (moi.casEmf)
-        const Text('Vos retards répétés ont été signalés à votre établissement : régularisez vos cotisations.',
-            style: TextStyle(fontSize: 11, color: _rouge, fontWeight: FontWeight.w700))
+        _alerte('Vos retards répétés ont été signalés à votre établissement : régularisez vos cotisations.', _rouge, fort: true)
       else if (!dejaServi && seuil > 1 && moi.incidents == seuil - 1)
-        const Text('Attention : encore un retard et le créateur pourra vous exclure du cycle.',
-            style: TextStyle(fontSize: 11, color: _rouge, fontWeight: FontWeight.w700))
+        _alerte('Attention : encore un retard et le créateur pourra vous exclure du cycle.', _rouge, fort: true)
       else if (!dejaServi && moi.incidents >= seuil && seuil > 0)
-        Text('Vous avez ${_retards(seuil)} ou plus : le créateur peut vous exclure du cycle.',
-            style: const TextStyle(fontSize: 11, color: _rouge, fontWeight: FontWeight.w700)),
+        _alerte('Vous avez ${_retards(seuil)} ou plus : le créateur peut vous exclure du cycle.', _rouge, fort: true),
       if (c != null || moi.prelevementAuto) ...[
-        const Divider(height: 20, color: AppColors.line),
+        const Divider(height: 24, color: AppColors.line),
         _interrupteurPrelevement(t, moi),
       ],
     ]));
@@ -453,16 +450,17 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
 
   Widget _interrupteurPrelevement(Tontine t, MaPlace moi) => MergeSemantics(
         child: Row(children: [
-          const Icon(AppIcones.automatique, size: 20, color: AppColors.blue),
-          const SizedBox(width: 10),
+          const TuileIcone(icone: AppIcones.automatique, taille: 38),
+          const SizedBox(width: AppSpace.m),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Prélèvement automatique', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink)),
+              const Text('Prélèvement automatique', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.ink)),
+              vGap(2),
               Text(
                 moi.prelevementAuto
                     ? 'Vos cotisations sont prélevées sur votre épargne à la date de chaque tour.'
                     : 'Payez vos cotisations sans y penser, à la date de chaque tour.',
-                style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                style: const TextStyle(fontSize: 12, color: AppColors.muted, height: 1.35),
               ),
             ]),
           ),
@@ -478,10 +476,11 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
   Widget _retardsRepetes(Tontine t) => appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         for (final (i, e) in t.exclusionsProposees.indexed) ...[
           if (i > 0) const Divider(height: 20, color: AppColors.line),
-          Text(e.nom, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+          Text(e.nom, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+          vGap(2),
           Text('${_retards(e.incidents)} (le règlement prévoit l’exclusion à partir de ${_retards(t.nbRetardsAvantExclusion)}). '
               'Il n’a pas encore reçu sa cagnotte : vous pouvez l’exclure du cycle ou le garder.',
-              style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+              style: const TextStyle(fontSize: 12, height: 1.4, color: AppColors.muted)),
           vGap(6),
           Row(mainAxisAlignment: MainAxisAlignment.end, children: [
             TextButton(
@@ -491,7 +490,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
             const SizedBox(width: 6),
             FilledButton(
               onPressed: _occupe ? null : () => _deciderRetards(t, e, exclure: true),
-              style: FilledButton.styleFrom(backgroundColor: _rouge),
+              style: FilledButton.styleFrom(backgroundColor: _rouge, minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 20), textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
               child: Text('Exclure', semanticsLabel: 'Exclure ${e.nom}'),
             ),
           ]),
@@ -649,6 +648,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
             onPressed: _occupe || t.membres.length >= t.nbMembres
                 ? null
                 : () => _agir(() => ClientService.instance.deciderMembre(tontineId: t.id, uid: d.uid, accepter: true), succes: '${d.nom} fait partie de la tontine.'),
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 18), textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
             child: Text('Accepter', semanticsLabel: 'Accepter ${d.nom}'),
           ),
         ]),
@@ -669,17 +669,19 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(children: [
-        CircleAvatar(
-          radius: 15,
-          backgroundColor: m.estMoi ? AppColors.blue : AppColors.bleuClair,
-          child: Text('${m.rang}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: m.estMoi ? Colors.white : AppColors.navy)),
+        Container(
+          width: 34,
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: m.estMoi ? AppColors.blue : AppColors.bleuClair, shape: BoxShape.circle),
+          child: Text('${m.rang}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: m.estMoi ? Colors.white : AppColors.blue)),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: AppSpace.m),
         Expanded(
           child: Text('${m.nom}${m.estMoi ? ' (moi)' : ''}${m.estCreateur ? ' · créateur' : ''}',
               style: TextStyle(
-                fontSize: 13,
-                fontWeight: m.estMoi ? FontWeight.w800 : FontWeight.w600,
+                fontSize: 14,
+                fontWeight: m.estMoi ? FontWeight.w700 : FontWeight.w500,
                 color: m.exclu ? AppColors.muted : null,
                 decoration: m.exclu ? TextDecoration.lineThrough : null,
               )),
@@ -689,7 +691,9 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
     );
   }
 
-  Widget _tour(Tontine t, TourTontine x) {
+  /// Un tour du calendrier, en frise : pastille numérotée (pleine pour le tour en cours), trait
+  /// vers le tour suivant, bénéficiaire, date et état.
+  Widget _tour(Tontine t, TourTontine x, {required bool dernier}) {
     final (etat, couleur) = switch (x.statut) {
       'VERSE' => ('Versé', AppColors.green),
       'COMPLET' => ('Complet', AppColors.green),
@@ -698,20 +702,42 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
       _ => ('À venir', AppColors.muted),
     };
     final courant = x.numero == t.tourCourant;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(children: [
+    return IntrinsicHeight(
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SizedBox(
-          width: 52,
-          child: Text('Tour ${x.numero}', style: TextStyle(fontSize: 12, fontWeight: courant ? FontWeight.w800 : FontWeight.w600, color: AppColors.navy)),
-        ),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${x.beneficiaire}${x.estMoi ? ' (moi)' : ''}', style: TextStyle(fontSize: 13, fontWeight: x.estMoi ? FontWeight.w800 : FontWeight.w600)),
-            Text(jourLisible(x.date), style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+          width: 34,
+          child: Column(children: [
+            vGap(10),
+            Container(
+              width: 32,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: courant ? AppColors.blue : couleur.withValues(alpha: .12),
+                shape: BoxShape.circle,
+              ),
+              child: Text('${x.numero}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: courant ? Colors.white : couleur)),
+            ),
+            if (!dernier) Expanded(child: Container(width: 2, margin: const EdgeInsets.only(top: 4), color: AppColors.line)),
           ]),
         ),
-        appPill(etat, color: couleur),
+        const SizedBox(width: AppSpace.m),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${x.beneficiaire}${x.estMoi ? ' (moi)' : ''}',
+                      style: TextStyle(fontSize: 14, fontWeight: x.estMoi || courant ? FontWeight.w700 : FontWeight.w500, color: AppColors.ink)),
+                  vGap(2),
+                  Text(jourLisible(x.date), style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                ]),
+              ),
+              appPill(etat, color: couleur),
+            ]),
+          ),
+        ),
       ]),
     );
   }
