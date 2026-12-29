@@ -201,7 +201,9 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
   late DateTime? _naissance = DateTime.tryParse(widget.fiche.dateNaissance ?? '');
   late String? _sexe = widget.fiche.sexe;
   late String? _emfId = widget.fiche.emfId.isEmpty ? null : widget.fiche.emfId;
-  late final Future<List<EmfPublic>> _emf = _chargerEmf();
+  /// Établissements ouverts : null pendant le chargement ; [_emfErreur] si la liste n'a pas pu être lue.
+  List<EmfPublic>? _emf;
+  bool _emfErreur = false;
   String _typePiece = 'CNI';
   DateTime? _delivrance;
   DateTime? _expiration;
@@ -235,13 +237,38 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
     return null;
   }
 
-  Future<List<EmfPublic>> _chargerEmf() async {
-    if (!_avecIdentite) return const [];
-    final emf = await (IdentityScreen.emfDeTest ?? ClientService.instance.emfDisponibles)();
-    // Un seul établissement : il est choisi d'office.
-    if (emf.length == 1 && mounted) setState(() => _emfId = emf.first.id);
-    return emf;
+  @override
+  void initState() {
+    super.initState();
+    if (_avecIdentite) _chargerEmf();
   }
+
+  /// Charge (ou recharge) les établissements ouverts aux nouveaux clients.
+  Future<void> _chargerEmf() async {
+    setState(() {
+      _emf = null;
+      _emfErreur = false;
+    });
+    try {
+      final emf = await (IdentityScreen.emfDeTest ?? ClientService.instance.emfDisponibles)();
+      if (!mounted) return;
+      setState(() {
+        _emf = emf;
+        _erreur = null;
+        // Un seul établissement : il est choisi d'office. Un choix qui n'est plus ouvert est oublié.
+        if (emf.length == 1) {
+          _emfId = emf.first.id;
+        } else if (!emf.any((e) => e.id == _emfId)) {
+          _emfId = null;
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _emfErreur = true);
+    }
+  }
+
+  /// L'étape 1 ne peut aboutir que si au moins un établissement est ouvert.
+  bool get _emfOuverts => _emf?.isNotEmpty ?? false;
 
   @override
   void dispose() {
@@ -415,7 +442,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
           ..._identite(),
           vGap(AppSpace.l),
           appErreur(_erreur),
-          appButton('Continuer', onPressed: _continuer),
+          appButton('Continuer', onPressed: _emfOuverts ? _continuer : null),
         ] else ...[
           if (_avecIdentite) ...[
             _etapes(2, 'Étape 2 sur 2 · Votre pièce et vos photos'),
@@ -536,39 +563,56 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
     appButton(_occupe ? 'Envoi en cours…' : 'Envoyer mon dossier', onPressed: _occupe ? null : _envoyer),
   ];
 
+  /// Choix de l'établissement : chargement, liste vide ou indisponible (avec « Réessayer »), sinon une carte par établissement.
+  Widget _choixEtablissement() {
+    final emf = _emf;
+    if (_emfErreur || (emf != null && emf.isEmpty)) {
+      return _EtatEtablissements(
+        erreur: _emfErreur,
+        onReessayer: _occupe ? null : _chargerEmf,
+      );
+    }
+    if (emf == null) {
+      return Semantics(
+        label: 'Recherche des établissements',
+        child: const Padding(
+          padding: EdgeInsets.symmetric(vertical: AppSpace.s),
+          child: LinearProgressIndicator(),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final e in emf) ...[
+          CarteEtablissement(
+            emf: e,
+            choisi: e.id == _emfId,
+            onTap: _occupe || emf.length == 1 ? null : () => setState(() {
+              _emfId = e.id;
+              _erreur = null;
+            }),
+          ),
+          if (e != emf.last) vGap(AppSpace.s),
+        ],
+        if (emf.length == 1) ...[
+          vGap(AppSpace.s),
+          Text(
+            'C’est le seul établissement ouvert pour le moment : il est choisi pour vous.',
+            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+        ],
+      ],
+    );
+  }
+
   /// Établissement et identité complète, demandés avec le premier dossier (niveau 2).
   List<Widget> _identite() => [
     CarteSection(
       icone: AppIcones.etablissement,
       titre: 'Votre établissement',
       champs: [
-        FutureBuilder(
-          future: _emf,
-          builder: (context, s) {
-            if (s.connectionState != ConnectionState.done) return const LinearProgressIndicator();
-            if (s.hasError || (s.data ?? const []).isEmpty) {
-              return Text(
-                s.hasError
-                    ? 'Liste des établissements indisponible. Revenez dans un instant.'
-                    : 'Aucun établissement n’accepte encore de nouveaux clients.',
-                style: const TextStyle(color: AppColors.rouge, fontSize: 12.5),
-              );
-            }
-            return DropdownButtonFormField<String>(
-              initialValue: s.data!.any((e) => e.id == _emfId) ? _emfId : null,
-              isExpanded: true,
-              decoration: appInputDecoration('Choisir'),
-              items: [
-                for (final e in s.data!)
-                  DropdownMenuItem(
-                    value: e.id,
-                    child: Text('${e.sigle} · ${e.raisonSociale}${e.ville != null ? ' (${e.ville})' : ''}', overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: _occupe ? null : (v) => setState(() => _emfId = v),
-            );
-          },
-        ),
+        _choixEtablissement(),
       ],
       aide: 'Votre argent sera détenu par cet établissement agréé.',
     ),
@@ -680,6 +724,104 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
           icon: Icon(f == null ? AppIcones.camera : AppIcones.actualiser, size: 18),
           label: Text(f == null ? 'Ajouter' : 'Reprendre'),
         ),
+      ],
+    );
+  }
+}
+
+/// Un établissement à choisir : sigle, raison sociale et ville, coche quand il est retenu.
+class CarteEtablissement extends StatelessWidget {
+  final EmfPublic emf;
+  final bool choisi;
+  final VoidCallback? onTap;
+  const CarteEtablissement({super.key, required this.emf, required this.choisi, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    final detail = [if (emf.raisonSociale.isNotEmpty) emf.raisonSociale, ?emf.ville].join(' · ');
+    return Semantics(
+      button: onTap != null,
+      selected: choisi,
+      label: '${emf.sigle}${detail.isEmpty ? '' : ', $detail'}${choisi ? ', choisi' : ''}',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: choisi ? palette.primary.withValues(alpha: .07) : palette.surface,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: choisi ? palette.primary : palette.outlineVariant, width: choisi ? 1.6 : 1),
+            ),
+            child: Row(
+              children: [
+                const TuileIcone(icone: AppIcones.etablissement, taille: 40),
+                const SizedBox(width: AppSpace.m),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(emf.sigle, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: palette.onSurface)),
+                      if (detail.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.5, height: 1.3, color: palette.onSurfaceVariant)),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpace.s),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 200),
+                  child: choisi
+                      ? Icon(AppIcones.succesPlein, key: const ValueKey(true), color: palette.primary, size: 24)
+                      : Container(
+                          key: const ValueKey(false),
+                          width: 22,
+                          height: 22,
+                          margin: const EdgeInsets.all(1),
+                          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: palette.outline, width: 1.6)),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Aucun établissement ouvert, ou liste illisible : explication et « Réessayer ».
+class _EtatEtablissements extends StatelessWidget {
+  final bool erreur;
+  final VoidCallback? onReessayer;
+  const _EtatEtablissements({required this.erreur, required this.onReessayer});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    final (icone, couleur, titre, message) = erreur
+        ? (AppIcones.horsLigne, AppColors.rouge, 'Liste indisponible',
+            'Les établissements n’ont pas pu être chargés. Vérifiez votre connexion, puis réessayez.')
+        : (AppIcones.enAttente, AppColors.blue, 'Ouverture des comptes très bientôt',
+            'Aucun établissement partenaire n’accepte encore de nouveaux clients. Revenez un peu plus tard : '
+                'vos informations déjà saisies sont conservées.');
+    return Column(
+      children: [
+        TuileIcone(icone: icone, couleur: couleur, taille: 52),
+        vGap(AppSpace.m),
+        Text(titre, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: palette.onSurface)),
+        vGap(6),
+        Text(message, textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, height: 1.4, color: palette.onSurfaceVariant)),
+        vGap(AppSpace.l),
+        appButtonContour('Réessayer', icone: AppIcones.actualiser, onPressed: onReessayer),
       ],
     );
   }

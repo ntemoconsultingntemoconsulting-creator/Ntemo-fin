@@ -2104,6 +2104,25 @@ Mêmes champs, mêmes contrôles et mêmes règles qu'avant (cotisation de 500 �
   - l'outil des parcours (`outils-app.mjs`) fait défiler la page quand un bouton reste introuvable : sur le web, Flutter n'expose au lecteur d'écran que ce qui est proche de l'écran.
 - **Vérification** : 97 tests de l'application ; `parcours-tontines-app.mjs`, `parcours-invitations-app.mjs`, `parcours-notifications-app.mjs`, `parcours-collectes-app.mjs` et `visite-coffres.mjs` conformes (captures `invitations-app-05-invitation-reglement`, `tontines-app-05-rejoindre-reglement`, `coffres-02-creation`).
 
+## Choix de l'établissement dans « Finaliser mon profil » (29/12/2026)
+
+**Constat.** En ligne, le seul établissement (MUCODEC) était encore « En intégration ». L'application ne propose que les établissements « Actif » : la liste était vide et le client restait bloqué, avec un simple message rouge. « Continuer » répondait « Choisissez votre établissement. » sans rien à choisir. La liste n'était lue qu'une fois, sans « Réessayer ». **Pour débloquer en ligne** : Portail → Administration NTÊMO → EMF partenaires → MUCODEC → « Statut du partenariat » = Actif.
+
+Mêmes règles qu'avant : seuls les établissements « Actif » sont proposés, et le serveur refuse toujours un établissement fermé.
+
+- **Carte « Votre établissement »** (`identity_screen.dart`) : une carte par établissement (`CarteEtablissement` : sigle, raison sociale, ville, coche une fois choisi) à la place du menu déroulant.
+  - Un seul établissement : il est choisi d'office, avec la mention « C'est le seul établissement ouvert pour le moment ».
+  - Un choix qui n'est plus ouvert est oublié au rechargement.
+- **Liste vide ou illisible** : explication (« Ouverture des comptes très bientôt » ou « Liste indisponible ») et bouton « Réessayer », qui relit la liste sans quitter l'écran. « Continuer » est désactivé tant qu'aucun établissement n'est ouvert.
+- **Lecteur d'écran** : chaque carte est un bouton annoncé « sigle, raison sociale · ville, choisi ».
+- **Établissements d'essai** (émulateurs seulement, `admin-tools/seed-clients-emulateur.mjs`) :
+  - « EMF Essai » (Caisse d'Essai de Pointe-Noire, Actif) : troisième choix ;
+  - « EMF Intégration » (Mutuelle en Intégration, Dolisie, En intégration) : ne doit jamais apparaître dans l'application.
+- **Tests** :
+  - 103 tests de l'application, dont la liste vide puis « Réessayer », la liste illisible, et le choix parmi trois cartes ;
+  - visite dans la vraie application : trois établissements proposés, « EMF Intégration » masqué, choix d'un toucher, liste vide puis activation et « Réessayer » ;
+  - `parcours-app-mobile.mjs` choisit désormais une carte au lieu du menu.
+
 ---
 
 ## Outils pour l'équipe technique

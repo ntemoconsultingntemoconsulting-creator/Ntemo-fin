@@ -207,10 +207,12 @@ try {
   await pause(500);
   await accessibilite();
   // Étape 1 : établissement et identité complète ; le prénom et la date de naissance sont repris.
-  // La liste des établissements vient du serveur : on attend qu'elle soit affichée.
-  await app.waitForFunction(() => [...document.querySelectorAll('flt-semantics[role=button]')].some((e) => (e.textContent || e.getAttribute('aria-label') || '').trim().startsWith('Choisir')), { timeout: 30000 });
-  await clic('Choisir');
-  await pause(600);
+  // La liste des établissements vient du serveur : une carte par établissement ouvert.
+  const cartesEmf = () => app.evaluate(() => [...document.querySelectorAll('flt-semantics[role=button]')].map((e) => (e.getAttribute('aria-label') || e.textContent || '').trim()));
+  await app.waitForFunction(() => [...document.querySelectorAll('flt-semantics[role=button]')].some((e) => (e.getAttribute('aria-label') || e.textContent || '').trim().startsWith('EMF Démo')), { timeout: 30000 });
+  const proposes = (await cartesEmf()).filter((t) => t.startsWith('EMF '));
+  if (proposes.some((t) => t.startsWith('EMF Intégration'))) throw new Error(`établissement en intégration proposé : ${proposes}`);
+  ok(`établissements proposés : ${proposes.map((t) => t.split(',')[0]).join(', ')} (EMF Intégration masqué)`);
   await clic('EMF Démo');
   await saisir('Nom', NOM.toLowerCase());
   await clic('Femme');

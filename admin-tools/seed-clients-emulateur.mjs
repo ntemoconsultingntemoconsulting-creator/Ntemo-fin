@@ -28,15 +28,19 @@ const ilYa = (heures) => Timestamp.fromMillis(Date.now() - heures * 3_600_000);
 const meta = { updated_at: FieldValue.serverTimestamp(), updated_by: 'seed', audit_id: 'seed' };
 
 // ---------- EMF et plafonds ----------
-for (const [code, sigle, nom] of [
+// Établissements fictifs, pour les essais locaux seulement. « EMF Essai » est un troisième choix ouvert
+// dans l'application ; « EMF Intégration » est encore en intégration : l'application ne doit pas le proposer.
+for (const [code, sigle, nom, ville = 'Brazzaville', statut = 'ACTIF'] of [
   ['emf-demo', 'EMF Démo', 'Mutuelle de Démonstration'],
   ['emf-autre', 'EMF Autre', 'Caisse d’Épargne Autre'],
+  ['emf-essai', 'EMF Essai', 'Caisse d’Essai de Pointe-Noire', 'Pointe-Noire'],
+  ['emf-integration', 'EMF Intégration', 'Mutuelle en Intégration', 'Dolisie', 'EN_ONBOARDING'],
 ]) {
   const ref = db.doc(`emf/${code}`);
   if (!(await ref.get()).exists) {
     await ref.set({
-      code, raison_sociale: nom, sigle, numero_agrement_cobac: `COBAC-${code}`, ville: 'Brazzaville',
-      adresse: null, telephone: null, email: null, statut: 'ACTIF',
+      code, raison_sociale: nom, sigle, numero_agrement_cobac: `COBAC-${code}`, ville,
+      adresse: null, telephone: null, email: null, statut,
       parametres: { seuil_retrait_double_validation: 100000, delai_retrait_anticipe_jours: 7, frais_retrait_anticipe_pct: 0, heure_cloture_journee: '18:00' },
       created_at: FieldValue.serverTimestamp(), created_by: 'seed', ...meta,
     });

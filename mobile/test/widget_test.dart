@@ -30,6 +30,7 @@ const _nouveau = FicheClient(uid: 'u2', emfId: '', nom: '', prenoms: 'Awa', tele
 const _emfDeTest = [
   EmfPublic(id: 'emf-demo', sigle: 'EMFD', raisonSociale: 'EMF Démo'),
   EmfPublic(id: 'emf-autre', sigle: 'EMFA', raisonSociale: 'EMF Autre'),
+  EmfPublic(id: 'emf-essai', sigle: 'EMFE', raisonSociale: 'Caisse d’Essai', ville: 'Pointe-Noire'),
 ];
 
 Widget _app(Widget ecran, {FicheClient fiche = _fiche, List<DossierKyc> dossiers = const [], CompteClient? compte}) {
@@ -218,10 +219,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Choisissez votre établissement.'), findsOneWidget);
 
-    await tester.tap(find.text('Choisir').first);
+    // Une carte par établissement ouvert ; un toucher la choisit.
+    expect(find.byType(CarteEtablissement), findsNWidgets(3));
+    expect(find.text('Caisse d’Essai · Pointe-Noire'), findsOneWidget);
+    await tester.tap(find.text('EMFD'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('EMFD · EMF Démo').last);
-    await tester.pumpAndSettle();
+    expect(tester.widget<CarteEtablissement>(find.byType(CarteEtablissement).first).choisi, isTrue);
     await tester.tap(find.text('Continuer'));
     await tester.pumpAndSettle();
     expect(find.text('Étape 2 sur 2 · Votre pièce et vos photos'), findsOneWidget);
@@ -235,6 +238,39 @@ void main() {
     await tester.tap(find.text('Modifier'));
     await tester.pumpAndSettle();
     expect(find.text('koumba'), findsOneWidget);
+  });
+
+  testWidgets('identité : aucun établissement ouvert, « Continuer » bloqué et « Réessayer » recharge', (tester) async {
+    var ouverts = <EmfPublic>[];
+    IdentityScreen.emfDeTest = () async => ouverts;
+    addTearDown(() => IdentityScreen.emfDeTest = null);
+    await tester.binding.setSurfaceSize(const Size(420, 3000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_app(const IdentityScreen(), fiche: _nouveau));
+    await tester.pumpAndSettle();
+    expect(find.text('Ouverture des comptes très bientôt'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Continuer')).onPressed, isNull);
+
+    // L'établissement vient d'être activé : « Réessayer » l'affiche, déjà choisi.
+    ouverts = [_emfDeTest.first];
+    await tester.tap(find.text('Réessayer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ouverture des comptes très bientôt'), findsNothing);
+    expect(tester.widget<CarteEtablissement>(find.byType(CarteEtablissement)).choisi, isTrue);
+    expect(find.textContaining('seul établissement ouvert'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Continuer')).onPressed, isNotNull);
+  });
+
+  testWidgets('identité : liste des établissements illisible, message et « Réessayer »', (tester) async {
+    IdentityScreen.emfDeTest = () async => throw Exception('hors ligne');
+    addTearDown(() => IdentityScreen.emfDeTest = null);
+    await tester.binding.setSurfaceSize(const Size(420, 3000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_app(const IdentityScreen(), fiche: _nouveau));
+    await tester.pumpAndSettle();
+    expect(find.text('Liste indisponible'), findsOneWidget);
+    expect(find.text('Réessayer'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Continuer')).onPressed, isNull);
   });
 
   testWidgets('identité : formulaire avec les photos de la CNI', (tester) async {
