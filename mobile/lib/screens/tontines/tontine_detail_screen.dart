@@ -11,6 +11,8 @@ import '../../services/regles.dart';
 import '../../services/tontines_suivi.dart';
 import '../security/clavier_pin.dart';
 import '../../core/app_icones.dart';
+import '../../core/widgets/bouton_whatsapp.dart';
+import '../../services/partage_whatsapp.dart';
 
 const _rouge = AppColors.rouge;
 const _orange = Color(0xFFB54708);
@@ -546,6 +548,8 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
             ),
           ]),
         ),
+        vGap(10),
+        BoutonWhatsApp(message: messageTontine(t), onRetour: _annoncer),
         vGap(6),
         Text(t.estCreateur
                 ? 'Vous pouvez aussi partager ce code : chaque demande reçue par code attend votre accord.'
@@ -618,6 +622,13 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
                   Text(i.telephone, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                   if (i.inviteLe != null) Text('Invité le ${jourLisible(i.inviteLe!)}', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
                 ]),
+              ),
+              BoutonWhatsApp(
+                compact: true,
+                libelle: 'Prévenir',
+                message: messageInvitationNumero(t),
+                telephone: numeroWhatsApp(i.telephone),
+                onRetour: _annoncer,
               ),
               TextButton(
                 onPressed: _occupe ? null : () => _annulerInvitation(t, i),

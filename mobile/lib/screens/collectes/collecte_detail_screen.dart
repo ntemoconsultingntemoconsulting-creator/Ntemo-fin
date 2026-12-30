@@ -14,6 +14,8 @@ import '../security/clavier_pin.dart';
 import 'contribuer_screen.dart';
 import 'demande_retrait_screen.dart';
 import '../../core/app_icones.dart';
+import '../../core/widgets/bouton_whatsapp.dart';
+import '../../services/partage_whatsapp.dart';
 
 /// Icône de chaque catégorie de collecte.
 IconData iconeCollecte(String categorie) => switch (categorie) {
@@ -249,6 +251,8 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
             ),
           ]),
         ),
+        vGap(AppSpace.m),
+        BoutonWhatsApp(message: messageCollecte(_c), onRetour: (m) => setState(() => _succes = m)),
         vGap(AppSpace.s),
         const Text('Vos proches le saisissent dans « Contribuer avec un code ».', style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
       ]));

@@ -9,6 +9,7 @@ import 'package:ntemo_mobile/screens/collectes/contribuer_screen.dart';
 import 'package:ntemo_mobile/screens/collectes/demande_retrait_screen.dart';
 import 'package:ntemo_mobile/screens/collectes/nouvelle_collecte_screen.dart';
 import 'package:ntemo_mobile/services/argent_client.dart';
+import 'package:ntemo_mobile/services/partage_whatsapp.dart';
 import 'package:ntemo_mobile/services/regles.dart';
 import 'package:ntemo_mobile/services/session.dart';
 
@@ -173,5 +174,24 @@ void main() {
     expect(find.textContaining('Numéro MTN ou Airtel à 9 chiffres'), findsOneWidget);
     expect(tester.takeException(), isNull);
     semantique.dispose();
+  });
+
+  testWidgets('WhatsApp : invitation à la collecte, message copié quand le partage est impossible', (tester) async {
+    await _grand(tester);
+    final envois = <String>[];
+    PartageWhatsApp.deTest = (texte, telephone) async {
+      envois.add(texte);
+      return IssuePartage.copie;
+    };
+    addTearDown(() => PartageWhatsApp.deTest = null);
+    await tester.pumpWidget(_app(CollecteDetailScreen(collecte: _collecte(), actualiser: false)));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Inviter sur WhatsApp'));
+    await tester.tap(find.text('Inviter sur WhatsApp'));
+    await tester.pumpAndSettle();
+    expect(envois.single, contains('« Mariage de Grâce »'));
+    expect(envois.single, contains(fcfa(500000)));
+    expect(envois.single, contains('K7MP2QXA'));
+    expect(find.text('Message copié : collez-le dans WhatsApp ou dans un SMS.'), findsOneWidget);
   });
 }

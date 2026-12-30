@@ -10,6 +10,7 @@ import 'package:ntemo_mobile/screens/tontines/nouvelle_tontine_screen.dart';
 import 'package:ntemo_mobile/screens/tontines/tontine_detail_screen.dart';
 import 'package:ntemo_mobile/screens/tontines/tontine_screen.dart';
 import 'package:ntemo_mobile/services/argent_client.dart';
+import 'package:ntemo_mobile/services/partage_whatsapp.dart';
 import 'package:ntemo_mobile/services/regles.dart';
 import 'package:ntemo_mobile/services/session.dart';
 import 'package:ntemo_mobile/services/tontines_suivi.dart';
@@ -372,5 +373,51 @@ void main() {
     await tester.pumpWidget(_app(const HomeScreen(), TontinesClient(invitations: [_invitation()])));
     expect(find.text('Invitation à une tontine'), findsOneWidget);
     expect(find.byType(CarteInvitation), findsOneWidget);
+  });
+
+  testWidgets('WhatsApp : invitation par code et « Prévenir » la personne invitée par numéro', (tester) async {
+    await _grand(tester);
+    final envois = <(String, String?)>[];
+    PartageWhatsApp.deTest = (texte, telephone) async {
+      envois.add((texte, telephone));
+      return IssuePartage.whatsapp;
+    };
+    addTearDown(() => PartageWhatsApp.deTest = null);
+    final base = _enPreparation();
+    final t = Tontine(
+      id: base.id,
+      nom: base.nom,
+      statut: base.statut,
+      createurNom: base.createurNom,
+      estCreateur: true,
+      estMembre: true,
+      cotisation: base.cotisation,
+      frequence: base.frequence,
+      nbMembres: base.nbMembres,
+      garantie: base.garantie,
+      codeInvitation: base.codeInvitation,
+      membres: base.membres,
+      moi: base.moi,
+      invitations: [InvitationEnvoyee(telephone: '+242 06 777 88 99', inviteLe: DateTime(2026, 12, 21))],
+    );
+    await tester.pumpWidget(_app(TontineDetailScreen(tontineId: t.id), TontinesClient(tontines: [t])));
+    await tester.tap(find.text('Inviter sur WhatsApp'));
+    await tester.pump();
+    expect(envois.single.$2, isNull, reason: 'contact ou groupe choisi dans WhatsApp');
+    expect(envois.single.$1, contains('« Tontine des collègues »'));
+    expect(envois.single.$1, contains(fcfa(10000)));
+    expect(envois.single.$1, contains('chaque mois'));
+    expect(envois.single.$1, contains('K7MP2QXA'));
+
+    await tester.tap(find.text('Prévenir'));
+    await tester.pump();
+    expect(envois.last.$2, '+242067778899', reason: 'discussion ouverte avec la personne invitée');
+    expect(envois.last.$1, contains('l’invitation t’attend'));
+  });
+
+  test('WhatsApp : numéro remis au format international', () {
+    expect(numeroWhatsApp('+242 06 777 88 99'), '+242067778899');
+    expect(numeroWhatsApp('06 777 88 99'), '+242067778899');
+    expect(numeroWhatsApp('12'), isNull);
   });
 }

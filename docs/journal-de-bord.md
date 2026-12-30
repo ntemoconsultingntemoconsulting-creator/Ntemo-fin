@@ -2137,6 +2137,21 @@ Mêmes règles qu'avant : seuls les établissements « Actif » sont proposés, 
 - **Mêmes règles qu'avant** : photos de 5 Mo au plus, recto et selfie obligatoires, même envoi au serveur. Sur le web (essais), l'ancien choix de fichier est conservé.
 - **Tests** : 110 tests de l'application, dont ceux de la position du visage (aucun, plusieurs, hors cadre, trop loin, trop près, de travers, yeux fermés, bien placé) et de la caméra indisponible. La prise automatique se vérifie sur un vrai téléphone.
 
+## Invitations sur WhatsApp, sans quitter l'application (30/12/2026)
+
+Avant, l'organisateur copiait le code, ouvrait WhatsApp, puis collait le message.
+
+- **« Inviter sur WhatsApp »** sur la tontine (en préparation, pour tout membre qui voit le code) et sur la collecte ouverte. Le message est déjà écrit :
+  - tontine : nom, cotisation, rythme, nombre de membres, code, et où le saisir (« Rejoindre avec un code ») ;
+  - collecte : titre, objectif, code, et où le saisir (« Contribuer avec un code »).
+  L'organisateur choisit un contact ou un groupe WhatsApp.
+- **« Prévenir »** à côté de chaque invitation par numéro en attente : la discussion avec ce numéro s'ouvre directement, avec un message qui dit que l'invitation attend dans l'application.
+- **Sans quitter NTÊMO** (Android) : WhatsApp s'ouvre par sa fenêtre de partage, PAR-DESSUS l'application (canal `ntemo/whatsapp` dans `MainActivity.kt`). Après l'envoi, ou avec le bouton retour, le client revient sur le même écran. WhatsApp ne peut pas être affiché *dans* une autre application.
+- **Sans WhatsApp** : menu de partage du téléphone (SMS, Messenger…). Sur le web et l'iPhone pour l'instant, le message est copié, avec « Message copié : collez-le dans WhatsApp ou dans un SMS. ».
+- **Mêmes règles qu'avant** : seul le créateur invite par numéro ; une demande reçue par code attend toujours son accord. Le message ne contient que ce qui était déjà partagé. L'envoi automatique, sans appui de l'organisateur, demanderait l'API payante WhatsApp Business : non retenu.
+- **Fichiers** : `services/partage_whatsapp.dart` (messages, numéro, partage), `core/widgets/bouton_whatsapp.dart` (bouton), `AndroidManifest.xml` (WhatsApp et WhatsApp Business déclarés pour Android 11 et plus).
+- **Tests** : 113 tests de l'application, dont le contenu des messages, la discussion ouverte avec le bon numéro et le message copié quand le partage est impossible.
+
 ---
 
 ## Outils pour l'équipe technique
