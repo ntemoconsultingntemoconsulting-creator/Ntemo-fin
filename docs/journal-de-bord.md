@@ -2123,6 +2123,20 @@ Mêmes règles qu'avant : seuls les établissements « Actif » sont proposés, 
   - visite dans la vraie application : trois établissements proposés, « EMF Intégration » masqué, choix d'un toucher, liste vide puis activation et « Réessayer » ;
   - `parcours-app-mobile.mjs` choisit désormais une carte au lieu du menu.
 
+## Caméra intégrée et selfie automatique (30/12/2026)
+
+**Constat.** Pour le selfie et la pièce, l'application ouvrait l'appareil photo du téléphone, une application à part. Sur beaucoup d'Android, le système ferme alors NTÊMO pour libérer de la mémoire : au retour, la photo est perdue et le client « sort » de l'écran.
+
+- **Caméra intégrée** (`camera_identite.dart`, paquets `camera` et `google_mlkit_face_detection`) : l'application reste au premier plan. La caméra est rendue au système en arrière-plan et reprise au retour.
+  - **Selfie** : caméra avant, voile sombre percé d'un ovale. La détection du visage se fait sur le téléphone : rien n'est envoyé avant que le client ne valide.
+    - Les consignes s'adaptent : « Approchez-vous un peu », « Centrez votre visage », « Regardez droit vers l'écran », « Gardez les yeux ouverts », « Une seule personne à l'écran »…
+    - Quand le visage est bien placé et immobile pendant environ une seconde, le contour se remplit en vert et la photo se prend seule, avec une vibration. Le déclencheur reste disponible.
+  - **Pièce** (recto, verso) : caméra arrière, cadre au format carte, prise au déclencheur. La galerie reste possible.
+  - **Aperçu** avant envoi : « Reprendre » ou « Utiliser ».
+  - **Caméra refusée ou muette** (10 s sans réponse) : message et « Réessayer », au lieu d'un écran noir.
+- **Mêmes règles qu'avant** : photos de 5 Mo au plus, recto et selfie obligatoires, même envoi au serveur. Sur le web (essais), l'ancien choix de fichier est conservé.
+- **Tests** : 110 tests de l'application, dont ceux de la position du visage (aucun, plusieurs, hors cadre, trop loin, trop près, de travers, yeux fermés, bien placé) et de la caméra indisponible. La prise automatique se vérifie sur un vrai téléphone.
+
 ---
 
 ## Outils pour l'équipe technique

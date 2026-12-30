@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import 'camera_identite.dart';
+
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/argent_widgets.dart';
@@ -320,7 +322,23 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
               ),
             ),
           );
-    if (source == null) return;
+    if (source == null || !mounted) return;
+    // Sur le téléphone, la caméra intégrée : l'application reste ouverte (l'appareil photo du système
+    // peut la fermer et perdre la photo), avec un guide et, pour le selfie, la prise automatique.
+    if (source == ImageSource.camera && !kIsWeb) {
+      final photo = await CameraIdentite.ouvrir(
+        context,
+        sujet: selfie ? SujetPhoto.selfie : SujetPhoto.piece,
+        titre: libellesPhoto[type] ?? 'Photo',
+      );
+      if (photo == null || !mounted) return;
+      if (photo.octets.length >= tailleMaxPhoto) {
+        setState(() => _erreur = 'Photo trop lourde (5 Mo maximum). Reprenez-la.');
+        return;
+      }
+      setState(() => _photos[type] = photo);
+      return;
+    }
     try {
       // Compression pour rester sous 5 Mo et économiser les données mobiles.
       final x = await ImagePicker().pickImage(
