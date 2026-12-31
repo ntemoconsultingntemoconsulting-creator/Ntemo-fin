@@ -2389,6 +2389,20 @@ Les deux pages suivent maintenant le modèle de la page Coffres.
 - Le récapitulatif reprend le montant en grand, le trajet, puis le montant, les frais et ce qui est crédité ou débité.
 - L'écran de suivi suit les couleurs du thème, ce qui le rend lisible en mode sombre.
 
+### Détail d'un coffre et d'une tontine repensés
+
+**Coffre**
+- Sous la carte NTÊMO Fin du coffre, un bloc « Vers votre objectif » montre la barre avec ses paliers (25, 50, 75 %), qui se colorent une fois franchis. Il donne aussi le montant épargné sur l'objectif, et trois repères : ce qui reste, l'échéance en compte à rebours (« Dans 12 mois »), et si le retrait est libre ou bloqué.
+- Le conseil d'épargne mensuelle et le message « Coffre créé » sont des encarts teintés.
+- Un déblocage en cours est mis en avant, en orange, avec « Disponible dans N jours ».
+- Les détails ont une icône par ligne. Le lien « Clôturer ce coffre » est en rouge.
+
+**Tontine**
+- Sous la carte de la tontine, la roue des tours montre chaque bénéficiaire dans l'ordre, avec ses initiales : les tours versés sont cochés en vert, le tour en cours cerclé d'or. Elle indique aussi combien de tours ont été versés.
+- Les membres ont leurs initiales dans une pastille à leur couleur, avec leur rang en petit badge. La même couleur est reprise dans la roue.
+- Le règlement a une icône par ligne.
+- Toutes les couleurs fixes (textes, traits) suivent maintenant le thème : la page est lisible en mode sombre.
+
 ---
 
 ## Outils pour l'équipe technique

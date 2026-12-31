@@ -93,73 +93,103 @@ class _CoffreScreenState extends State<CoffreScreen> {
       ]),
       children: [
         if (widget.nouveau && vide) ...[
-          appCard(
-            const Row(children: [
-              Icon(AppIcones.succesPlein, color: vertReussite),
-              SizedBox(width: 10),
-              Expanded(child: Text('Coffre créé. Ajoutez-y de l’argent depuis votre épargne.', style: TextStyle(fontSize: 13))),
-            ]),
-            color: Theme.of(context).colorScheme.secondaryContainer,
+          Apparition(
+            child: _Encart(
+              icone: AppIcones.succesPlein,
+              couleur: vertReussite,
+              child: const Text('Coffre créé. Ajoutez-y de l’argent depuis votre épargne.', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            ),
           ),
-          vGap(12),
+          vGap(AppSpace.m),
         ],
         Apparition(child: EnTeteCoffre(coffre: k)),
+        vGap(AppSpace.l),
+        Apparition(rang: 1, child: _Avancement(coffre: k)),
         if (conseil != null) ...[
-          vGap(12),
-          appCard(
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(AppIcones.conseil, color: Theme.of(context).colorScheme.primary, size: 22),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text.rich(
-                  TextSpan(style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface, height: 1.4), children: [
-                    TextSpan(text: 'Pour atteindre votre objectif d’ici le ${jourLisible(k.dateCible!)}, mettez de côté environ '),
-                    TextSpan(text: '${fcfa(conseil)} par mois', style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary)),
-                    const TextSpan(text: '.'),
-                  ]),
-                ),
+          vGap(AppSpace.m),
+          Apparition(
+            rang: 2,
+            child: _Encart(
+              icone: AppIcones.conseil,
+              couleur: Theme.of(context).colorScheme.primary,
+              child: Text.rich(
+                TextSpan(style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface, height: 1.4), children: [
+                  TextSpan(text: 'Pour atteindre votre objectif d’ici le ${jourLisible(k.dateCible!)}, mettez de côté environ '),
+                  TextSpan(text: '${fcfa(conseil)} par mois', style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary)),
+                  const TextSpan(text: '.'),
+                ]),
               ),
-            ]),
-            color: Theme.of(context).colorScheme.primaryContainer,
+            ),
           ),
         ],
         if (d != null) ...[
           sectionTitle('Déblocage anticipé en cours'),
-          appCard(Column(children: [
-            infoRow('Montant retiré du coffre', fcfa(d.montant)),
-            infoRow('Frais', d.frais == 0 ? 'Aucun' : fcfa(d.frais)),
-            infoRow('Versé sur votre épargne', fcfa(d.net), valueColor: AppColors.navy),
-            infoRow('Disponible le', '${jourLisible(d.disponibleLe)} à ${d.disponibleLe.hour.toString().padLeft(2, '0')}:${d.disponibleLe.minute.toString().padLeft(2, '0')}'),
-            vGap(6),
-            Text('L’argent reste dans le coffre jusqu’à cette date. Vous pouvez encore changer d’avis : l’annulation est gratuite.',
-                style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _occupe
-                    ? null
-                    : () async {
-                        if (await _confirmer('Annuler le déblocage ?', 'L’argent reste dans le coffre, sans frais.', 'Annuler le déblocage')) {
-                          await _agir(() => ClientService.instance.annulerDeblocage(k.id));
-                        }
-                      },
-                child: const Text('Annuler le déblocage'),
-              ),
+          Container(
+            padding: const EdgeInsets.all(AppSpace.l),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE0782B).withValues(alpha: .08),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFE0782B).withValues(alpha: .2)),
             ),
-          ])),
+            child: Column(children: [
+              Row(children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, shape: BoxShape.circle),
+                  child: const Icon(AppIcones.horloge, color: Color(0xFFE0782B), size: 21),
+                ),
+                const SizedBox(width: AppSpace.m),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(_dansCombien(d.disponibleLe), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
+                    Text(
+                      'Disponible le ${jourLisible(d.disponibleLe)} à ${d.disponibleLe.hour.toString().padLeft(2, '0')}:${d.disponibleLe.minute.toString().padLeft(2, '0')}',
+                      style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                  ]),
+                ),
+              ]),
+              vGap(AppSpace.m),
+              infoRow('Montant retiré du coffre', fcfa(d.montant)),
+              infoRow('Frais', d.frais == 0 ? 'Aucun' : fcfa(d.frais)),
+              infoRow('Versé sur votre épargne', fcfa(d.net), valueColor: AppColors.navy),
+              vGap(6),
+              Text('L’argent reste dans le coffre jusqu’à cette date. Vous pouvez encore changer d’avis : l’annulation est gratuite.',
+                  style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _occupe
+                      ? null
+                      : () async {
+                          if (await _confirmer('Annuler le déblocage ?', 'L’argent reste dans le coffre, sans frais.', 'Annuler le déblocage')) {
+                            await _agir(() => ClientService.instance.annulerDeblocage(k.id));
+                          }
+                        },
+                  child: const Text('Annuler le déblocage'),
+                ),
+              ),
+            ]),
+          ),
         ],
         sectionTitle(context.tr('Détails', "Details")),
-        appCard(padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: AppSpace.s), Column(children: [
-          infoRow('Catégorie', categoriesCoffre[k.categorie] ?? k.categorie),
-          infoRow('Objectif', k.objectif == null ? 'Aucun' : fcfa(k.objectif!)),
-          if (k.objectif != null && !k.objectifAtteint) infoRow('Reste à épargner', fcfa(k.objectif! - k.solde)),
-          infoRow(k.bloque ? 'Bloqué jusqu’au' : 'Date visée', k.dateCible == null ? 'Aucune' : jourLisible(k.dateCible!)),
-          infoRow(context.tr('Retrait', "Withdrawal"), k.libre ? 'Libre, sans frais' : 'Déblocage anticipé (délai et frais)'),
-        ])),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: AppSpace.xs),
+          decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+          child: Column(children: [
+            _Detail(icone: iconeCoffre(k.categorie), libelle: 'Catégorie', valeur: categoriesCoffre[k.categorie] ?? k.categorie),
+            _Detail(icone: AppIcones.conseil, libelle: 'Objectif', valeur: k.objectif == null ? 'Aucun' : fcfa(k.objectif!)),
+            if (k.objectif != null && !k.objectifAtteint) _Detail(icone: AppIcones.epargner, libelle: 'Reste à épargner', valeur: fcfa(k.objectif! - k.solde)),
+            _Detail(icone: k.bloque ? AppIcones.cadenas : AppIcones.calendrier, libelle: k.bloque ? 'Bloqué jusqu’au' : 'Date visée', valeur: k.dateCible == null ? 'Aucune' : jourLisible(k.dateCible!)),
+            _Detail(icone: k.libre ? AppIcones.debloque : AppIcones.horloge, libelle: context.tr('Retrait', "Withdrawal"), valeur: k.libre ? 'Libre, sans frais' : 'Déblocage anticipé (délai et frais)', dernier: true),
+          ]),
+        ),
         vGap(12),
         if (vide && d == null)
           Center(
             child: TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
               onPressed: _occupe
                   ? null
                   : () async {
@@ -172,6 +202,164 @@ class _CoffreScreenState extends State<CoffreScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  /// « Dans 3 jours », « Demain », « Aujourd’hui ».
+  static String _dansCombien(DateTime d) {
+    final n = DateTime.now();
+    final ecart = DateTime(d.year, d.month, d.day).difference(DateTime(n.year, n.month, n.day)).inDays;
+    return switch (ecart) {
+      <= 0 => 'Disponible aujourd’hui',
+      1 => 'Disponible demain',
+      _ => 'Disponible dans $ecart jours',
+    };
+  }
+}
+
+/// Encart teinté : pastille ronde et texte (coffre créé, conseil d'épargne).
+class _Encart extends StatelessWidget {
+  final IconData icone;
+  final Color couleur;
+  final Widget child;
+  const _Encart({required this.icone, required this.couleur, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(AppSpace.m),
+        decoration: BoxDecoration(color: couleur.withValues(alpha: .08), borderRadius: BorderRadius.circular(18)),
+        child: Row(children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, shape: BoxShape.circle),
+            child: Icon(icone, color: couleur, size: 19),
+          ),
+          const SizedBox(width: AppSpace.m),
+          Expanded(child: child),
+        ]),
+      );
+}
+
+/// Où en est le coffre : vers l'objectif (barre à paliers, reste, échéance), sinon son échéance.
+class _Avancement extends StatelessWidget {
+  final CoffreClient coffre;
+  const _Avancement({required this.coffre});
+
+  @override
+  Widget build(BuildContext context) {
+    final k = coffre;
+    final palette = Theme.of(context).colorScheme;
+    final couleur = k.objectifAtteint ? vertReussite : couleurCoffre(k.categorie);
+    final n = DateTime.now();
+    final jours = k.dateCible == null ? null : DateTime(k.dateCible!.year, k.dateCible!.month, k.dateCible!.day).difference(DateTime(n.year, n.month, n.day)).inDays;
+    final echeance = jours == null
+        ? 'Pas d’échéance'
+        : jours < 0
+            ? 'Échéance passée'
+            : jours == 0
+                ? 'Aujourd’hui'
+                : jours < 60
+                    ? 'Dans $jours jour${jours > 1 ? 's' : ''}'
+                    : 'Dans ${(jours / 30).floor()} mois';
+    Widget repere(String libelle, String valeur, IconData icone) => Expanded(
+          child: Row(children: [
+            Icon(icone, size: 16, color: palette.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(libelle, style: TextStyle(fontSize: 11, color: palette.onSurfaceVariant)),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(valeur, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: palette.onSurface))),
+              ]),
+            ),
+          ]),
+        );
+    final p = (k.progression ?? 0).clamp(0.0, 1.0);
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.l),
+      decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (k.objectif != null) ...[
+          Row(children: [
+            Expanded(
+              child: Text(
+                k.objectifAtteint ? 'Objectif atteint, bravo !' : 'Vers votre objectif',
+                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: palette.onSurface),
+              ),
+            ),
+            Text('${fcfa(k.solde)} / ${fcfa(k.objectif!)}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: palette.onSurfaceVariant)),
+          ]),
+          vGap(AppSpace.m),
+          // Barre avec ses paliers (25, 50, 75 %) : chaque palier franchi se colore.
+          ExcludeSemantics(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: p),
+              duration: Mouvement.reduit(context) ? Duration.zero : Mouvement.long,
+              curve: Mouvement.pose,
+              builder: (_, t, _) => LayoutBuilder(
+                builder: (_, c) => SizedBox(
+                  height: 16,
+                  child: Stack(alignment: Alignment.centerLeft, children: [
+                    Container(height: 8, decoration: BoxDecoration(color: palette.surfaceContainerHighest, borderRadius: BorderRadius.circular(4))),
+                    Container(width: c.maxWidth * t, height: 8, decoration: BoxDecoration(color: couleur, borderRadius: BorderRadius.circular(4))),
+                    for (final palier in const [.25, .5, .75])
+                      Positioned(
+                        left: c.maxWidth * palier - 8,
+                        child: Container(
+                          width: 16,
+                          height: 16,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: t >= palier ? couleur : palette.surface,
+                            border: Border.all(color: t >= palier ? palette.surface : palette.outlineVariant, width: 3),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+          vGap(AppSpace.l),
+        ],
+        Row(children: [
+          if (k.objectif != null) ...[
+            repere('Reste', k.objectifAtteint ? 'Rien' : fcfa(k.objectif! - k.solde), AppIcones.epargner),
+            const SizedBox(width: AppSpace.m),
+          ],
+          repere(k.bloque ? 'Déblocage' : 'Échéance', echeance, AppIcones.calendrier),
+          const SizedBox(width: AppSpace.m),
+          repere('Retrait', k.libre ? 'Libre' : 'Bloqué', k.libre ? AppIcones.debloque : AppIcones.cadenas),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// Ligne des détails : icône, libellé et valeur.
+class _Detail extends StatelessWidget {
+  final IconData icone;
+  final String libelle;
+  final String valeur;
+  final bool dernier;
+  const _Detail({required this.icone, required this.libelle, required this.valeur, this.dernier = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(border: dernier ? null : Border(bottom: BorderSide(color: palette.outlineVariant.withValues(alpha: .6)))),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icone, size: 18, color: palette.primary),
+        const SizedBox(width: AppSpace.m),
+        Expanded(flex: 5, child: Text(libelle, style: TextStyle(fontSize: 13.5, color: palette.onSurfaceVariant))),
+        const SizedBox(width: AppSpace.m),
+        Expanded(
+          flex: 6,
+          child: Text(valeur, textAlign: TextAlign.right, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: palette.onSurface)),
+        ),
+      ]),
     );
   }
 }
