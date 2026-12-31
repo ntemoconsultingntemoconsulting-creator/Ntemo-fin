@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/carte_ntemo.dart';
+import '../../core/widgets/illustrations.dart';
 import '../../core/widgets/argent_widgets.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../core/widgets/module_accueil.dart';
@@ -110,16 +111,56 @@ class _CollectesScreenState extends State<CollectesScreen> {
       ]);
     }
     final aDecider = l.fold<int>(0, (n, c) => n + c.aDecider.length);
-    final geres = l.where((c) => c.responsable).length;
+    final geres = l.where((c) => c.responsable).toList();
+    final soutenues = l.where((c) => !c.responsable).toList();
     final dons = l.fold<int>(0, (n, c) => n + c.mesContributions);
     var rang = 0;
     Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
+    Widget carte(Collecte c) => bloc(_CarteCollecte(collecte: c, onTap: () => _ouvrir(CollecteDetailScreen(collecte: c))));
+
+    // Aucune collecte : pas de « 0 FCFA », mais une occasion à choisir.
+    if (l.isEmpty) {
+      return PageOnglet(retour: widget.retour, titre: titre, onRefresh: _charger, children: [
+        bloc(const Center(child: IllustrationAccueil(sujet: SujetIllustration.collecte))),
+        bloc(Text(
+          context.tr('Aucune collecte pour l’instant', "No fundraisers yet"),
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, letterSpacing: .3, color: teinteCollectes),
+        )),
+        vGap(AppSpace.xs),
+        bloc(Text(
+          context.tr('Rassemblez l’argent d’un projet', 'Raise money for a cause'),
+          style: AppTexte.titreEcran.copyWith(fontSize: 24, color: Theme.of(context).colorScheme.onSurface),
+        )),
+        vGap(AppSpace.s),
+        bloc(Text(
+          context.tr(
+            'Une collecte réunit l’argent de vos proches pour un mariage, un deuil, l’église ou un projet. Vous partagez son code, chacun donne ce qu’il veut.',
+            'A fundraiser gathers money from your loved ones for a wedding, a funeral, church or a project. Share its code, everyone gives what they want.',
+          ),
+          style: TextStyle(fontSize: 14, height: 1.45, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        )),
+        bloc(sectionTitle(context.tr('Pour quelle occasion ?', 'What is it for?'))),
+        bloc(_Occasions(ouvrir: _ouvrir)),
+        vGap(AppSpace.xl),
+        bloc(appButton(context.tr('Créer une collecte', "Start a fundraiser"), onPressed: () => _ouvrir(const NouvelleCollecteScreen()))),
+        vGap(AppSpace.m),
+        bloc(appButtonContour(context.tr('Contribuer avec un code', 'Contribute with a code'), icone: AppIcones.cle, onPressed: () => _ouvrir(const ContribuerScreen()))),
+        if (_erreur != null) ...[vGap(AppSpace.s), appErreur(_erreur)],
+      ]);
+    }
+
+    final nb = '${l.length} collecte${l.length > 1 ? 's' : ''}';
     return PageOnglet(
       retour: widget.retour,
       titre: titre,
+      sousTitre: geres.isEmpty ? nb : '$nb · ${geres.length} que vous gérez',
       onRefresh: _charger,
+      actionIcone: AppIcones.ajouter,
+      actionLibelle: 'Nouvelle collecte',
+      onAction: () => _ouvrir(const NouvelleCollecteScreen()),
       children: [
-        if (l.isNotEmpty) ...[
+        // La carte NTÊMO Fin seulement s'il y a des dons à montrer.
+        if (dons > 0) ...[
           bloc(CarteNtemo(
             couleurs: CarteNtemo.depuis(teinteCollectes),
             entete: const EnteteCarte(icone: AppIcones.collecte, texte: 'Mes dons'),
@@ -131,41 +172,77 @@ class _CollectesScreenState extends State<CollectesScreen> {
               ),
               vGap(AppSpace.xs),
               Text(
-                '${l.length} collecte${l.length > 1 ? 's' : ''}${geres > 0 ? ' · $geres que vous gérez' : ''}',
+                'Donnés à ${l.where((c) => c.mesContributions > 0).length} collecte${l.where((c) => c.mesContributions > 0).length > 1 ? 's' : ''}',
                 style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
               ),
             ]),
           )),
           vGap(AppSpace.l),
         ],
+        if (aDecider > 0) ...[
+          bloc(EncadreInfo(
+            icone: AppIcones.inscription,
+            texte: '$aDecider retrait${aDecider > 1 ? 's' : ''} à valider en tant que validateur.',
+          )),
+          vGap(AppSpace.s),
+        ],
+        if (geres.isNotEmpty) ...[
+          bloc(sectionTitle(context.tr('Que je gère', 'Managed by me'))),
+          for (final c in geres) carte(c),
+        ],
+        if (soutenues.isNotEmpty) ...[
+          bloc(sectionTitle(context.tr('Auxquelles j’ai contribué', 'I contributed to'))),
+          for (final c in soutenues) carte(c),
+        ],
+        vGap(AppSpace.s),
         bloc(IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(child: CarteAction(icone: AppIcones.cle, libelle: context.tr('Contribuer avec un code', 'Contribute with a code'), onTap: () => _ouvrir(const ContribuerScreen()))),
           const SizedBox(width: AppSpace.m),
           Expanded(child: CarteAction(icone: AppIcones.ajouter, libelle: context.tr('Créer une collecte', "Start a fundraiser"), principal: true, onTap: () => _ouvrir(const NouvelleCollecteScreen()))),
         ]))),
-        if (aDecider > 0) ...[
-          vGap(AppSpace.l),
-          bloc(EncadreInfo(
-            icone: AppIcones.inscription,
-            texte: '$aDecider retrait${aDecider > 1 ? 's' : ''} à valider en tant que validateur.',
-          )),
-        ],
-        if (l.isEmpty) ...[
-          vGap(AppSpace.l),
-          bloc(CarteAccueilModule(
-            icone: AppIcones.collecte,
-            titre: context.tr('Aucune collecte pour l’instant', "No fundraisers yet"),
-            description: 'Une collecte rassemble l’argent de vos proches pour un mariage, un deuil, l’église ou un projet. '
-                'Créez-en une, ou contribuez à celle d’un proche avec son code.',
-          )),
-        ] else ...[
-          bloc(sectionTitle(context.tr('Vos projets', 'Your projects'))),
-          for (final c in l) bloc(_CarteCollecte(collecte: c, onTap: () => _ouvrir(CollecteDetailScreen(collecte: c)))),
-        ],
         if (_erreur != null) ...[vGap(AppSpace.s), appErreur(_erreur)],
       ],
     );
   }
+}
+
+/// Occasions proposées pour une première collecte : un geste, et la catégorie est déjà choisie.
+class _Occasions extends StatelessWidget {
+  final Future<void> Function(Widget) ouvrir;
+  const _Occasions({required this.ouvrir});
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: AppSpace.s,
+    runSpacing: AppSpace.s,
+    children: [
+      for (final cat in categoriesCollecte.keys)
+        Pression(
+          onTap: () => ouvrir(NouvelleCollecteScreen(categorie: cat)),
+          child: Material(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(24),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(24),
+              onTap: () => ouvrir(NouvelleCollecteScreen(categorie: cat)),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: couleurCollecte(cat)),
+                    child: Icon(iconeCollecte(cat), size: 16, color: Colors.white),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(categoriesCollecte[cat]!, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
 }
 
 class _CarteCollecte extends StatelessWidget {

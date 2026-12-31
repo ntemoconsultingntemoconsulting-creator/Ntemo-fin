@@ -14,7 +14,9 @@ import '../../core/app_icones.dart';
 /// Création d'une collecte [COT-01] : le créateur en est le trésorier ; il désigne un validateur,
 /// qui approuvera chaque retrait avec lui.
 class NouvelleCollecteScreen extends StatefulWidget {
-  const NouvelleCollecteScreen({super.key});
+  /// Catégorie déjà choisie (suggestion de la liste vide).
+  final String? categorie;
+  const NouvelleCollecteScreen({super.key, this.categorie});
   @override
   State<NouvelleCollecteScreen> createState() => _NouvelleCollecteScreenState();
 }
@@ -25,7 +27,7 @@ class _NouvelleCollecteScreenState extends State<NouvelleCollecteScreen> {
   final _description = TextEditingController();
   final _objectif = TextEditingController();
   final _validateur = TextEditingController();
-  String _categorie = 'MARIAGE';
+  late String _categorie = widget.categorie ?? 'MARIAGE';
   DateTime? _cloture;
   bool _afficherMontants = true;
   bool _occupe = false;

@@ -110,6 +110,7 @@ void main() {
   testWidgets('liste : vide, création impossible avec l’offre, rejoindre toujours possible', (tester) async {
     await tester.pumpWidget(_app(const TontineScreen(), const TontinesClient(creerMax: 0)));
     expect(find.text('Aucune tontine pour l’instant'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('ne permet pas encore de créer'), 200);
     expect(find.text('Rejoindre avec un code'), findsOneWidget);
     expect(find.text('Créer une tontine'), findsNothing);
     expect(find.textContaining('ne permet pas encore de créer'), findsOneWidget);

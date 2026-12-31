@@ -124,3 +124,53 @@ class CarteAccueilModule extends StatelessWidget {
     );
   }
 }
+
+/// « Comment ça marche » d'un module encore vide : quelques étapes numérotées, sans jargon.
+class EtapesAccueil extends StatelessWidget {
+  final List<({IconData icone, String texte})> etapes;
+  final Color couleur;
+  const EtapesAccueil({super.key, required this.etapes, required this.couleur});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(AppSpace.l, AppSpace.m, AppSpace.l, AppSpace.m),
+      decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+      child: Column(children: [
+        for (var i = 0; i < etapes.length; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.s),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Stack(clipBehavior: Clip.none, children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(color: couleur.withValues(alpha: .12), shape: BoxShape.circle),
+                  child: Icon(etapes[i].icone, size: 19, color: couleur),
+                ),
+                Positioned(
+                  right: -3,
+                  top: -3,
+                  child: Container(
+                    width: 17,
+                    height: 17,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: couleur, shape: BoxShape.circle, border: Border.all(color: palette.surfaceContainerLow, width: 2)),
+                    child: Text('${i + 1}', style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+              ]),
+              const SizedBox(width: AppSpace.m),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 9),
+                  child: Text(etapes[i].texte, style: TextStyle(fontSize: 13.5, height: 1.4, color: palette.onSurface)),
+                ),
+              ),
+            ]),
+          ),
+      ]),
+    );
+  }
+}

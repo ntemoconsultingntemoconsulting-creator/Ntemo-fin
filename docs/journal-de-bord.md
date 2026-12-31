@@ -2327,6 +2327,22 @@ Sur la troisième page, le billet qui arrive est un billet de 10 000 FCFA.
 
 Les billets et les pièces sont dessinés dans l'application : couleur de la coupure, cadre, médaillon avec un portrait stylisé, valeur, « FRANCS CFA », lignes ondulées. Ils s'inspirent des billets d'Afrique centrale sans reproduire aucun billet réel.
 
+### Pages Tontines et Collectes repensées
+
+Les deux pages suivent maintenant le modèle de la page Coffres.
+
+**Tontines**
+- Sans groupe ni invitation, la page présente une illustration : trois proches autour d'un panier de billets et de pièces en FCFA, et à chaque tour une pièce part d'un membre vers le panier. Viennent ensuite le titre « Cotisez ensemble, entre proches », trois étapes « Comment ça marche », le bouton « Créer une tontine » (si l'offre le permet) et le bouton « Rejoindre avec un code ».
+- Avec des groupes, l'en-tête indique « N groupes · X en cours » et propose un bouton « + » pour créer une tontine.
+- La carte NTÊMO Fin n'apparaît que s'il y a une cotisation à verser (en rouge si elle est en retard). Il n'y a plus de grande carte « 1 groupe ».
+- Chaque groupe montre les initiales de ses membres. Pendant le cycle, le bénéficiaire du tour est cerclé d'or. La carte précise aussi à qui revient la cagnotte (« C'est votre tour », « Au tour de Paul ») ou combien de places restent libres.
+
+**Collectes**
+- Sans collecte, la page présente une illustration : un bocal de dons où entrent un billet de 10 000 F puis une pièce de 100 F. Viennent ensuite le titre « Rassemblez l'argent d'un projet » et les occasions proposées (Mariage, Deuil, Église…). Chaque occasion ouvre le formulaire avec la catégorie déjà choisie.
+- Avec des collectes, l'en-tête indique « N collectes · M que vous gérez » et propose un bouton « + ».
+- La carte « Mes dons » n'apparaît que si le client a déjà donné.
+- La liste est séparée en deux parties : « Que je gère » et « Auxquelles j'ai contribué ».
+
 ---
 
 ## Outils pour l'équipe technique

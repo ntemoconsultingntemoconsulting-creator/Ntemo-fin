@@ -8,7 +8,7 @@ import 'mouvement.dart';
 /// Illustrations des pages d'accueil, dessinées (pas d'image) aux couleurs de NTÊMO : bleu vif,
 /// bleu nuit, bleu très clair. Elles bougent doucement (pièce qui tombe, éléments qui flottent,
 /// étincelles), sauf si le téléphone demande moins d'animations.
-enum SujetIllustration { epargne, groupes, operations }
+enum SujetIllustration { epargne, groupes, operations, collecte }
 
 const _bleuVif = Color(0xFF5B8DEF);
 const _bleuPale = Color(0xFFDCE7FB);
@@ -54,6 +54,7 @@ class _IllustrationAccueilState extends State<IllustrationAccueil> with SingleTi
                 SujetIllustration.epargne => _Tirelire(_boucle),
                 SujetIllustration.groupes => _Groupe(_boucle),
                 SujetIllustration.operations => _Operations(_boucle),
+                SujetIllustration.collecte => _Cagnotte(_boucle),
               },
             ),
           ),
@@ -390,68 +391,177 @@ class _Tirelire extends _Scene {
   }
 }
 
-/// Tontines et collectes : trois membres autour de la cagnotte commune.
+/// Tontines : trois proches autour d'une corbeille de billets et de pièces en francs CFA. À tour de
+/// rôle, chacun y envoie sa cotisation (une pièce qui glisse le long du lien).
 class _Groupe extends _Scene {
   _Groupe(super.t);
 
-  void membre(Canvas c, Offset o, double r, Color teinte) {
-    c.drawCircle(o.translate(0, 4), r, Paint()..color = AppColors.navy.withValues(alpha: .08));
+  /// Un proche : rond blanc, vêtement de couleur, visage et cheveux.
+  void membre(Canvas c, Offset o, double r, Color peau, Color habit, {bool actif = false}) {
+    c.drawCircle(o.translate(0, 4), r, Paint()..color = AppColors.navy.withValues(alpha: .1));
+    if (actif) {
+      c.drawCircle(o, r + 5, Paint()
+        ..color = const Color(0xFFE2AE2E)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3);
+    }
     c.drawCircle(o, r, Paint()..color = Colors.white);
-    c.drawCircle(o, r - 4, Paint()..color = teinte.withValues(alpha: .16));
-    final tete = Paint()..color = teinte;
-    c.drawCircle(o.translate(0, -r * .2), r * .28, tete);
+    c.save();
+    c.clipPath(Path()..addOval(Rect.fromCircle(center: o, radius: r - 3)));
+    c.drawCircle(o, r, Paint()..color = habit.withValues(alpha: .14));
+    c.drawOval(Rect.fromCenter(center: o.translate(0, r * .78), width: r * 1.5, height: r * 1.1), Paint()..color = habit);
+    c.drawRect(Rect.fromCenter(center: o.translate(0, r * .2), width: r * .3, height: r * .3), Paint()..color = peau);
+    c.drawCircle(o.translate(0, -r * .12), r * .34, Paint()..color = peau);
+    c.drawArc(Rect.fromCircle(center: o.translate(0, -r * .16), radius: r * .36), math.pi * 1.05, math.pi * .9, false, Paint()
+      ..color = const Color(0xFF1E1A17)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * .16
+      ..strokeCap = StrokeCap.round);
+    c.restore();
+  }
+
+  @override
+  void paint(Canvas c, Size s) {
+    fond(c, s);
+    feuille(c, Offset(s.width * .88, s.height * .72), -2.2, 60, _bleuPale, nervure: Colors.white);
+    etincelle(c, Offset(s.width * .1, s.height * .32), 6, .1);
+    etincelle(c, Offset(s.width * .92, s.height * .2), 7, .5);
+    etincelle(c, Offset(s.width * .6, s.height * .96), 5, .8);
+
+    final centre = Offset(s.width * .5, s.height * .58);
+    final membres = [
+      (const Color(0xFF8D5524), const Color(0xFF2A5FCF)),
+      (const Color(0xFF5C3A21), const Color(0xFF14743F)),
+      (const Color(0xFFC68642), const Color(0xFFE06A26)),
+    ];
+    final positions = [
+      for (var i = 0; i < 3; i++)
+        centre + Offset.fromDirection(-math.pi / 2 + i * 2 * math.pi / 3, 108) + Offset(0, onde(i / 3) * 3),
+    ];
+    // Liens pointillés entre chaque proche et la corbeille.
+    final lien = Paint()
+      ..color = _bleuVif.withValues(alpha: .4)
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    for (final p in positions) {
+      final d = p - centre;
+      for (var k = 0.34; k < .74; k += .08) {
+        c.drawLine(centre + d * k, centre + d * (k + .035), lien);
+      }
+    }
+
+    // Billets qui dépassent de la corbeille (derrière son bord).
+    final bord = centre.translate(0, -14);
+    billetCfa(c, bord.translate(-20, -16), -.35, '5 000', const Color(0xFF2E8B57), largeur: 74, hauteur: 38);
+    billetCfa(c, bord.translate(18, -20), .3, '10 000', const Color(0xFF5B4DB8), largeur: 74, hauteur: 38);
+    // Corbeille : bord ovale, corps arrondi en dégradé, tressage clair.
+    final corps = Path()
+      ..moveTo(bord.dx - 62, bord.dy)
+      ..quadraticBezierTo(bord.dx - 58, bord.dy + 62, bord.dx, bord.dy + 64)
+      ..quadraticBezierTo(bord.dx + 58, bord.dy + 62, bord.dx + 62, bord.dy)
+      ..close();
+    c.drawPath(corps.shift(const Offset(0, 6)), Paint()..color = AppColors.navy.withValues(alpha: .12));
+    c.drawPath(corps, degrade(Rect.fromLTRB(bord.dx - 62, bord.dy, bord.dx + 62, bord.dy + 64)));
+    final tresse = Paint()
+      ..color = Colors.white.withValues(alpha: .28)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    for (var k = 1; k <= 3; k++) {
+      final y = bord.dy + k * 15.0;
+      final demi = 62 - k * k * 2.6;
+      c.drawLine(Offset(bord.dx - demi, y), Offset(bord.dx + demi, y), tresse);
+    }
+    c.drawOval(Rect.fromCenter(center: bord, width: 128, height: 22), Paint()..color = const Color(0xFF7FA8F7));
+    c.drawOval(Rect.fromCenter(center: bord.translate(0, 2), width: 112, height: 14), Paint()..color = AppColors.navy.withValues(alpha: .35));
+    // Pièces posées sur le dessus.
+    pieceCfa(c, bord.translate(-14, -2), 13, '100');
+    pieceCfa(c, bord.translate(16, 0), 12, '500', argent: true);
+
+    // Tour de rôle : le proche dont c'est le tour envoie une pièce vers la corbeille.
+    final tour = (t.value * 3).floor() % 3;
+    final avance = Curves.easeInOut.transform((t.value * 3) % 1);
+    for (final (i, p) in positions.indexed) {
+      membre(c, p, 30, membres[i].$1, membres[i].$2, actif: i == tour);
+    }
+    if (avance < .92) {
+      final depart = positions[tour];
+      final o = Offset.lerp(depart, bord.translate(0, -6), avance)!;
+      pieceCfa(c, o, 10 + 2 * (1 - avance), '100');
+    }
+  }
+}
+
+/// Collectes : un bocal qui se remplit de pièces et de billets en francs CFA, avec un cœur.
+class _Cagnotte extends _Scene {
+  _Cagnotte(super.t);
+
+  void coeur(Canvas c, Offset o, double r, Color couleur) {
     c.drawPath(
       Path()
-        ..addArc(Rect.fromCenter(center: o.translate(0, r * .55), width: r * 1.1, height: r * .9), math.pi, math.pi)
+        ..moveTo(o.dx, o.dy + r * .9)
+        ..cubicTo(o.dx - r * 1.6, o.dy - r * .2, o.dx - r * .6, o.dy - r * 1.3, o.dx, o.dy - r * .35)
+        ..cubicTo(o.dx + r * .6, o.dy - r * 1.3, o.dx + r * 1.6, o.dy - r * .2, o.dx, o.dy + r * .9)
         ..close(),
-      tete,
+      Paint()..color = couleur,
     );
   }
 
   @override
   void paint(Canvas c, Size s) {
     fond(c, s);
-    feuille(c, Offset(s.width * .16, s.height * .84), -1.0, 70, AppColors.navy, nervure: _bleuVif.withValues(alpha: .6));
-    feuille(c, Offset(s.width * .86, s.height * .7), -2.2, 62, _bleuPale, nervure: Colors.white);
-    etincelle(c, Offset(s.width * .1, s.height * .3), 6, .1);
-    etincelle(c, Offset(s.width * .9, s.height * .22), 7, .5);
-    etincelle(c, Offset(s.width * .62, s.height * .95), 5, .8);
+    feuille(c, Offset(s.width * .14, s.height * .86), -1.1, 60, _bleuPale, nervure: Colors.white);
+    etincelle(c, Offset(s.width * .88, s.height * .3), 6, .3);
+    etincelle(c, Offset(s.width * .1, s.height * .26), 5, .7);
+    // Petits cœurs qui flottent.
+    for (final (i, (x, y)) in [(.2, .42), (.82, .55), (.74, .14)].indexed) {
+      final a = .5 + .5 * onde(i / 3);
+      coeur(c, Offset(s.width * x, s.height * y - 6 * a), 6 + 2 * a, const Color(0xFFEE6B7E).withValues(alpha: .35 + .35 * a));
+    }
 
-    final centre = Offset(s.width * .5, s.height * .56);
-    // Liens pointillés entre les membres et la cagnotte.
-    final lien = Paint()
-      ..color = _bleuVif.withValues(alpha: .45)
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-    final positions = [
-      for (var i = 0; i < 3; i++)
-        centre + Offset.fromDirection(-math.pi / 2 + i * 2 * math.pi / 3 + onde(.1) * .03, 102) + Offset(0, onde(i / 3) * 4),
-    ];
-    for (final p in positions) {
-      final d = p - centre;
-      for (var k = 0.30; k < .78; k += .08) {
-        c.drawLine(centre + d * k, centre + d * (k + .035), lien);
-      }
-    }
-    // Cagnotte : disque en dégradé avec une pile de pièces.
-    final r = 58.0 + onde() * 1.5;
-    final disque = Rect.fromCircle(center: centre, radius: r);
-    c.drawCircle(centre.translate(0, 6), r, Paint()..color = AppColors.navy.withValues(alpha: .12));
-    c.drawCircle(centre, r, degrade(disque));
-    final pile = Paint()..color = Colors.white;
-    for (var i = 0; i < 3; i++) {
-      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: centre.translate(0, 18 - i * 13.0), width: 52, height: 11), const Radius.circular(6)), pile);
-      c.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromCenter(center: centre.translate(0, 18 - i * 13.0), width: 52, height: 11), const Radius.circular(6)),
-        Paint()
-          ..color = AppColors.blue.withValues(alpha: .35)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
-      );
-    }
-    piece(c, centre.translate(20, -32 + onde(.3) * 3), 15);
-    for (final (i, p) in positions.indexed) {
-      membre(c, p, 30, i == 1 ? AppColors.navy : AppColors.blue);
+    final bocal = Rect.fromCenter(center: Offset(s.width * .5, s.height * .62), width: 136, height: 150);
+    final verre = RRect.fromRectAndRadius(bocal, const Radius.circular(30));
+    c.drawRRect(verre.shift(const Offset(0, 8)), Paint()..color = AppColors.navy.withValues(alpha: .1));
+    c.drawRRect(verre, Paint()..color = const Color(0xFFEAF2FF));
+    // Contenu : niveau qui monte doucement, pièces et billets.
+    c.save();
+    c.clipRRect(verre.deflate(4));
+    final niveau = bocal.bottom - 62 - 8 * (.5 + .5 * onde());
+    c.drawRect(Rect.fromLTRB(bocal.left, niveau, bocal.right, bocal.bottom), Paint()..color = const Color(0xFFDCE7FB));
+    billetCfa(c, Offset(bocal.center.dx - 18, niveau + 18), -.25, '5 000', const Color(0xFF2E8B57), largeur: 70, hauteur: 36);
+    billetCfa(c, Offset(bocal.center.dx + 24, niveau + 30), .2, '2 000', const Color(0xFFD9822B), largeur: 70, hauteur: 36);
+    pieceCfa(c, Offset(bocal.center.dx - 30, bocal.bottom - 18), 13, '100');
+    pieceCfa(c, Offset(bocal.center.dx + 2, bocal.bottom - 14), 13, '500', argent: true);
+    pieceCfa(c, Offset(bocal.center.dx + 34, bocal.bottom - 20), 13, '100');
+    c.restore();
+    // Reflet du verre.
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(bocal.left + 12, bocal.top + 26, 8, 70), const Radius.circular(4)), Paint()..color = Colors.white.withValues(alpha: .75));
+    c.drawRRect(verre, Paint()
+      ..color = const Color(0xFFB9CDEF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3);
+    // Étiquette avec un cœur.
+    final etiquette = RRect.fromRectAndRadius(Rect.fromCenter(center: bocal.center.translate(0, -18), width: 64, height: 40), const Radius.circular(10));
+    c.drawRRect(etiquette, Paint()..color = Colors.white);
+    coeur(c, etiquette.center.translate(0, 1), 11, const Color(0xFFCC4D8C));
+    // Couvercle, avec la fente.
+    final couvercle = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(bocal.center.dx, bocal.top - 4), width: 116, height: 22), const Radius.circular(8));
+    c.drawRRect(couvercle, degrade(couvercle.outerRect, couleurs: const [Color(0xFF4F86F7), AppColors.navy]));
+    final fente = Offset(bocal.center.dx, bocal.top - 8);
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: fente, width: 40, height: 6), const Radius.circular(3)), Paint()..color = AppColors.navy);
+
+    // Un billet puis une pièce entrent par la fente, en boucle.
+    c.save();
+    c.clipRect(Rect.fromLTRB(0, 0, s.width, fente.dy));
+    if (t.value < .5) {
+      final p = Curves.easeInOut.transform((t.value / .45).clamp(0.0, 1.0));
+      billetCfa(c, Offset(fente.dx, fente.dy - 52 + 92 * p), math.pi / 2, '10 000', const Color(0xFF5B4DB8), largeur: 78, hauteur: 36);
+      c.restore();
+      traits(c, Offset(fente.dx, fente.dy - 110 + 10 * p));
+    } else {
+      final p = Curves.easeIn.transform(((t.value - .5) / .42).clamp(0.0, 1.0));
+      pieceCfa(c, Offset(fente.dx, fente.dy - 60 + 64 * p), 16, '100');
+      c.restore();
+      traits(c, Offset(fente.dx, fente.dy - 104 + 10 * p));
     }
   }
 }
