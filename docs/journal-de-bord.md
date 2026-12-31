@@ -2443,6 +2443,25 @@ Les deux pages suivent maintenant le modèle de la page Coffres.
 **Nouvelle collecte**
 - Les trois étapes sont L'occasion, Objectif et clôture, puis Sécurité des retraits (le validateur et l'affichage du total).
 
+### Rejoindre une tontine et Contribuer repensés
+
+**Saisie du code (commune aux deux)**
+- Un en-tête explique d'où vient le code (SMS ou WhatsApp de l'organisateur).
+- Le code se saisit dans un grand champ centré, avec un bouton « Coller ». Le code collé est nettoyé : espaces et tirets retirés, majuscules, 8 caractères au plus.
+- Huit repères se remplissent pendant la saisie, et le cadre se colore quand le code est complet. Le lecteur d'écran annonce « N caractères sur 8 ».
+- Tant que rien n'est trouvé, trois étapes expliquent la suite.
+
+**Rejoindre une tontine (et écran d'invitation)**
+- La tontine trouvée s'affiche sur une carte NTÊMO Fin : nom, organisateur, cagnotte de chaque tour et places prises. En dessous, trois repères : cotisation, membres, ordre de passage.
+- Le règlement a une icône par règle.
+- La case « J'ai lu le règlement » devient verte une fois cochée.
+- L'écran d'invitation reprend ces mêmes blocs.
+
+**Contribuer**
+- La collecte trouvée avec un code s'affiche sur une carte à la couleur de son occasion : déjà collecté, objectif, progression et clôture.
+- Depuis une collecte, un bandeau « Pour la collecte » rappelle son titre et sa progression.
+- Le choix « Contribuer anonymement » se teinte quand il est activé.
+
 ---
 
 ## Outils pour l'équipe technique

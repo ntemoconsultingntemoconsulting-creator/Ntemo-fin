@@ -1,10 +1,11 @@
 import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/argent_widgets.dart';
+import '../../core/widgets/carte_ntemo.dart';
+import '../../core/widgets/module_accueil.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../models/tontine.dart';
 import '../../services/client_service.dart';
@@ -97,38 +98,32 @@ class _RejoindreTontineScreenState extends State<RejoindreTontineScreen> {
         ?bas,
       ]),
       children: [
-        appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            TuileIcone(icone: AppIcones.cle, taille: 38),
-            SizedBox(width: AppSpace.m),
-            Expanded(
-              child: Text('Le code reçu de la personne qui organise la tontine.',
-                  style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.4)),
-            ),
-          ]),
-          vGap(AppSpace.l),
-          MergeSemantics(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              appLabel('Code d’invitation'),
-              TextField(
-                key: const Key('champ-code-tontine'),
-                controller: _code,
-                textCapitalization: TextCapitalization.characters,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9 -]')),
-                  LengthLimitingTextInputFormatter(10),
-                  TextInputFormatter.withFunction((_, v) => v.copyWith(text: v.text.toUpperCase())),
-                ],
-                decoration: appInputDecoration('Ex. : K7MP2QXA'),
-                style: TextStyle(fontSize: 20, letterSpacing: 4, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary),
-                onChanged: (_) {
-                  if (_apercu != null) setState(() => _apercu = null);
-                },
-                onSubmitted: (_) => _chercher(),
-              ),
-            ]),
+        if (a == null) ...[
+          vGap(AppSpace.s),
+          const EnteteCode(
+            icone: AppIcones.tontine,
+            titre: 'Entrez le code d’invitation',
+            texte: 'La personne qui organise la tontine vous l’a envoyé, par SMS ou sur WhatsApp.',
           ),
-        ])),
+          vGap(AppSpace.xl),
+        ],
+        ChampCode(
+          cle: const Key('champ-code-tontine'),
+          controller: _code,
+          libelle: 'Code d’invitation',
+          onChanged: (_) {
+            if (_apercu != null) setState(() => _apercu = null);
+          },
+          onSubmitted: (_) => _chercher(),
+        ),
+        if (a == null) ...[
+          vGap(AppSpace.xl),
+          const EtapesAccueil(couleur: AppColors.blue, etapes: [
+            (icone: AppIcones.cle, texte: 'Saisissez le code reçu'),
+            (icone: AppIcones.document, texte: 'Lisez le règlement de la tontine'),
+            (icone: AppIcones.enAttente, texte: 'L’organisateur valide votre demande'),
+          ]),
+        ],
         if (a != null) ...[
           vGap(AppSpace.l),
           Apparition(child: CarteApercuTontine(apercu: a)),
@@ -143,39 +138,47 @@ class _RejoindreTontineScreenState extends State<RejoindreTontineScreen> {
           else if (!a.ouverte)
             Text('Cette tontine n’accepte plus de nouveaux membres.', style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w700))
           else
-            AccordReglement(valeur: _accepte, onChanged: (v) => setState(() => _accepte = v)),
+            Apparition(rang: 2, child: AccordReglement(valeur: _accepte, onChanged: (v) => setState(() => _accepte = v))),
         ],
       ],
     );
   }
 }
 
-/// Case « J'ai lu le règlement et je l'accepte », dans une carte.
+/// Case « J'ai lu le règlement et je l'accepte » : le bloc devient vert une fois cochée.
 class AccordReglement extends StatelessWidget {
   final bool valeur;
   final ValueChanged<bool> onChanged;
   const AccordReglement({super.key, required this.valeur, required this.onChanged});
 
   @override
-  Widget build(BuildContext context) => appCard(
-        MergeSemantics(
-          child: CheckboxListTile(
-            key: const Key('accepte-reglement'),
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: valeur,
-            activeColor: AppColors.green,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            onChanged: (v) => onChanged(v == true),
-            title: Text('J’ai lu le règlement et je l’accepte.', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface)),
-          ),
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    return Material(
+      color: valeur ? AppColors.green.withValues(alpha: .1) : palette.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: valeur ? AppColors.green : Colors.transparent, width: 1.6),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: MergeSemantics(
+        child: CheckboxListTile(
+          key: const Key('accepte-reglement'),
+          contentPadding: const EdgeInsets.symmetric(horizontal: AppSpace.s, vertical: AppSpace.xs),
+          controlAffinity: ListTileControlAffinity.leading,
+          value: valeur,
+          activeColor: AppColors.green,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          onChanged: (v) => onChanged(v == true),
+          title: Text('J’ai lu le règlement et je l’accepte.', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: palette.onSurface)),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: AppSpace.s, vertical: AppSpace.xs),
-        color: valeur ? Theme.of(context).colorScheme.secondaryContainer : Colors.white,
-      );
+      ),
+    );
+  }
 }
 
-/// La tontine telle qu'on la découvre avant d'y entrer : organisateur, cotisation, membres, cagnotte.
+/// La tontine telle qu'on la découvre avant d'y entrer : une carte NTÊMO Fin (nom, organisateur,
+/// cagnotte, places prises), puis trois repères (cotisation, membres, ordre de passage).
 class CarteApercuTontine extends StatelessWidget {
   final ApercuTontine apercu;
   const CarteApercuTontine({super.key, required this.apercu});
@@ -183,32 +186,68 @@ class CarteApercuTontine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = apercu;
-    return appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        const TuileIcone(icone: AppIcones.tontine, taille: 46),
-        const SizedBox(width: AppSpace.m),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(a.nom, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface)),
-            Text('Organisée par ${a.createurNom}', style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+    final palette = Theme.of(context).colorScheme;
+    final frequence = frequencesTontine[a.frequence]?.toLowerCase() ?? '';
+    Widget repere(IconData icone, String valeur, String libelle) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(AppSpace.m),
+            decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(18)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(icone, size: 18, color: AppColors.blue),
+              vGap(AppSpace.s),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(valeur, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: palette.onSurface, fontFeatures: const [FontFeature.tabularFigures()])),
+              ),
+              Text(libelle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: palette.onSurfaceVariant)),
+            ]),
+          ),
+        );
+    return Column(children: [
+      CarteNtemo(
+        couleurs: CarteNtemo.bleu,
+        entete: const EnteteCarte(icone: AppIcones.tontine, texte: 'Tontine'),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(a.nom, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+          Text('Organisée par ${a.createurNom}', style: const TextStyle(color: blanc85, fontSize: 12.5)),
+          vGap(AppSpace.m),
+          const Text('Cagnotte de chaque tour', style: TextStyle(color: blanc85, fontSize: 12)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(fcfa(a.cagnotte), style: AppTexte.montant(28, couleur: Colors.white)),
+          ),
+          vGap(AppSpace.m),
+          Row(children: [
+            Expanded(child: BarreProgression(valeur: a.nbMembres == 0 ? 0 : a.nbInscrits / a.nbMembres, couleur: Colors.white, fond: Colors.white24)),
+            const SizedBox(width: AppSpace.m),
+            Text('${a.nbInscrits}/${a.nbMembres} places', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
           ]),
+        ]),
+      ),
+      if (a.description != null) ...[
+        vGap(AppSpace.m),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(AppSpace.l),
+          decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(18)),
+          child: Text(a.description!, style: TextStyle(fontSize: 13.5, color: palette.onSurface, height: 1.4)),
         ),
+      ],
+      vGap(AppSpace.m),
+      Row(children: [
+        repere(AppIcones.epargner, fcfa(a.cotisation), frequence.isEmpty ? 'Cotisation' : frequence),
+        const SizedBox(width: AppSpace.s),
+        repere(AppIcones.communaute, '${a.nbInscrits} sur ${a.nbMembres}', 'Membres'),
+        const SizedBox(width: AppSpace.s),
+        repere(a.modeOrdre == 'TIRAGE' ? AppIcones.automatique : AppIcones.suivant, a.modeOrdre == 'TIRAGE' ? 'Tirage' : 'Arrivée', 'Ordre'),
       ]),
-      if (a.description != null) ...[vGap(AppSpace.m), Text(a.description!, style: TextStyle(fontSize: 13.5, color: Theme.of(context).colorScheme.onSurface, height: 1.4))],
-      vGap(AppSpace.l),
-      Text('Cagnotte de chaque tour', style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-      Text(fcfa(a.cagnotte), style: AppTexte.montant(24)),
-      vGap(AppSpace.s),
-      BarreProgression(valeur: a.nbMembres == 0 ? 0 : a.nbInscrits / a.nbMembres, couleur: AppColors.blue),
-      Divider(height: 26, color: Theme.of(context).colorScheme.outlineVariant),
-      infoRow('Cotisation', '${fcfa(a.cotisation)} · ${frequencesTontine[a.frequence]?.toLowerCase() ?? ''}'),
-      infoRow('Membres', '${a.nbInscrits} sur ${a.nbMembres}'),
-      infoRow('Ordre de passage', a.modeOrdre == 'TIRAGE' ? 'Tirage au sort' : 'Ordre d’arrivée'),
-    ]));
+    ]);
   }
 }
 
-/// Règlement de la tontine, à lire avant d'accepter [TON-09].
+/// Règlement de la tontine, à lire avant d'accepter [TON-09] : une règle par ligne, avec son icône.
 class ReglementTontine extends StatelessWidget {
   final ApercuTontine apercu;
   const ReglementTontine({super.key, required this.apercu});
@@ -216,30 +255,45 @@ class ReglementTontine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = apercu;
+    final palette = Theme.of(context).colorScheme;
     final frequence = frequencesTontine[a.frequence]?.toLowerCase() ?? '';
-    return appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        TuileIcone(icone: AppIcones.document, taille: 36),
-        SizedBox(width: AppSpace.m),
-        Text('Règlement', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: Theme.of(context).colorScheme.onSurface)),
-      ]),
-      vGap(AppSpace.m),
-      _regle('Je cotise ${fcfa(a.cotisation)} à chaque tour, $frequence, pendant ${a.nbMembres} tours, depuis mon épargne NTÊMO.'),
-      _regle('Je verse une garantie de ${fcfa(a.garantie)} avant le démarrage. Elle m’est rendue en fin de cycle.'),
-      _regle('Si je ne cotise pas ${a.delaiGraceJours} jour${a.delaiGraceJours > 1 ? 's' : ''} après la date du tour, '
-          'ma garantie paie à ma place et je devrai la reconstituer.'),
-      _regle('Chaque retard coûte ${fcfa(a.penaliteRetard)}, retenus sur ma garantie en fin de cycle.'),
-      _regle('Mon établissement prélève ${pourcentage(a.tauxCommission)} de chaque cagnotte versée.'),
-      _regle('Une fois la tontine démarrée, je ne peux plus la quitter avant la fin du cycle.'),
-    ]));
-  }
-
-  static Widget _regle(String texte) => Padding(
-        padding: const EdgeInsets.only(bottom: AppSpace.s + 2),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Padding(padding: EdgeInsets.only(top: 1), child: Icon(AppIcones.succes, size: 17, color: AppColors.green)),
-          const SizedBox(width: AppSpace.s + 2),
-          Expanded(child: Text(texte, style: const TextStyle(fontSize: 13, color: AppColors.ink, height: 1.4))),
+    Widget regle(IconData icone, String texte) => Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.m),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(color: palette.surface, shape: BoxShape.circle),
+              child: Icon(icone, size: 15, color: AppColors.blue),
+            ),
+            const SizedBox(width: AppSpace.m),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Text(texte, style: TextStyle(fontSize: 13, color: palette.onSurface, height: 1.4)),
+              ),
+            ),
+          ]),
+        );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(AppSpace.l, AppSpace.l, AppSpace.l, AppSpace.xs),
+      decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(22)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const TuileIcone(icone: AppIcones.document, taille: 36),
+          const SizedBox(width: AppSpace.m),
+          Text('Règlement', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: palette.onSurface)),
         ]),
-      );
+        vGap(AppSpace.l),
+        regle(AppIcones.epargner, 'Je cotise ${fcfa(a.cotisation)} à chaque tour, $frequence, pendant ${a.nbMembres} tours, depuis mon épargne NTÊMO.'),
+        regle(AppIcones.garantie, 'Je verse une garantie de ${fcfa(a.garantie)} avant le démarrage. Elle m’est rendue en fin de cycle.'),
+        regle(AppIcones.horloge, 'Si je ne cotise pas ${a.delaiGraceJours} jour${a.delaiGraceJours > 1 ? 's' : ''} après la date du tour, '
+            'ma garantie paie à ma place et je devrai la reconstituer.'),
+        regle(AppIcones.attention, 'Chaque retard coûte ${fcfa(a.penaliteRetard)}, retenus sur ma garantie en fin de cycle.'),
+        regle(AppIcones.etablissement, 'Mon établissement prélève ${pourcentage(a.tauxCommission)} de chaque cagnotte versée.'),
+        regle(AppIcones.cadenas, 'Une fois la tontine démarrée, je ne peux plus la quitter avant la fin du cycle.'),
+      ]),
+    );
+  }
 }

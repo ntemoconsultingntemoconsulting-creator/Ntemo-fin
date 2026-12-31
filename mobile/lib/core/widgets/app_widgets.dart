@@ -1085,3 +1085,148 @@ class PucesRaccourcis<T> extends StatelessWidget {
     ]);
   }
 }
+
+/// Saisie d'un code d'invitation à 8 caractères : grand champ centré, bouton « Coller »,
+/// et huit repères qui se remplissent ; le cadre prend la couleur quand le code est complet.
+class ChampCode extends StatelessWidget {
+  final TextEditingController controller;
+  final String libelle;
+  final Key? cle;
+  final Color couleur;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  const ChampCode({
+    super.key,
+    required this.controller,
+    required this.libelle,
+    this.cle,
+    this.couleur = AppColors.blue,
+    this.onChanged,
+    this.onSubmitted,
+  });
+
+  static String nettoyer(String s) => s.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+
+  Future<void> _coller() async {
+    final d = await Clipboard.getData(Clipboard.kTextPlain);
+    final texte = nettoyer(d?.text ?? '').replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    if (texte.isEmpty) return;
+    final code = texte.length > 8 ? texte.substring(0, 8) : texte;
+    controller.value = TextEditingValue(text: code, selection: TextSelection.collapsed(offset: code.length));
+    onChanged?.call(code);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final n = nettoyer(controller.text).length.clamp(0, 8);
+        final complet = n == 8;
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          appLabel(libelle),
+          AnimatedContainer(
+            duration: Mouvement.court,
+            padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: complet ? couleur : palette.outlineVariant, width: complet ? 2 : 1.2),
+            ),
+            child: Row(children: [
+              Icon(AppIcones.cle, size: 20, color: complet ? couleur : palette.onSurfaceVariant),
+              Expanded(
+                child: TextField(
+                  key: cle,
+                  controller: controller,
+                  textAlign: TextAlign.center,
+                  textCapitalization: TextCapitalization.characters,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9 -]')),
+                    LengthLimitingTextInputFormatter(10),
+                    TextInputFormatter.withFunction((_, v) => v.copyWith(text: v.text.toUpperCase())),
+                  ],
+                  decoration: InputDecoration(
+                    hintText: 'K7MP2QXA',
+                    hintStyle: TextStyle(color: palette.onSurfaceVariant.withValues(alpha: .35), letterSpacing: 5),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    filled: false,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  style: TextStyle(fontSize: 24, letterSpacing: 5, fontWeight: FontWeight.w800, color: palette.onSurface),
+                  onChanged: onChanged,
+                  onSubmitted: onSubmitted,
+                ),
+              ),
+              TextButton(onPressed: _coller, child: const Text('Coller')),
+            ]),
+          ),
+          vGap(AppSpace.s),
+          Semantics(
+            container: true,
+            label: '$n caractère${n > 1 ? 's' : ''} sur 8',
+            excludeSemantics: true,
+            child: Row(children: [
+              for (var i = 0; i < 8; i++) ...[
+                if (i > 0) const SizedBox(width: 4),
+                Expanded(
+                  child: AnimatedContainer(
+                    duration: Mouvement.court,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: i < n ? couleur : palette.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+/// En-tête d'une page « avec un code » : grande pastille, titre et explication.
+class EnteteCode extends StatelessWidget {
+  final IconData icone;
+  final String titre;
+  final String texte;
+  final Color couleur;
+  const EnteteCode({super.key, required this.icone, required this.titre, required this.texte, this.couleur = AppColors.blue});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    return Column(children: [
+      Container(
+        width: 84,
+        height: 84,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: couleur.withValues(alpha: .08), shape: BoxShape.circle),
+        child: Container(
+          width: 60,
+          height: 60,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.lerp(couleur, Colors.white, .25)!, couleur]),
+          ),
+          child: Icon(icone, color: Colors.white, size: 28),
+        ),
+      ),
+      vGap(AppSpace.m),
+      Semantics(
+        header: true,
+        child: Text(titre, textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: palette.onSurface, letterSpacing: -.3)),
+      ),
+      vGap(AppSpace.xs),
+      Text(texte, textAlign: TextAlign.center, style: TextStyle(fontSize: 13.5, color: palette.onSurfaceVariant, height: 1.4)),
+    ]);
+  }
+}

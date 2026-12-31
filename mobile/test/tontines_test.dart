@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ntemo_mobile/app.dart';
 import 'package:ntemo_mobile/models/argent.dart';
@@ -7,6 +8,7 @@ import 'package:ntemo_mobile/models/tontine.dart';
 import 'package:ntemo_mobile/screens/home/home_screen.dart';
 import 'package:ntemo_mobile/screens/tontines/invitation_tontine_screen.dart';
 import 'package:ntemo_mobile/screens/tontines/nouvelle_tontine_screen.dart';
+import 'package:ntemo_mobile/screens/tontines/rejoindre_tontine_screen.dart';
 import 'package:ntemo_mobile/screens/tontines/tontine_detail_screen.dart';
 import 'package:ntemo_mobile/screens/tontines/tontine_screen.dart';
 import 'package:ntemo_mobile/services/argent_client.dart';
@@ -420,5 +422,25 @@ void main() {
     expect(numeroWhatsApp('+242 06 777 88 99'), '+242067778899');
     expect(numeroWhatsApp('06 777 88 99'), '+242067778899');
     expect(numeroWhatsApp('12'), isNull);
+  });
+
+  testWidgets('rejoindre : code collé nettoyé et limité à 8 caractères, étapes expliquées', (tester) async {
+    final semantique = tester.ensureSemantics();
+    await _grand(tester);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (appel) async {
+      if (appel.method == 'Clipboard.getData') return {'text': ' k7mp-2qxa99 '};
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(_app(const RejoindreTontineScreen(), const TontinesClient()));
+    await tester.pumpAndSettle();
+    expect(find.text('Entrez le code d’invitation'), findsOneWidget);
+    expect(find.text('L’organisateur valide votre demande'), findsOneWidget);
+    expect(find.bySemanticsLabel('0 caractère sur 8'), findsOneWidget);
+    await tester.tap(find.text('Coller'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byKey(const Key('champ-code-tontine'))).controller!.text, 'K7MP2QXA');
+    expect(find.bySemanticsLabel('8 caractères sur 8'), findsOneWidget);
+    semantique.dispose();
   });
 }
