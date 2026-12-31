@@ -239,10 +239,6 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
               color: AppColors.navy,
             ),
           ),
-          Text(
-            'Version ${d.version}',
-            style: const TextStyle(color: AppColors.muted, fontSize: 12),
-          ),
           vGap(14),
           SelectableText(
             d.contenu,
@@ -566,7 +562,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
                 () => v == true ? _acceptes.add(type) : _acceptes.remove(type),
               ),
               title: Text(
-                'J’accepte : ${documents[type]!.titre} (v${documents[type]!.version})',
+                'J’accepte : ${documents[type]!.titre}',
                 style: TextStyle(
                   fontSize: 14,
                   color: Theme.of(context).colorScheme.onSurface,

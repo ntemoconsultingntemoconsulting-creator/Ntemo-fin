@@ -13,6 +13,8 @@ import 'package:ntemo_mobile/screens/vaults/montant_coffre_screen.dart';
 import 'package:ntemo_mobile/screens/vaults/nouveau_coffre_screen.dart';
 import 'package:ntemo_mobile/screens/vaults/vaults_screen.dart';
 import 'package:ntemo_mobile/screens/argent/historique_screen.dart';
+import 'package:ntemo_mobile/screens/profil/abonnement_screen.dart';
+import 'package:ntemo_mobile/models/offre.dart';
 import 'package:ntemo_mobile/screens/argent/operation_argent_screen.dart';
 import 'package:ntemo_mobile/services/argent_client.dart';
 import 'package:ntemo_mobile/services/regles.dart';
@@ -364,6 +366,7 @@ void main() {
       'Vérification d’identité',
       'Historique des opérations',
       'Sécurité du compte',
+      'S’abonner',
       'Conditions générales d’utilisation',
       'Politique de confidentialité',
       'Se déconnecter',
@@ -661,5 +664,24 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 150));
     expect(appels, 3, reason: '2 relectures automatiques, puis plus rien une fois l’opération terminée');
     argent.dispose();
+  });
+
+  testWidgets('abonnement : offre actuelle, prix TVA comprise, s’abonner annoncé comme bientôt disponible', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const offres = [
+      OffreAbonnement(code: 'GRATUIT', nom: 'Gratuit', description: 'Pour commencer.', prixMensuelHt: 0, droits: {'COFFRES_MAX': 3, 'CREER_TONTINE_MAX': 0}),
+      OffreAbonnement(code: 'PREMIUM', nom: 'Premium', description: 'Sans limite.', prixMensuelHt: 2000, ordre: 2, droits: {'COFFRES_MAX': null, 'CREER_TONTINE_MAX': null}),
+    ];
+    await tester.pumpWidget(_app(AbonnementScreen(charger: () async => (offres, .189)), fiche: _ouvert, compte: _compte));
+    await tester.pumpAndSettle();
+    expect(find.text('Offre actuelle'), findsOneWidget);
+    expect(find.text('Votre offre actuelle'), findsOneWidget);
+    expect(find.text(fcfa(2378)), findsOneWidget, reason: '2 000 HT + 18,9 % de TVA');
+    expect(find.text('Illimité'), findsNWidgets(2));
+    expect(find.textContaining('TVA de 18,9'), findsOneWidget);
+    await tester.tap(find.text('S’abonner à Premium'));
+    await tester.pumpAndSettle();
+    expect(find.text('Offre Premium : bientôt disponible'), findsOneWidget);
   });
 }

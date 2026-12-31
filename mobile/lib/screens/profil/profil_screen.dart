@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/preferences_app.dart';
+import 'abonnement_screen.dart';
 import 'preferences_screen.dart';
 import 'supprimer_compte_screen.dart';
 import '../../core/widgets/app_widgets.dart';
@@ -81,6 +82,8 @@ class ProfilScreen extends StatelessWidget {
             onTap: () => _ouvrir(context, const HistoriqueScreen()),
           ),
         ])),
+        bloc(sectionTitle(context.tr('Abonnement', 'Subscription'))),
+        bloc(_BandeauAbonnement(onTap: () => _ouvrir(context, const AbonnementScreen()))),
         if (preferences != null) ...[
           bloc(sectionTitle(context.tr('Préférences', 'Preferences'))),
           bloc(_Groupe(lignes: [
@@ -192,12 +195,64 @@ class ProfilScreen extends StatelessWidget {
               d.titre,
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary),
             ),
-            Text('Version ${d.version}', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
             vGap(14),
             SelectableText(d.contenu, style: const TextStyle(fontSize: 13, height: 1.45)),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Abonnement dans le Profil : l'offre actuelle et le bouton « S'abonner ».
+class _BandeauAbonnement extends StatelessWidget {
+  final VoidCallback onTap;
+  const _BandeauAbonnement({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    const violet = Color(0xFF6A3FD0);
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.l),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [violet.withValues(alpha: .14), violet.withValues(alpha: .04)],
+        ),
+        border: Border.all(color: violet.withValues(alpha: .25)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const TuileIcone(icone: AppIcones.verifie, couleur: violet, taille: 40),
+          const SizedBox(width: AppSpace.m),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(context.tr('Offre Gratuit', 'Free plan'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: palette.onSurface)),
+              Text(
+                context.tr('Plus de coffres et de tontines avec une offre payante.', 'More vaults and tontines with a paid plan.'),
+                style: TextStyle(fontSize: 12.5, color: palette.onSurfaceVariant, height: 1.35),
+              ),
+            ]),
+          ),
+        ]),
+        vGap(AppSpace.m),
+        Pression(
+          onTap: onTap,
+          child: SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: violet, foregroundColor: Colors.white),
+              onPressed: onTap,
+              icon: const Icon(AppIcones.lancer, size: 18),
+              label: Text(context.tr('S’abonner', 'Subscribe')),
+            ),
+          ),
+        ),
+      ]),
     );
   }
 }

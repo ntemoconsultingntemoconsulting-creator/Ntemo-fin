@@ -2403,6 +2403,31 @@ Les deux pages suivent maintenant le modèle de la page Coffres.
 - Le règlement a une icône par ligne.
 - Toutes les couleurs fixes (textes, traits) suivent maintenant le thème : la page est lisible en mode sombre.
 
+### Collecte, Épargner et Abonnement
+
+**Collecte**
+- Sous la carte de la collecte, des repères : le nombre de contributeurs, ce qui reste à réunir et les jours restants avant la clôture.
+- Le code à partager est encadré à la couleur de la collecte.
+- La gestion (disponible, trésorier, validateur, commission) a une icône par ligne.
+- Un retrait à valider montre d'abord son montant en grand.
+- Les retraits forment une frise reliée par un trait. Les contributeurs ont une pastille de couleur ; un contributeur anonyme a une icône « masqué ».
+- Les couleurs suivent le thème.
+
+**Épargner, ajouter à un coffre, retirer d'un coffre**
+- En haut, une barre en trois étapes : Montant, Vérification, Terminé.
+- L'argent disponible est sur une carte NTÊMO Fin. Elle est verte pour l'épargne, ou à la couleur du coffre pour un retrait.
+- Le choix du coffre montre la barre d'objectif et un cadenas si le coffre est bloqué. Le coffre choisi prend sa couleur et une coche.
+- Le récapitulatif montre le trajet de l'argent, de « Mon épargne » vers le coffre, ou l'inverse.
+
+**Abonnement**
+- Le Profil a une rubrique « Abonnement » avec le bouton « S'abonner ».
+- La page Abonnement montre l'offre actuelle. Elle liste ensuite les offres actives pour les particuliers, lues dans `offres` et classées par ordre. Chaque offre affiche son prix TTC par mois (TVA de `parametres_plateforme/fiscalite`) et ce qu'elle permet.
+- Tous les comptes sont aujourd'hui sur l'offre Gratuit : c'est elle que le serveur applique. Le paiement d'un abonnement n'existe pas encore. « S'abonner » l'annonce donc honnêtement comme bientôt disponible, et rien n'est facturé.
+
+**Numéros de version**
+- Les numéros de version des CGU et de la politique de confidentialité ne s'affichent plus dans l'app, ni à l'inscription, ni dans le Profil. La version acceptée reste enregistrée.
+- Le module Contenus du portail les garde : c'est un outil d'administration.
+
 ---
 
 ## Outils pour l'équipe technique

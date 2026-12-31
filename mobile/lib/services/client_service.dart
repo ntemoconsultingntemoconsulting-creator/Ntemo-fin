@@ -11,6 +11,7 @@ import '../models/argent.dart';
 import '../models/client.dart';
 import '../models/collecte.dart';
 import '../models/notification.dart';
+import '../models/offre.dart';
 import '../models/securite.dart';
 import '../models/tontine.dart';
 import 'environnement.dart';
@@ -123,6 +124,25 @@ class ClientService {
         .where('type', whereIn: ['CGU', 'CONFIDENTIALITE'])
         .get();
     return {for (final d in s.docs.map(DocumentLegal.depuis)) d.type: d};
+  }
+
+  /// Offres d'abonnement actives pour les particuliers, dans l'ordre, et le taux de TVA en vigueur.
+  Future<(List<OffreAbonnement>, double)> offresAbonnement() async {
+    try {
+      final s = await _db.collection('offres').where('actif', isEqualTo: true).get();
+      final offres = [for (final d in s.docs) OffreAbonnement.depuis(d.id, d.data())].where((o) => o.cible == 'PARTICULIER').toList()
+        ..sort((a, b) => a.ordre.compareTo(b.ordre));
+      var tva = tauxTvaParDefaut;
+      try {
+        final f = await _db.doc('parametres_plateforme/fiscalite').get();
+        tva = (f.data()?['taux_tva'] as num?)?.toDouble() ?? tva;
+      } on FirebaseException {
+        // Taux par défaut si le paramètre n'est pas lisible.
+      }
+      return (offres, tva);
+    } on FirebaseException catch (e) {
+      throw ErreurApp(e.code == 'unavailable' ? 'Pas de connexion Internet.' : 'Les offres ne peuvent pas être chargées. Réessayez.');
+    }
   }
 
   // ---------- Connexion : numéro + mot de passe, ou Google (plus de code SMS) ----------

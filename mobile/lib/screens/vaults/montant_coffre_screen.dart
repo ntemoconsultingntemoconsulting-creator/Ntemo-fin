@@ -5,6 +5,7 @@ import '../../core/app_icones.dart';
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/argent_widgets.dart';
+import '../../core/widgets/carte_ntemo.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../models/argent.dart';
 import '../../services/argent_client.dart';
@@ -146,6 +147,15 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
       title: titre,
       bottom: appButton('Continuer', onPressed: () => _continuer(c, k)),
       children: [
+        bloc(_EtapesCoffre(etape: 0, teinte: _ajout ? AppColors.green : AppColors.blue)),
+        vGap(AppSpace.l),
+        bloc(_CarteSource(
+          couleurs: _ajout ? CarteNtemo.depuis(AppColors.green) : degradeCoffre(k!.categorie),
+          icone: _ajout ? AppIcones.portefeuille : iconeCoffre(k!.categorie),
+          entete: _ajout ? 'Mon épargne' : 'Coffre « ${k!.nom} »',
+          libelle: _choisir ? 'Pris sur votre épargne disponible' : (_ajout ? 'Épargne disponible' : 'Dans le coffre'),
+          montant: maxi,
+        )),
         if (_choisir) ...[
           bloc(sectionTitle('Vers quel coffre ?')),
           for (final x in c.listeCoffres)
@@ -162,15 +172,9 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
                 label: const Text('Nouveau coffre'),
               ),
             ),
-          bloc(sectionTitle('Montant')),
-        ] else ...[
-          bloc(_Source(
-            tuile: _ajout ? const TuileIcone(icone: AppIcones.portefeuille) : PastilleCoffre(categorie: k!.categorie),
-            libelle: _ajout ? 'Épargne disponible' : 'Dans le coffre « ${k!.nom} »',
-            montant: maxi,
-          )),
-          vGap(AppSpace.l),
-        ],
+          vGap(AppSpace.s),
+        ] else
+          vGap(AppSpace.xl),
         bloc(SaisieMontant(
           controller: _montant,
           champ: const Key('champ-montant-coffre'),
@@ -180,14 +184,6 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
         )),
         if (_erreur != null) ...[vGap(AppSpace.m), appErreur(_erreur)],
         vGap(AppSpace.l),
-        if (_choisir)
-          bloc(Padding(
-            padding: const EdgeInsets.only(bottom: AppSpace.m),
-            child: Row(children: [
-              const Expanded(child: Text('Pris sur votre épargne disponible', style: TextStyle(fontSize: 13, color: AppColors.muted))),
-              Text(fcfa(c.solde), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.ink, fontFeatures: [FontFeature.tabularFigures()])),
-            ]),
-          )),
         bloc(NoteInfo(
           icone: _ajout ? AppIcones.info : (k!.retraitAnticipe ? AppIcones.cadenas : AppIcones.info),
           texte: _ajout
@@ -216,15 +212,17 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
         TextButton(onPressed: _occupe ? null : () => setState(() => _etape = _Etape.saisie), child: const Text('Modifier le montant')),
       ]),
       children: [
+        Apparition(child: _EtapesCoffre(etape: 1, teinte: _ajout ? AppColors.green : AppColors.blue)),
+        vGap(AppSpace.xl),
         Apparition(
           child: Column(children: [
-            vGap(AppSpace.s),
-            PastilleCoffre(categorie: k.categorie, taille: 56),
-            vGap(AppSpace.m),
-            Text(_ajout ? 'Vers « ${k.nom} »' : 'Depuis « ${k.nom} »', textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+            Text(_ajout ? 'Vers « ${k.nom} »' : 'Depuis « ${k.nom} »',
+                textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             vGap(AppSpace.xs),
-            Text(fcfa(m), style: AppTexte.montant(36)),
-            vGap(AppSpace.xl),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(fcfa(m), style: AppTexte.montant(36))),
+            vGap(AppSpace.l),
+            _FluxCoffre(coffre: k, ajout: _ajout),
+            vGap(AppSpace.l),
           ]),
         ),
         Apparition(
@@ -276,21 +274,31 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
       title: titre,
       bottom: appButton('Terminé', onPressed: () => Navigator.of(context).pop()),
       children: [
+        _EtapesCoffre(etape: 2, termine: !enDelai, teinte: _ajout ? AppColors.green : AppColors.blue),
         vGap(AppSpace.xxl),
         Apparition(
           child: Column(children: [
             Container(
-              width: 88,
-              height: 88,
-              decoration: BoxDecoration(color: couleur.withValues(alpha: .1), shape: BoxShape.circle),
-              child: Icon(icone, size: 42, color: couleur),
+              width: 104,
+              height: 104,
+              decoration: BoxDecoration(color: couleur.withValues(alpha: .08), shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: Container(
+                width: 76,
+                height: 76,
+                decoration: BoxDecoration(color: couleur.withValues(alpha: .16), shape: BoxShape.circle),
+                child: Icon(icone, size: 40, color: couleur),
+              ),
             ),
             vGap(AppSpace.l),
-            Text(titreResultat, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -.3)),
+            Text(titreResultat,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface, letterSpacing: -.3)),
             vGap(AppSpace.s),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpace.l),
-              child: Text(texte, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: AppColors.muted, height: 1.45)),
+              child: Text(texte,
+                  textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.45)),
             ),
           ]),
         ),
@@ -299,28 +307,154 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
   }
 }
 
-/// D'où vient l'argent (épargne disponible ou coffre) et combien il y en a.
-class _Source extends StatelessWidget {
-  final Widget tuile;
+/// D'où vient l'argent (épargne disponible ou coffre) : une carte NTÊMO Fin avec le montant.
+class _CarteSource extends StatelessWidget {
+  final List<Color> couleurs;
+  final IconData icone;
+  final String entete;
   final String libelle;
   final int montant;
-  const _Source({required this.tuile, required this.libelle, required this.montant});
+  const _CarteSource({required this.couleurs, required this.icone, required this.entete, required this.libelle, required this.montant});
 
   @override
-  Widget build(BuildContext context) => appCard(
-    Row(children: [
-      tuile,
-      const SizedBox(width: AppSpace.m),
-      Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(libelle, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
-          vGap(2),
-          Text(fcfa(montant), style: AppTexte.montant(20)),
+  Widget build(BuildContext context) => CarteNtemo(
+    couleurs: couleurs,
+    proportions: false,
+    entete: EnteteCarte(icone: icone, texte: entete),
+    child: Padding(
+      padding: const EdgeInsets.only(top: AppSpace.l),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(libelle, style: const TextStyle(color: blanc85, fontSize: 12.5)),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: MontantAnime(valeur: montant, style: AppTexte.montant(28, couleur: Colors.white)),
+        ),
+      ]),
+    ),
+  );
+}
+
+/// Les trois temps de l'opération : montant, vérification, terminé.
+class _EtapesCoffre extends StatelessWidget {
+  final int etape;
+  final bool termine;
+  final Color teinte;
+  const _EtapesCoffre({required this.etape, required this.teinte, this.termine = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    const libelles = ['Montant', 'Vérification', 'Terminé'];
+    bool fait(int i) => i < etape || (i == etape && termine);
+    return Semantics(
+      label: 'Étape ${etape + 1} sur 3 : ${libelles[etape]}',
+      excludeSemantics: true,
+      child: Row(children: [
+        for (var i = 0; i < 3; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              AnimatedContainer(
+                duration: Mouvement.moyen,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: fait(i) ? teinte : i == etape ? teinte.withValues(alpha: .55) : palette.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(children: [
+                if (fait(i)) ...[Icon(AppIcones.coche, size: 12, color: teinte), const SizedBox(width: 3)],
+                Flexible(
+                  child: Text(
+                    libelles[i],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: i == etape ? FontWeight.w800 : FontWeight.w500,
+                      color: i <= etape ? palette.onSurface : palette.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ]),
+            ]),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+/// Le trajet de l'argent : de l'épargne vers le coffre, ou l'inverse.
+class _FluxCoffre extends StatelessWidget {
+  final CoffreClient coffre;
+  final bool ajout;
+  const _FluxCoffre({required this.coffre, required this.ajout});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    Widget noeud(Widget pastille, String titre, String role) => Expanded(
+          child: Column(children: [
+            Text(role, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: .5, color: palette.onSurfaceVariant)),
+            vGap(AppSpace.s),
+            pastille,
+            vGap(AppSpace.s),
+            Text(titre, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: palette.onSurface)),
+          ]),
+        );
+    final epargne = noeud(
+      Container(
+        width: 48,
+        height: 48,
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2E9A4A), Color(0xFF0B5A2B)]),
+        ),
+        child: const Icon(AppIcones.portefeuille, color: Colors.white, size: 22),
+      ),
+      'Mon épargne',
+      ajout ? 'DEPUIS' : 'VERS',
+    );
+    final teinte = degradeCoffre(coffre.categorie);
+    final leCoffre = noeud(
+      Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [teinte.last, teinte.first]),
+        ),
+        child: Icon(iconeCoffre(coffre.categorie), color: Colors.white, size: 22),
+      ),
+      'Coffre',
+      ajout ? 'VERS' : 'DEPUIS',
+    );
+    return Semantics(
+      label: ajout ? 'Depuis votre épargne vers le coffre ${coffre.nom}' : 'Depuis le coffre ${coffre.nom} vers votre épargne',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.m, vertical: AppSpace.l),
+        decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ajout ? epargne : leCoffre,
+          Padding(
+            padding: const EdgeInsets.only(top: 32),
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(color: palette.surface, shape: BoxShape.circle),
+              child: Icon(AppIcones.continuer, size: 17, color: ajout ? AppColors.green : AppColors.blue),
+            ),
+          ),
+          ajout ? leCoffre : epargne,
         ]),
       ),
-    ]),
-    padding: const EdgeInsets.all(AppSpace.l),
-  );
+    );
+  }
 }
 
 /// Coffre proposé au choix : pastille, nom, progression, bouton radio.
@@ -332,8 +466,10 @@ class _ChoixCoffre extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
     final k = coffre;
     final p = k.progression;
+    final teinte = couleurCoffre(k.categorie);
     final detail = k.bloque && !k.libre
         ? 'Bloqué jusqu’au ${jourLisible(k.dateCible!)}'
         : k.objectif != null
@@ -346,44 +482,63 @@ class _ChoixCoffre extends StatelessWidget {
       label: 'Coffre ${k.nom}, $detail',
       excludeSemantics: true,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: Mouvement.court,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: choisi ? AppColors.blue : Colors.transparent, width: 2),
-          boxShadow: AppOmbres.legere,
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
+      child: Pression(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: Mouvement.court,
+          decoration: BoxDecoration(
+            color: choisi ? teinte.withValues(alpha: .08) : palette.surfaceContainerLow,
             borderRadius: BorderRadius.circular(20),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(children: [
-                PastilleCoffre(categorie: k.categorie, taille: 42),
-                const SizedBox(width: AppSpace.m),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(k.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface)),
-                    vGap(2),
-                    Text(detail, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                  ]),
-                ),
-                AnimatedContainer(
-                  duration: Mouvement.court,
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: choisi ? AppColors.blue : const Color(0xFFC5CEDF), width: 2)),
-                  alignment: Alignment.center,
-                  child: AnimatedScale(
-                    scale: choisi ? 1 : 0,
-                    duration: Mouvement.court,
-                    child: Container(width: 12, height: 12, decoration: const BoxDecoration(color: AppColors.blue, shape: BoxShape.circle)),
+            border: Border.all(color: choisi ? teinte : Colors.transparent, width: 2),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(children: [
+                  PastilleCoffre(categorie: k.categorie, taille: 44),
+                  const SizedBox(width: AppSpace.m),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Expanded(
+                          child: Text(k.nom,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: palette.onSurface)),
+                        ),
+                        if (k.bloque && !k.libre) Icon(AppIcones.cadenas, size: 14, color: palette.onSurfaceVariant),
+                      ]),
+                      vGap(2),
+                      Text(detail, style: TextStyle(fontSize: 12, color: palette.onSurfaceVariant)),
+                      if (p != null) ...[
+                        vGap(AppSpace.s),
+                        BarreObjectif(valeur: p, couleur: teinte, fond: palette.surfaceContainerHigh),
+                      ],
+                    ]),
                   ),
-                ),
-              ]),
+                  const SizedBox(width: AppSpace.m),
+                  AnimatedContainer(
+                    duration: Mouvement.court,
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: choisi ? teinte : Colors.transparent,
+                      border: Border.all(color: choisi ? teinte : palette.outlineVariant, width: 2),
+                    ),
+                    alignment: Alignment.center,
+                    child: AnimatedScale(
+                      scale: choisi ? 1 : 0,
+                      duration: Mouvement.court,
+                      child: const Icon(AppIcones.coche, size: 14, color: Colors.white),
+                    ),
+                  ),
+                ]),
+              ),
             ),
           ),
         ),
