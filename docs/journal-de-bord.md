@@ -2199,6 +2199,15 @@ Le verrou reste le même ailleurs : 5 minutes sans toucher l'écran. Tests : 5 n
   - lignes séparées : identité et historique ; langue et apparence ; sécurité ; textes légaux.
 - **Tests** : 119 tests de l’application, 166 du serveur, et le parcours `tests-e2e/parcours-suppression-compte.mjs`. Ce parcours couvre le refus avec de l'argent, le mot de confirmation et le PIN, les effets de la suppression, la connexion refusée ensuite et la nouvelle inscription avec le même numéro.
 
+## Comptes utilisateurs (administration NTÊMO) (31/12/2026)
+
+- **Nouveau module « Comptes utilisateurs »** (menu Suivi), ouvert au super-administrateur, à l'administrateur et au support. Il liste toutes les personnes inscrites à l'application : nom, téléphone, établissement choisi, niveau d'identité, mode de connexion (téléphone ou Google), date d'inscription, statut.
+- **Chiffres** : inscrits, identité vérifiée, en inscription, sans établissement, comptes supprimés. Le filtre par établissement donne le nombre d'inscrits de chacun.
+- **Filtres** : recherche sans accents (nom, téléphone, e-mail, numéro de compte), établissement (ou « sans établissement »), statut, niveau. Le bouton « Détails » ouvre la fiche.
+- **Lecture seule** : les décisions sur un client restent à son établissement. Côté EMF, le module « Clients et KYC » montrait déjà les clients de chaque établissement : il n'a pas été changé.
+- **Fichiers** : `web/src/pages/admin/utilisateurs/UtilisateursModule.tsx`, `web/src/services/utilisateurs.ts` et `utilisateursFiltres.ts`. Aucune règle Firestore changée : le personnel NTÊMO lisait déjà les fiches.
+- **Tests** : 4 tests des filtres et chiffres ; parcours `tests-e2e/parcours-utilisateurs-admin.mjs`, qui vérifie la liste, les filtres, la fiche, l'accès du support et le refus pour le commercial.
+
 ---
 
 ## Outils pour l'équipe technique

@@ -19,6 +19,7 @@ import { ReclamationsEmf } from './pages/emf/reclamations/ReclamationsEmf';
 import { GroupesModule } from './pages/emf/groupes/GroupesModule';
 import { ValidationsModule } from './pages/emf/validations/ValidationsModule';
 import { ConformiteModule } from './pages/emf/conformite/ConformiteModule';
+import { UtilisateursModule } from './pages/admin/utilisateurs/UtilisateursModule';
 import { AmbassadeursModule } from './pages/admin/commercial/AmbassadeursModule';
 import { ListesModule } from './pages/admin/conformite/ListesModule';
 import { TableauDeBordNtemo } from './pages/admin/tableau/TableauDeBordNtemo';
@@ -60,6 +61,7 @@ const MODULES: Partial<Record<Espace, Record<string, ReactElement>>> = {
     reclamations: <ReclamationsModule />,
     facturation: <FacturationModule />,
     commercial: <AmbassadeursModule />,
+    utilisateurs: <UtilisateursModule />,
     listes: <ListesModule />,
     personnel: <PersonnelPage />,
     journal: <JournalAuditPage />,

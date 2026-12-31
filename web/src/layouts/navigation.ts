@@ -32,6 +32,7 @@ export const MENUS: Record<Espace, EntreeMenu[]> = {
     { chemin: 'offres', groupe: 'Partenaires et revenus', libelle: 'Offres et commissions', etape: 3, roles: [SUPER_ADMIN, ADMIN_NTEMO] },
     { chemin: 'facturation', groupe: 'Partenaires et revenus', libelle: 'Facturation', etape: 11, roles: [SUPER_ADMIN, ADMIN_NTEMO] },
     { chemin: 'commercial', groupe: 'Partenaires et revenus', libelle: 'Ambassadeurs et parrainage', etape: 12, roles: [SUPER_ADMIN, ADMIN_NTEMO, COMMERCIAL_NTEMO] },
+    { chemin: 'utilisateurs', groupe: 'Suivi', libelle: 'Comptes utilisateurs', etape: 4, roles: [SUPER_ADMIN, ADMIN_NTEMO, SUPPORT_NTEMO] },
     { chemin: 'operations', groupe: 'Suivi', libelle: 'Supervision des opérations', etape: 5, roles: [SUPER_ADMIN, ADMIN_NTEMO] },
     { chemin: 'reclamations', groupe: 'Suivi', libelle: 'Réclamations', etape: 8, roles: [SUPER_ADMIN, ADMIN_NTEMO, SUPPORT_NTEMO] },
     { chemin: 'listes', groupe: 'Suivi', libelle: 'Listes de sanctions et PPE', etape: 10, roles: [SUPER_ADMIN, ADMIN_NTEMO] },

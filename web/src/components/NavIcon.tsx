@@ -87,6 +87,7 @@ export function NavIcon({ chemin }: { chemin: string }) {
       );
     case 'personnel':
     case 'clients':
+    case 'utilisateurs':
       return (
         <svg {...props}>
           <circle cx="9" cy="8" r="3.5" fill="currentColor" fillOpacity="0.14" />
