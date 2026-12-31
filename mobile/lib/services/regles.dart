@@ -116,6 +116,9 @@ String jourRelatif(DateTime d, {DateTime? maintenant}) {
   return '${d.day} ${_mois[d.month - 1]}${d.year == n.year ? '' : ' ${d.year}'}';
 }
 
+/// Mois en clair : « décembre 2026 ».
+String moisLisible(DateTime d) => '${_mois[d.month - 1]} ${d.year}';
+
 /// Date et heure courtes : « 05/12 · 14:32 ».
 String dateHeureCourte(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} · ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';

@@ -6,6 +6,7 @@ import '../../core/preferences_app.dart';
 import 'preferences_screen.dart';
 import 'supprimer_compte_screen.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/carte_ntemo.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../models/client.dart';
 import '../../services/client_service.dart';
@@ -31,19 +32,39 @@ class ProfilScreen extends StatelessWidget {
     final session = SessionClient.of(context);
     final f = session.fiche;
     final verifie = f.niveauKyc >= 2;
-    final preferences = PreferencesPortee.maybeOf(context) != null;
+    final preferences = PreferencesPortee.maybeOf(context);
+    final coffres = ArgentPortee.maybeOf(context)?.compte?.listeCoffres.length ?? 0;
+    final tontines = TontinesPortee.maybeOf(context)?.donnees?.tontines.length ?? 0;
     var rang = 0;
     Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
+    final theme = switch (preferences?.theme) {
+      ThemeMode.light => context.tr('Clair', 'Light'),
+      ThemeMode.dark => context.tr('Sombre', 'Dark'),
+      _ => context.tr('Comme le téléphone', 'Same as phone'),
+    };
     return PageOnglet(
       titre: context.tr('Profil', "Profile"),
       retour: retour,
+      halo: true,
       children: [
         bloc(_EnTeteProfil(fiche: f, verifierIdentite: () => _ouvrir(context, const IdentityScreen()))),
-        vGap(AppSpace.xl),
-        bloc(_Rubrique(lignes: [
+        vGap(AppSpace.l),
+        bloc(Row(children: [
+          Expanded(child: _Chiffre(valeur: '${f.niveauKyc}', libelle: context.tr('Niveau d’identité', 'Identity level'), icone: AppIcones.identite, couleur: AppColors.green)),
+          const SizedBox(width: AppSpace.s),
+          Expanded(child: _Chiffre(valeur: '$coffres', libelle: context.tr('Coffres', 'Vaults'), icone: AppIcones.coffre, couleur: const Color(0xFFB45309))),
+          const SizedBox(width: AppSpace.s),
+          Expanded(child: _Chiffre(valeur: '$tontines', libelle: 'Tontines', icone: AppIcones.tontine, couleur: AppColors.blue)),
+        ])),
+        if (f.numeroCompte != null) ...[
+          vGap(AppSpace.l),
+          bloc(_CarteCompte(fiche: f)),
+        ],
+        bloc(sectionTitle(context.tr('Mon compte', 'My account'))),
+        bloc(_Groupe(lignes: [
           LigneMenu(
-            simple: true,
             icone: AppIcones.identite,
+            couleur: AppColors.green,
             titre: context.tr('Vérification d’identité', "Identity verification"),
             detail: verifie
                 ? 'Niveau ${f.niveauKyc} : identité vérifiée'
@@ -54,57 +75,62 @@ class ProfilScreen extends StatelessWidget {
             onTap: () => _ouvrir(context, const IdentityScreen()),
           ),
           LigneMenu(
-            simple: true,
             icone: AppIcones.releve,
             titre: context.tr('Historique des opérations', "Transaction history"),
+            detail: context.tr('Dépôts, retraits et reçus', 'Deposits, withdrawals and receipts'),
             onTap: () => _ouvrir(context, const HistoriqueScreen()),
           ),
         ])),
-        if (preferences) ...[
-          vGap(AppSpace.xl),
-          bloc(_Rubrique(lignes: [
+        if (preferences != null) ...[
+          bloc(sectionTitle(context.tr('Préférences', 'Preferences'))),
+          bloc(_Groupe(lignes: [
             LigneMenu(
-              simple: true,
               icone: AppIcones.langue,
+              couleur: const Color(0xFF6A3FD0),
               titre: context.tr('Langue', 'Language'),
+              detail: preferences.langue.languageCode == 'en' ? 'English' : 'Français',
               onTap: () => _ouvrir(context, const PreferencesScreen(section: SectionPreferences.langue)),
             ),
             LigneMenu(
-              simple: true,
               icone: AppIcones.lune,
+              couleur: AppColors.navy,
               titre: context.tr('Apparence', 'Appearance'),
+              detail: theme,
               onTap: () => _ouvrir(context, const PreferencesScreen(section: SectionPreferences.apparence)),
             ),
           ])),
         ],
-        vGap(AppSpace.xl),
-        bloc(_Rubrique(lignes: [
+        bloc(sectionTitle(context.tr('Sécurité', 'Security'))),
+        bloc(_Groupe(lignes: [
           LigneMenu(
-            simple: true,
             icone: AppIcones.securite,
+            couleur: const Color(0xFFE0782B),
             titre: context.tr('Sécurité du compte', "Account security"),
             detail: context.tr('Code PIN, empreinte, appareils et connexions', "PIN, fingerprint, devices and sign-ins"),
             onTap: () => _ouvrir(context, const SecurityScreen()),
           ),
         ])),
-        vGap(AppSpace.xl),
-        bloc(_Rubrique(lignes: [
-          LigneMenu(simple: true, icone: AppIcones.document, titre: context.tr('Conditions générales d’utilisation', "Terms and conditions"), onTap: () => _lireDocument(context, 'CGU')),
-          LigneMenu(simple: true, icone: AppIcones.confidentialite, titre: context.tr('Politique de confidentialité', "Privacy policy"), onTap: () => _lireDocument(context, 'CONFIDENTIALITE')),
+        bloc(sectionTitle(context.tr('À propos', 'About'))),
+        bloc(_Groupe(lignes: [
+          LigneMenu(icone: AppIcones.document, couleur: AppColors.muted, titre: context.tr('Conditions générales d’utilisation', "Terms and conditions"), onTap: () => _lireDocument(context, 'CGU')),
+          LigneMenu(icone: AppIcones.confidentialite, couleur: AppColors.muted, titre: context.tr('Politique de confidentialité', "Privacy policy"), onTap: () => _lireDocument(context, 'CONFIDENTIALITE')),
         ])),
         vGap(AppSpace.xl),
-        bloc(SizedBox(
-          width: double.infinity,
-          height: 52,
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.rouge,
-              backgroundColor: Theme.of(context).colorScheme.surface,
-              side: const BorderSide(color: Color(0xFFF1C7C4)),
+        bloc(Pression(
+          onTap: () => _deconnecter(context),
+          child: SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.rouge,
+                backgroundColor: Theme.of(context).colorScheme.surface,
+                side: BorderSide(color: AppColors.rouge.withValues(alpha: .35)),
+              ),
+              onPressed: () => _deconnecter(context),
+              icon: const Icon(AppIcones.deconnexion),
+              label: Text(context.tr('Se déconnecter', "Sign out")),
             ),
-            onPressed: () => _deconnecter(context),
-            icon: const Icon(AppIcones.deconnexion),
-            label: Text(context.tr('Se déconnecter', "Sign out")),
           ),
         )),
         vGap(AppSpace.s),
@@ -176,28 +202,107 @@ class ProfilScreen extends StatelessWidget {
   }
 }
 
-/// Lignes du Profil : une carte par ligne, à la manière d'une liste de réglages.
-class _Rubrique extends StatelessWidget {
+/// Rubrique du Profil : ses lignes dans une même carte claire, séparées par un trait fin.
+class _Groupe extends StatelessWidget {
   final List<Widget> lignes;
-  const _Rubrique({required this.lignes});
+  const _Groupe({required this.lignes});
 
   @override
-  Widget build(BuildContext context) => Column(children: [
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    return Material(
+      color: palette.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
         for (final (i, l) in lignes.indexed) ...[
-          if (i > 0) vGap(AppSpace.s),
-          Material(
-            color: Theme.of(context).colorScheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(18),
-            clipBehavior: Clip.antiAlias,
-            child: l,
-          ),
+          if (i > 0) Divider(height: 1, indent: 66, endIndent: AppSpace.l, color: palette.outlineVariant),
+          l,
         ],
-      ]);
+      ]),
+    );
+  }
 }
 
-/// Carte d'identité du client, en bleu nuit : avatar rond, nom, téléphone et ville, trois chiffres
-/// (niveau d'identité, coffres, tontines), puis le numéro de compte copiable ou le bouton pour
-/// vérifier son identité.
+/// Petit chiffre du Profil (niveau, coffres, tontines) dans une carte claire.
+class _Chiffre extends StatelessWidget {
+  final String valeur;
+  final String libelle;
+  final IconData icone;
+  final Color couleur;
+  const _Chiffre({required this.valeur, required this.libelle, required this.icone, required this.couleur});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    return Semantics(
+      label: '$libelle : $valeur',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+        decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(color: couleur.withValues(alpha: .13), shape: BoxShape.circle),
+            child: Icon(icone, size: 16, color: couleur),
+          ),
+          vGap(8),
+          Text(valeur, style: AppTexte.montant(19, couleur: palette.onSurface)),
+          Text(libelle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: palette.onSurfaceVariant)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Le compte d'épargne en carte NTÊMO Fin : numéro copiable et titulaire, comme une carte bancaire.
+class _CarteCompte extends StatelessWidget {
+  final FicheClient fiche;
+  const _CarteCompte({required this.fiche});
+
+  @override
+  Widget build(BuildContext context) {
+    final titulaire = [fiche.prenoms, fiche.nom].where((x) => x.trim().isNotEmpty).join(' ').toUpperCase();
+    return CarteNtemo(
+      couleurs: CarteNtemo.bleu,
+      entete: EnteteCarte(icone: AppIcones.compte, texte: context.tr('Compte d’épargne', "Savings account")),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                fiche.numeroCompte!,
+                style: const TextStyle(fontSize: 22, letterSpacing: 1.5, fontWeight: FontWeight.w800, color: Colors.white, fontFeatures: [FontFeature.tabularFigures()]),
+              ),
+            ),
+            vGap(AppSpace.s),
+            Text(context.tr('Titulaire', 'Holder'), style: const TextStyle(fontSize: 10.5, color: blanc85, letterSpacing: .5)),
+            Text(titulaire, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white, letterSpacing: .6)),
+          ]),
+        ),
+        IconButton.filled(
+          tooltip: context.tr('Copier le numéro de compte', "Copy account number"),
+          style: IconButton.styleFrom(backgroundColor: Colors.white, foregroundColor: AppColors.navy),
+          icon: const Icon(AppIcones.copier, size: 18),
+          onPressed: () async {
+            HapticFeedback.lightImpact();
+            final messager = ScaffoldMessenger.of(context);
+            final message = context.tr('Numéro de compte copié.', "Account number copied.");
+            await Clipboard.setData(ClipboardData(text: fiche.numeroCompte!));
+            if (messager.mounted) messager.showSnackBar(SnackBar(content: Text(message)));
+          },
+        ),
+      ]),
+    );
+  }
+}
+
+/// En-tête du Profil, sans carte : avatar cerclé (badge vérifié), nom, téléphone et ville, état de
+/// l'identité ; sans compte ouvert, le bouton pour vérifier son identité.
 class _EnTeteProfil extends StatelessWidget {
   final FicheClient fiche;
   final VoidCallback verifierIdentite;
@@ -211,113 +316,69 @@ class _EnTeteProfil extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
     final verifie = fiche.niveauKyc >= 2;
     final nom = [fiche.prenoms, fiche.nom].where((x) => x.trim().isNotEmpty).join(' ');
     final etat = verifie ? context.tr('Identité vérifiée', "Identity verified") : context.tr('Identité à vérifier', "Identity verification needed");
     final lieu = [fiche.quartier, fiche.ville].where((x) => x != null && x.trim().isNotEmpty).join(', ');
-    final coffres = ArgentPortee.maybeOf(context)?.compte?.listeCoffres.length ?? 0;
-    final tontines = TontinesPortee.maybeOf(context)?.donnees?.tontines.length ?? 0;
-    const blanc = Colors.white;
-    final doux = Colors.white.withValues(alpha: .75);
-    Widget chiffre(String valeur, String libelle) => Expanded(
-          child: Semantics(
-            label: '$libelle : $valeur',
-            excludeSemantics: true,
-            child: Column(children: [
-              Text(valeur, style: AppTexte.montant(22, couleur: blanc)),
-              const SizedBox(height: 2),
-              Text(libelle, style: TextStyle(fontSize: 12, color: doux)),
-            ]),
-          ),
-        );
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(AppSpace.l, AppSpace.xl, AppSpace.l, AppSpace.l),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [AppColors.blue, AppColors.navy]),
-        boxShadow: AppOmbres.flottante,
-      ),
-      child: Column(
-        children: [
-          ExcludeSemantics(
-            child: Container(
-              width: 86,
-              height: 86,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: .16),
-                border: Border.all(color: Colors.white.withValues(alpha: .85), width: 3),
-              ),
-              child: _initiales.isEmpty
-                  ? const Icon(AppIcones.profil, color: blanc, size: 34)
-                  : Text(_initiales, style: const TextStyle(color: blanc, fontSize: 28, fontWeight: FontWeight.w800)),
-            ),
-          ),
-          vGap(AppSpace.m),
-          if (nom.isNotEmpty)
-            Text(nom, textAlign: TextAlign.center, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: blanc)),
-          if (fiche.telephone.isNotEmpty || lieu.isNotEmpty) ...[
-            vGap(4),
-            Text([fiche.telephone, lieu].where((x) => x.isNotEmpty).join(' · '), textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: doux)),
-          ],
-          vGap(AppSpace.m),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), borderRadius: BorderRadius.circular(20)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(verifie ? AppIcones.verifie : AppIcones.info, size: 15, color: verifie ? const Color(0xFF8FE3A8) : const Color(0xFFFFD27A)),
-              const SizedBox(width: 5),
-              Text(etat, style: const TextStyle(color: blanc, fontSize: 12, fontWeight: FontWeight.w700)),
-            ]),
-          ),
-          vGap(AppSpace.l),
-          Row(children: [
-            chiffre('${fiche.niveauKyc}', context.tr('Niveau', 'Level')),
-            Container(width: 1, height: 32, color: Colors.white.withValues(alpha: .2)),
-            chiffre('$coffres', context.tr('Coffres', 'Vaults')),
-            Container(width: 1, height: 32, color: Colors.white.withValues(alpha: .2)),
-            chiffre('$tontines', 'Tontines'),
-          ]),
-          vGap(AppSpace.l),
-          if (fiche.numeroCompte != null)
+    final teinteEtat = verifie ? AppColors.green : const Color(0xFFB26A00);
+    return Column(children: [
+      ExcludeSemantics(
+        child: SizedBox(
+          width: 104,
+          height: 104,
+          child: Stack(children: [
             Container(
-              padding: const EdgeInsets.fromLTRB(18, 4, 4, 4),
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: .12), borderRadius: BorderRadius.circular(30)),
-              child: Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(context.tr('Compte d’épargne', "Savings account"), style: TextStyle(fontSize: 11.5, color: doux)),
-                    Text(fiche.numeroCompte!, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: blanc, fontFeatures: [FontFeature.tabularFigures()])),
-                  ]),
+              width: 104,
+              height: 104,
+              padding: const EdgeInsets.all(3),
+              decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [Color(0xFF4F86F7), AppColors.navy])),
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(shape: BoxShape.circle, color: palette.surface),
+                child: Container(
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2F66D6), AppColors.navy])),
+                  child: _initiales.isEmpty
+                      ? const Icon(AppIcones.profil, color: Colors.white, size: 36)
+                      : Text(_initiales, style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
                 ),
-                IconButton.filled(
-                  tooltip: context.tr('Copier le numéro de compte', "Copy account number"),
-                  style: IconButton.styleFrom(backgroundColor: blanc, foregroundColor: AppColors.navy),
-                  icon: const Icon(AppIcones.copier, size: 18),
-                  onPressed: () async {
-                    final messager = ScaffoldMessenger.of(context);
-                    final message = context.tr('Numéro de compte copié.', "Account number copied.");
-                    await Clipboard.setData(ClipboardData(text: fiche.numeroCompte!));
-                    if (messager.mounted) messager.showSnackBar(SnackBar(content: Text(message)));
-                  },
-                ),
-              ]),
-            )
-          else
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: blanc, foregroundColor: AppColors.navy, shape: const StadiumBorder()),
-                onPressed: verifierIdentite,
-                icon: const Icon(AppIcones.identite, size: 18),
-                label: Text(verifie ? context.tr('Mon identité', 'My identity') : context.tr('Vérifier mon identité', 'Verify my identity'),
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
               ),
             ),
-        ],
+            if (verifie)
+              Positioned(
+                right: 4,
+                bottom: 4,
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(color: AppColors.green, shape: BoxShape.circle, border: Border.all(color: palette.surface, width: 3)),
+                  child: const Icon(AppIcones.coche, size: 14, color: Colors.white),
+                ),
+              ),
+          ]),
+        ),
       ),
-    );
+      vGap(AppSpace.m),
+      if (nom.isNotEmpty) Text(nom, textAlign: TextAlign.center, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: palette.onSurface)),
+      if (fiche.telephone.isNotEmpty || lieu.isNotEmpty) ...[
+        vGap(4),
+        Text([fiche.telephone, lieu].where((x) => x.isNotEmpty).join(' · '), textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: palette.onSurfaceVariant)),
+      ],
+      vGap(AppSpace.m),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(color: teinteEtat.withValues(alpha: .12), borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(verifie ? AppIcones.verifie : AppIcones.info, size: 15, color: teinteEtat),
+          const SizedBox(width: 5),
+          Text(etat, style: TextStyle(color: teinteEtat, fontSize: 12, fontWeight: FontWeight.w700)),
+        ]),
+      ),
+      if (fiche.numeroCompte == null) ...[
+        vGap(AppSpace.l),
+        appButton(verifie ? context.tr('Mon identité', 'My identity') : context.tr('Vérifier mon identité', 'Verify my identity'), onPressed: verifierIdentite),
+      ],
+    ]);
   }
 }

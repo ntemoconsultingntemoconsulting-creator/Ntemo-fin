@@ -336,7 +336,7 @@ void main() {
   });
 
   testWidgets('navigation : quatre onglets et « + » ; Profil (par l’avatar) regroupe identité, historique, sécurité, textes et déconnexion', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(420, 1400));
+    await tester.binding.setSurfaceSize(const Size(420, 2200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(_app(const MainNavigation(), fiche: _ouvert, compte: _compte));
     for (final onglet in ['Accueil', 'Coffres', 'Tontines', 'Collectes']) {
@@ -373,7 +373,7 @@ void main() {
     expect(find.text('Espace agent'), findsNothing);
     await tester.tap(find.text('Historique des opérations'));
     await tester.pumpAndSettle();
-    expect(find.text('Historique'), findsWidgets);
+    expect(find.text('Mes opérations'), findsWidgets);
   });
 
   testWidgets('accueil : menu en sections dépliantes, et avatar vers le profil', (tester) async {

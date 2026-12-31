@@ -2343,6 +2343,20 @@ Les deux pages suivent maintenant le modèle de la page Coffres.
 - La carte « Mes dons » n'apparaît que si le client a déjà donné.
 - La liste est séparée en deux parties : « Que je gère » et « Auxquelles j'ai contribué ».
 
+### Pages Opérations et Profil repensées
+
+**Opérations** (titre « Mes opérations »)
+- En tête, une carte NTÊMO Fin résume le mois en cours : ce qui est entré, ce qui est sorti (sans les opérations échouées), une barre qui montre leur part, et le solde disponible.
+- Les filtres par famille sont gardés. Les jours sont groupés dans des cartes claires, avec le total du jour quand il y a plusieurs opérations.
+- Toucher une opération ouvre son reçu : montant, statut (réussie, en cours, échouée), date, opérateur, frais, motif d'échec et référence copiable.
+- Sans opération, la page montre l'illustration et propose « Faire mon premier dépôt ». Si le compte n'est pas encore ouvert, elle invite à vérifier son identité, comme les autres modules.
+
+**Profil**
+- L'en-tête n'est plus une carte bleue. On y voit un grand avatar cerclé, avec un badge vert quand l'identité est vérifiée, puis le nom, le téléphone et la ville, et l'état de l'identité.
+- Trois petits chiffres suivent : niveau d'identité, nombre de coffres, nombre de tontines.
+- Le compte d'épargne est présenté en carte NTÊMO Fin, comme une carte bancaire : numéro copiable et titulaire.
+- Les réglages sont classés en rubriques (Mon compte, Préférences, Sécurité, À propos). La langue et l'apparence choisies s'affichent sous leur ligne.
+
 ---
 
 ## Outils pour l'équipe technique
