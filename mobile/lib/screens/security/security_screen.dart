@@ -28,6 +28,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
   String? _erreur;
   String? _succes;
   var _occupe = false;
+  var _toutVoir = false;
 
   @override
   void initState() {
@@ -95,50 +96,62 @@ class _SecurityScreenState extends State<SecurityScreen> {
   Widget build(BuildContext context) {
     final v = VerrouPortee.maybeOf(context);
     final s = _securite;
+    final titre = context.tr('Sécurité du compte', "Account security");
     if (s == null) {
-      return AppScrollPage(title: context.tr('Sécurité du compte', "Account security"), children: [
-        if (_erreur == null) const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())) else appErreur(_erreur),
+      return PageOnglet(titre: titre, children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 80),
+          child: Center(
+            child: _erreur == null
+                ? const CircularProgressIndicator()
+                : Column(mainAxisSize: MainAxisSize.min, children: [
+                    appErreur(_erreur),
+                    TextButton(onPressed: _charger, child: Text(context.tr('Réessayer', 'Try again'))),
+                  ]),
+          ),
+        ),
       ]);
     }
     final biometrie = v?.biometriePrete ?? s.etat.biometrie;
+    final materiel = v?.biometrieMaterielle == true;
     final google = SessionClient.of(context).fiche.google;
-    return AppScrollPage(
-      title: context.tr('Sécurité du compte', "Account security"),
+    final alertes = s.connexions.where((c) => c.alerte).length;
+    final actifs = s.appareils.where((a) => !a.deconnecte).length;
+    final appareils = [...s.appareils]..sort((a, b) => a.actuel ? -1 : b.actuel ? 1 : (a.deconnecte ? 1 : 0) - (b.deconnecte ? 1 : 0));
+    final connexions = _toutVoir ? s.connexions : s.connexions.take(6).toList();
+    var rang = 0;
+    Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
+    return PageOnglet(
+      titre: titre,
+      sousTitre: '$actifs appareil${actifs > 1 ? 's' : ''} connecté${actifs > 1 ? 's' : ''}',
       onRefresh: _charger,
       children: [
-        Apparition(
-          child: CarteDegrade(
-            couleurs: degradeDe(AppColors.green),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              TuileIcone(icone: AppIcones.securite, couleur: Colors.white, fond: Colors.white.withValues(alpha: .18), taille: 46),
-              const SizedBox(width: AppSpace.m),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('Compte protégé', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
-                  vGap(AppSpace.xs),
-                  Text(
-                    'Code PIN à ${s.etat.pinLongueur ?? 4} chiffres${biometrie ? ' et empreinte' : ''}. '
-                    'Demandé à l’ouverture, après 5 minutes d’inactivité et avant chaque retrait ou paiement.',
-                    style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4),
-                  ),
-                ]),
-              ),
-            ]),
-          ),
-        ),
+        bloc(_Bouclier(
+          protections: [
+            (texte: 'Code PIN à ${s.etat.pinLongueur ?? 4} chiffres', actif: s.etat.pinDefini),
+            (texte: materiel ? 'Empreinte ou visage' : 'Empreinte (non disponible ici)', actif: biometrie),
+            (texte: google ? 'Connexion Google' : 'Mot de passe', actif: true),
+          ],
+          conseil: !biometrie && materiel
+              ? 'Activez l’empreinte : vous ouvrirez l’application plus vite, sans montrer votre code.'
+              : alertes > 0
+                  ? '$alertes alerte${alertes > 1 ? 's' : ''} récente${alertes > 1 ? 's' : ''} ci-dessous : vérifiez qu’il s’agit bien de vous.'
+                  : 'Code demandé à l’ouverture, après 5 minutes d’inactivité et avant chaque retrait ou paiement.',
+        )),
         vGap(AppSpace.l),
         if (_succes != null) Padding(padding: const EdgeInsets.only(bottom: AppSpace.m), child: BandeauSucces(texte: _succes!)),
         appErreur(_erreur),
-        sectionTitle('Méthodes de sécurité'),
-        GroupeMenu(lignes: [
+        bloc(sectionTitle('Méthodes de sécurité')),
+        bloc(_Groupe(lignes: [
           MergeSemantics(
             child: LigneMenu(
               icone: AppIcones.empreinte,
+              couleur: AppColors.green,
               titre: context.tr('Empreinte ou visage', "Fingerprint or face"),
-              detail: v?.biometrieMaterielle == true ? 'Pour ouvrir l’application sur cet appareil' : 'Non disponible sur cet appareil',
+              detail: materiel ? 'Pour ouvrir l’application sur cet appareil' : 'Non disponible sur cet appareil',
               droite: Switch(
                 value: biometrie,
-                onChanged: _occupe || v == null || !v.biometrieMaterielle ? null : (x) => _basculerBiometrie(v, x),
+                onChanged: _occupe || v == null || !materiel ? null : (x) => _basculerBiometrie(v, x),
                 activeThumbColor: Colors.white,
                 activeTrackColor: AppColors.green,
               ),
@@ -161,12 +174,14 @@ class _SecurityScreenState extends State<SecurityScreen> {
           if (google)
             LigneMenu(
               icone: AppIcones.compte,
+              couleur: const Color(0xFF6A3FD0),
               titre: context.tr('Connexion avec Google', "Google sign-in"),
               detail: context.tr('Votre mot de passe est celui de votre compte Google.', "You use your Google account password."),
             )
           else
             LigneMenu(
               icone: AppIcones.cle,
+              couleur: const Color(0xFF6A3FD0),
               titre: context.tr('Changer mon mot de passe', "Change my password"),
               detail: context.tr('Pour vous connecter avec votre numéro', "For signing in with your phone number"),
               onTap: _occupe
@@ -176,36 +191,27 @@ class _SecurityScreenState extends State<SecurityScreen> {
                       if (ok == true && mounted) setState(() => _succes = 'Mot de passe modifié.');
                     },
             ),
-        ]),
-        sectionTitle('Appareils connectés'),
-        GroupeMenu(lignes: [
-          for (final a in s.appareils)
-            LigneMenu(
-              icone: a.plateforme == 'web' ? AppIcones.ordinateur : AppIcones.telephone,
-              couleur: a.deconnecte ? Theme.of(context).colorScheme.onSurfaceVariant : AppColors.blue,
-              titre: a.actuel ? '${a.nom} (cet appareil)' : a.nom,
-              detail: a.deconnecte ? 'Déconnecté' : 'Dernière utilisation : ${_quand(a.dernierLe)}',
-              droite: a.actuel || a.deconnecte
-                  ? null
-                  : TextButton(
-                      style: TextButton.styleFrom(foregroundColor: AppColors.rouge),
-                      onPressed: _occupe ? null : () => _deconnecter(a),
-                      child: const Text('Déconnecter'),
-                    ),
-            ),
-        ]),
-        sectionTitle('Dernières connexions'),
-        s.connexions.isEmpty
-            ? appCard(const EmptyState(icon: AppIcones.identite, title: 'Aucune activité', message: 'Les ouvertures et les alertes de sécurité apparaîtront ici.'))
-            : GroupeMenu(lignes: [
-                for (final c in s.connexions)
-                  LigneMenu(
-                    icone: c.alerte ? AppIcones.attention : AppIcones.succes,
-                    couleur: c.alerte ? AppColors.rouge : AppColors.green,
-                    titre: c.libelle,
-                    detail: '${_quand(c.date)}${c.appareil == null ? '' : ' · ${c.appareil}'}',
-                  ),
-              ]),
+        ])),
+        bloc(sectionTitle('Appareils connectés')),
+        bloc(_Groupe(lignes: [
+          for (final a in appareils) _LigneAppareil(appareil: a, quand: _quand(a.dernierLe), onDeconnecter: _occupe || a.actuel || a.deconnecte ? null : () => _deconnecter(a)),
+        ])),
+        bloc(sectionTitle('Dernières connexions')),
+        if (s.connexions.isEmpty)
+          bloc(appCard(const EmptyState(icon: AppIcones.identite, title: 'Aucune activité', message: 'Les ouvertures et les alertes de sécurité apparaîtront ici.')))
+        else
+          bloc(Container(
+            padding: const EdgeInsets.fromLTRB(AppSpace.l, AppSpace.m, AppSpace.l, AppSpace.s),
+            decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+            child: Column(children: [
+              for (final (i, c) in connexions.indexed) _Evenement(connexion: c, quand: _quand(c.date), dernier: i == connexions.length - 1),
+              if (s.connexions.length > 6)
+                TextButton(
+                  onPressed: () => setState(() => _toutVoir = !_toutVoir),
+                  child: Text(_toutVoir ? 'Voir moins' : 'Voir les ${s.connexions.length} événements'),
+                ),
+            ]),
+          )),
         vGap(AppSpace.l),
         const NoteInfo(
           icone: AppIcones.info,
@@ -213,6 +219,237 @@ class _SecurityScreenState extends State<SecurityScreen> {
               'Un appareil que vous ne reconnaissez pas ? Déconnectez-le puis changez votre code PIN.',
         ),
       ],
+    );
+  }
+}
+
+/// En-tête : un bouclier dessiné, l'état de chaque protection, et le conseil du moment.
+class _Bouclier extends StatelessWidget {
+  final List<({String texte, bool actif})> protections;
+  final String conseil;
+  const _Bouclier({required this.protections, required this.conseil});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    final actives = protections.where((p) => p.actif).length;
+    final complet = actives == protections.length;
+    final teinte = complet ? AppColors.green : const Color(0xFFE0782B);
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.l),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [teinte.withValues(alpha: .14), palette.surfaceContainerLow],
+        ),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          ExcludeSemantics(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: actives / protections.length),
+              duration: Mouvement.reduit(context) ? Duration.zero : Mouvement.long,
+              curve: Mouvement.pose,
+              builder: (_, t, _) => SizedBox(
+                width: 76,
+                height: 76,
+                child: CustomPaint(painter: _PeintreBouclier(t: t, teinte: teinte, fond: palette.surface)),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpace.l),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(complet ? 'Compte protégé' : 'Protection à renforcer',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: palette.onSurface)),
+              vGap(2),
+              Text('$actives protection${actives > 1 ? 's' : ''} sur ${protections.length}',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: teinte)),
+            ]),
+          ),
+        ]),
+        vGap(AppSpace.l),
+        Wrap(spacing: AppSpace.s, runSpacing: AppSpace.s, children: [
+          for (final p in protections)
+            Container(
+              padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
+              decoration: BoxDecoration(color: palette.surface, borderRadius: BorderRadius.circular(20)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(p.actif ? AppIcones.succesPlein : AppIcones.attention, size: 16, color: p.actif ? AppColors.green : palette.onSurfaceVariant),
+                const SizedBox(width: 6),
+                Text(p.texte, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: palette.onSurface)),
+              ]),
+            ),
+        ]),
+        vGap(AppSpace.m),
+        Text(conseil, style: TextStyle(fontSize: 13, height: 1.4, color: palette.onSurfaceVariant)),
+      ]),
+    );
+  }
+}
+
+/// Bouclier : contour qui se remplit selon les protections actives, coche au centre.
+class _PeintreBouclier extends CustomPainter {
+  final double t;
+  final Color teinte;
+  final Color fond;
+  _PeintreBouclier({required this.t, required this.teinte, required this.fond});
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final w = s.width, h = s.height;
+    final bouclier = Path()
+      ..moveTo(w * .5, h * .04)
+      ..cubicTo(w * .66, h * .14, w * .8, h * .17, w * .9, h * .18)
+      ..cubicTo(w * .9, h * .58, w * .76, h * .82, w * .5, h * .96)
+      ..cubicTo(w * .24, h * .82, w * .1, h * .58, w * .1, h * .18)
+      ..cubicTo(w * .2, h * .17, w * .34, h * .14, w * .5, h * .04)
+      ..close();
+    canvas.drawPath(bouclier, Paint()..color = fond);
+    canvas.drawPath(bouclier, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [teinte.withValues(alpha: .22), teinte.withValues(alpha: .08)]).createShader(Offset.zero & s));
+    final contour = Paint()
+      ..color = teinte.withValues(alpha: .2)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4;
+    canvas.drawPath(bouclier, contour);
+    for (final m in bouclier.computeMetrics()) {
+      canvas.drawPath(m.extractPath(0, m.length * t), contour..color = teinte..strokeCap = StrokeCap.round);
+    }
+    final coche = Path()
+      ..moveTo(w * .34, h * .5)
+      ..lineTo(w * .46, h * .62)
+      ..lineTo(w * .68, h * .38);
+    canvas.drawPath(
+      coche,
+      Paint()
+        ..color = teinte.withValues(alpha: .35 + .65 * t)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PeintreBouclier o) => o.t != t || o.teinte != teinte || o.fond != fond;
+}
+
+/// Lignes dans une même carte claire, séparées par un trait fin.
+class _Groupe extends StatelessWidget {
+  final List<Widget> lignes;
+  const _Groupe({required this.lignes});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    return Material(
+      color: palette.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
+        for (final (i, l) in lignes.indexed) ...[
+          if (i > 0) Divider(height: 1, indent: 66, endIndent: AppSpace.l, color: palette.outlineVariant),
+          l,
+        ],
+      ]),
+    );
+  }
+}
+
+/// Un appareil : icône, nom, « Cet appareil » ou dernière utilisation, et le bouton pour le déconnecter.
+class _LigneAppareil extends StatelessWidget {
+  final AppareilClient appareil;
+  final String quand;
+  final VoidCallback? onDeconnecter;
+  const _LigneAppareil({required this.appareil, required this.quand, this.onDeconnecter});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = appareil;
+    final palette = Theme.of(context).colorScheme;
+    final teinte = a.deconnecte ? palette.onSurfaceVariant : a.actuel ? AppColors.green : AppColors.blue;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: 12),
+      child: Row(children: [
+        Stack(clipBehavior: Clip.none, children: [
+          TuileIcone(icone: a.plateforme == 'web' ? AppIcones.ordinateur : AppIcones.telephone, couleur: teinte, taille: 38),
+          if (!a.deconnecte)
+            Positioned(
+              right: -2,
+              bottom: -2,
+              child: Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(color: a.actuel ? AppColors.green : AppColors.blue, shape: BoxShape.circle, border: Border.all(color: palette.surfaceContainerLow, width: 2)),
+              ),
+            ),
+        ]),
+        const SizedBox(width: AppSpace.m),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(a.actuel ? '${a.nom} (cet appareil)' : a.nom,
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: palette.onSurface)),
+            const SizedBox(height: 2),
+            Text(
+              a.deconnecte ? 'Déconnecté' : a.actuel ? 'Utilisé en ce moment' : 'Dernière utilisation : $quand',
+              style: TextStyle(fontSize: 12.5, color: a.actuel ? AppColors.green : palette.onSurfaceVariant, fontWeight: a.actuel ? FontWeight.w600 : FontWeight.w400),
+            ),
+          ]),
+        ),
+        if (!a.actuel && !a.deconnecte)
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: AppColors.rouge),
+            onPressed: onDeconnecter,
+            child: const Text('Déconnecter'),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Un événement de la frise des connexions : point de couleur, trait vers le suivant, libellé et date.
+class _Evenement extends StatelessWidget {
+  final ConnexionClient connexion;
+  final String quand;
+  final bool dernier;
+  const _Evenement({required this.connexion, required this.quand, required this.dernier});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = connexion;
+    final palette = Theme.of(context).colorScheme;
+    final teinte = c.alerte ? AppColors.rouge : AppColors.green;
+    return MergeSemantics(
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(
+            width: 28,
+            child: Column(children: [
+              const SizedBox(height: 4),
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(color: teinte.withValues(alpha: .14), shape: BoxShape.circle),
+                child: Icon(c.alerte ? AppIcones.attention : AppIcones.coche, size: 12, color: teinte),
+              ),
+              if (!dernier) Expanded(child: Container(width: 2, margin: const EdgeInsets.symmetric(vertical: 3), color: palette.outlineVariant)),
+            ]),
+          ),
+          const SizedBox(width: AppSpace.m),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.m, top: 4),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(c.libelle, style: TextStyle(fontSize: 14, fontWeight: c.alerte ? FontWeight.w700 : FontWeight.w600, color: c.alerte ? AppColors.rouge : palette.onSurface)),
+                const SizedBox(height: 2),
+                Text('$quand${c.appareil == null ? '' : ' · ${c.appareil}'}', style: TextStyle(fontSize: 12.5, color: palette.onSurfaceVariant)),
+              ]),
+            ),
+          ),
+        ]),
+      ),
     );
   }
 }

@@ -2357,6 +2357,20 @@ Les deux pages suivent maintenant le modèle de la page Coffres.
 - Le compte d'épargne est présenté en carte NTÊMO Fin, comme une carte bancaire : numéro copiable et titulaire.
 - Les réglages sont classés en rubriques (Mon compte, Préférences, Sécurité, À propos). La langue et l'apparence choisies s'affichent sous leur ligne.
 
+### Pages Sécurité et Notifications repensées
+
+**Sécurité du compte**
+- L'en-tête montre un bouclier dessiné dont le contour se remplit selon les protections actives (code PIN, empreinte, mot de passe ou Google). On y lit « Compte protégé » ou « Protection à renforcer », avec une pastille par protection.
+- Le conseil du moment s'affiche dessous : activer l'empreinte si le téléphone le permet, vérifier une alerte récente, ou rappeler quand le code est demandé.
+- Les appareils sont listés avec cet appareil en premier (« Utilisé en ce moment »), un point de couleur pour ceux qui sont connectés, et le bouton « Déconnecter » pour les autres.
+- Les dernières connexions forment une frise (points reliés, alertes en rouge). Les 6 plus récentes sont affichées, avec un bouton pour tout voir.
+
+**Notifications**
+- L'en-tête indique « N non lues » ou « Tout est lu ».
+- Des filtres sont proposés : Toutes, Non lues, et Tontines, Collectes, Sécurité quand plusieurs familles sont présentes.
+- Les jours sont groupés dans des cartes claires. Une notification non lue est teintée de bleu, avec un point. Le fond des notifications lues n'est plus blanc forcé, ce qui corrige l'affichage en mode sombre.
+- Sans notification, une cloche dessinée et une phrase d'explication s'affichent.
+
 ---
 
 ## Outils pour l'équipe technique

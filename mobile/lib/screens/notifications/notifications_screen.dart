@@ -100,9 +100,39 @@ String quandLisible(DateTime? d, [DateTime? maintenant]) {
   return jourLisible(d);
 }
 
-/// Les notifications du client, des plus récentes aux plus anciennes [NOT-01], regroupées par jour.
-class NotificationsScreen extends StatelessWidget {
+/// Familles de notifications, pour les filtres de la liste.
+enum FamilleNotification {
+  tontine('Tontines'),
+  collecte('Collectes'),
+  securite('Sécurité'),
+  autre('Autres');
+
+  final String libelle;
+  const FamilleNotification(this.libelle);
+}
+
+FamilleNotification familleNotification(String type) {
+  if (type.startsWith('SECURITE')) return FamilleNotification.securite;
+  if (type.startsWith('COLLECTE')) return FamilleNotification.collecte;
+  if (type.startsWith('TONTINE') || type.startsWith('COTISATION') || type.startsWith('CAGNOTTE') || type.startsWith('GARANTIE')) {
+    return FamilleNotification.tontine;
+  }
+  return FamilleNotification.autre;
+}
+
+/// Les notifications du client, des plus récentes aux plus anciennes [NOT-01], regroupées par jour,
+/// avec un filtre (non lues, tontines, collectes, sécurité).
+class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
+
+  @override
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  /// null : toutes ; « nonLues » à part.
+  FamilleNotification? _famille;
+  bool _nonLues = false;
 
   @override
   Widget build(BuildContext context) {
@@ -110,8 +140,17 @@ class NotificationsScreen extends StatelessWidget {
     final liste = suivi?.liste ?? const <NotificationClient>[];
     final nonLues = suivi?.nonLues ?? 0;
     final tontines = TontinesPortee.maybeOf(context);
+    final palette = Theme.of(context).colorScheme;
+    final presentes = {for (final n in liste) familleNotification(n.type)};
+    final familles = [for (final f in FamilleNotification.values) if (presentes.contains(f) && f != FamilleNotification.autre) f];
+    final famille = presentes.contains(_famille) ? _famille : null;
+    final filtreNonLues = _nonLues && nonLues > 0;
+    final visibles = [
+      for (final n in liste)
+        if ((famille == null || familleNotification(n.type) == famille) && (!filtreNonLues || !n.lue)) n,
+    ];
     final groupes = <(String, List<NotificationClient>)>[];
-    for (final n in liste) {
+    for (final n in visibles) {
       final jour = n.creeLe == null ? 'Plus tôt' : jourRelatif(n.creeLe!);
       if (groupes.isEmpty || groupes.last.$1 != jour) groupes.add((jour, []));
       groupes.last.$2.add(n);
@@ -122,57 +161,155 @@ class NotificationsScreen extends StatelessWidget {
       if (lien != null) ouvrirLien(Navigator.of(context), lien, tontines);
     }
 
-    return AppScrollPage(
-      title: context.tr('Notifications', "Notifications"),
-      actions: [
-        if (nonLues > 0)
-          TextButton(onPressed: () => suivi!.marquerLues(), child: const Text('Tout marquer comme lu')),
-      ],
+    final titre = context.tr('Notifications', "Notifications");
+    if (suivi != null && !suivi.charge) {
+      return PageOnglet(titre: titre, children: const [
+        Padding(padding: EdgeInsets.only(top: 80), child: Center(child: CircularProgressIndicator())),
+      ]);
+    }
+    if (liste.isEmpty) {
+      return PageOnglet(titre: titre, children: [
+        vGap(AppSpace.xl),
+        const Apparition(key: ValueKey('vide-cloche'), child: Center(child: _ClocheVide())),
+        vGap(AppSpace.xl),
+        Apparition(
+          key: const ValueKey('vide-titre'),
+          rang: 1,
+          child: Text(context.tr('Aucune notification', "No notifications"),
+              textAlign: TextAlign.center, style: AppTexte.titreEcran.copyWith(fontSize: 22, color: palette.onSurface)),
+        ),
+        vGap(AppSpace.s),
+        Apparition(
+          key: const ValueKey('vide-texte'),
+          rang: 2,
+          child: Text(
+            'Tontines, collectes, rappels de cotisation et alertes de sécurité : tout s’affichera ici, même quand l’application est fermée.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, height: 1.45, color: palette.onSurfaceVariant),
+          ),
+        ),
+      ]);
+    }
+
+    Widget puce(String texte, bool choisi, VoidCallback onTap) => Padding(
+          padding: const EdgeInsets.only(right: AppSpace.s),
+          child: PuceChoix(texte: texte, choisi: choisi, onTap: onTap),
+        );
+    return PageOnglet(
+      titre: titre,
+      sousTitre: nonLues == 0 ? 'Tout est lu' : '$nonLues non lue${nonLues > 1 ? 's' : ''}',
       children: [
-        if (suivi != null && !suivi.charge)
-          const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
-        else if (liste.isEmpty)
-          appCard(EmptyState(
-            icon: AppIcones.cloche,
-            title: context.tr('Aucune notification', "No notifications"),
-            message: 'Tontines, collectes, rappels de cotisation et alertes de sécurité : tout s’affichera ici.',
-          ))
-        else ...[
-          if (nonLues > 0)
-            Padding(
-              padding: const EdgeInsets.only(left: AppSpace.xs),
-              child: Text('$nonLues non lue${nonLues > 1 ? 's' : ''}',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.primary)),
+        Row(children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              child: Row(children: [
+                puce('Toutes', famille == null && !filtreNonLues, () => setState(() {
+                      _famille = null;
+                      _nonLues = false;
+                    })),
+                if (nonLues > 0) puce('Non lues', filtreNonLues, () => setState(() => _nonLues = !_nonLues)),
+                if (familles.length > 1)
+                  for (final f in familles) puce(f.libelle, famille == f, () => setState(() => _famille = famille == f ? null : f)),
+              ]),
             ),
-          for (final (i, (jour, notifications)) in groupes.indexed)
-            Apparition(
-              rang: i,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(AppSpace.xs, AppSpace.l, AppSpace.xs, AppSpace.s),
-                    child: Text(
-                      jour.toUpperCase(),
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .7, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                    ),
-                  ),
-                  appCard(
-                    Column(
-                      children: [
-                        for (final (j, n) in notifications.indexed) ...[
-                          if (j > 0) Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
-                          CarteNotification(notification: n, onTap: () => ouvrir(n)),
-                        ],
-                      ],
-                    ),
-                    padding: EdgeInsets.zero,
-                  ),
-                ],
-              ),
+          ),
+        ]),
+        if (nonLues > 0)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => suivi!.marquerLues(),
+              icon: const Icon(AppIcones.coche, size: 16),
+              label: const Text('Tout marquer comme lu'),
             ),
-        ],
+          )
+        else
+          vGap(AppSpace.s),
+        if (visibles.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
+            child: Text('Rien ici pour ce filtre.', textAlign: TextAlign.center, style: TextStyle(color: palette.onSurfaceVariant)),
+          ),
+        AnimatedSwitcher(
+          duration: Mouvement.reduit(context) ? Duration.zero : Mouvement.moyen,
+          switchInCurve: Mouvement.pose,
+          child: Column(
+            key: ValueKey('$famille$filtreNonLues'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, (jour, notifications)) in groupes.indexed)
+                Apparition(
+                  rang: i,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(AppSpace.xs, AppSpace.m, AppSpace.xs, AppSpace.s),
+                        child: Text(
+                          jour.toUpperCase(),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .7, color: palette.onSurfaceVariant),
+                        ),
+                      ),
+                      Container(
+                        decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            for (final (j, n) in notifications.indexed) ...[
+                              if (j > 0) Divider(height: 1, indent: 68, endIndent: AppSpace.l, color: palette.outlineVariant),
+                              CarteNotification(notification: n, onTap: () => ouvrir(n)),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
       ],
+    );
+  }
+}
+
+/// Liste vide : une cloche dessinée dans des cercles concentriques, avec quelques points de couleur.
+class _ClocheVide extends StatelessWidget {
+  const _ClocheVide();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    Widget point(double x, double y, double d, Color c) => Positioned(
+          left: x,
+          top: y,
+          child: Container(width: d, height: d, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+        );
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: 190,
+        height: 170,
+        child: Stack(alignment: Alignment.center, children: [
+          Container(width: 170, height: 170, decoration: BoxDecoration(shape: BoxShape.circle, color: palette.primary.withValues(alpha: .06))),
+          Container(width: 122, height: 122, decoration: BoxDecoration(shape: BoxShape.circle, color: palette.primary.withValues(alpha: .1))),
+          Container(
+            width: 78,
+            height: 78,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF4F86F7), AppColors.blue]),
+              boxShadow: [BoxShadow(color: Color(0x33003DA5), blurRadius: 18, offset: Offset(0, 8))],
+            ),
+            child: const Icon(AppIcones.cloche, color: Colors.white, size: 36),
+          ),
+          point(22, 30, 10, const Color(0xFFFFC08A)),
+          point(160, 52, 8, const Color(0xFF8FE3A8)),
+          point(150, 136, 12, const Color(0xFFF7A1C4)),
+          point(30, 130, 7, palette.primary.withValues(alpha: .4)),
+        ]),
+      ),
     );
   }
 }
@@ -199,7 +336,7 @@ class CarteNotification extends StatelessWidget {
       excludeSemantics: true,
       child: AnimatedContainer(
         duration: Mouvement.moyen,
-        color: n.lue ? Colors.white : Theme.of(context).colorScheme.primaryContainer.withValues(alpha: .6),
+        color: n.lue ? Colors.transparent : Theme.of(context).colorScheme.primary.withValues(alpha: .07),
         child: InkWell(
           onTap: onTap,
           child: Padding(
