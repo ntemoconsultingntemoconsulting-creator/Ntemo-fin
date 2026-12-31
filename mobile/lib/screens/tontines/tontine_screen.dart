@@ -1,9 +1,11 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/argent_widgets.dart';
 import '../../core/widgets/mouvement.dart';
+import '../../core/widgets/module_accueil.dart';
 import '../../models/tontine.dart';
 import '../../services/argent_client.dart';
 import '../../services/regles.dart';
@@ -43,18 +45,16 @@ class _TontineScreenState extends State<TontineScreen> {
     void ouvrir(Widget page) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
 
     if (compte != null && !compte.ouvert) {
-      return PageOnglet(titre: 'Mes tontines', children: [
-        appCard(const EmptyState(
-          icon: AppIcones.cadenas,
-          title: 'Compte pas encore ouvert',
-          message: 'Vous pourrez rejoindre ou créer une tontine dès que votre établissement aura vérifié votre identité.',
-        )),
-        vGap(AppSpace.m),
-        appButton('Vérifier mon identité', onPressed: () => ouvrir(const IdentityScreen())),
+      return PageOnglet(titre: context.tr('Mes tontines', "My tontines"), children: [
+        ModuleCompteFerme(
+          icone: AppIcones.tontine,
+          description: context.tr('Vérifiez votre identité pour rejoindre un groupe, créer une tontine et suivre vos cotisations.', 'Verify your identity to join a group, start a tontine and track your contributions.'),
+          ouvrirIdentite: () => ouvrir(const IdentityScreen()),
+        ),
       ]);
     }
     if (d == null) {
-      return PageOnglet(titre: 'Mes tontines', children: [
+      return PageOnglet(titre: context.tr('Mes tontines', "My tontines"), children: [
         Padding(
           padding: const EdgeInsets.only(top: 80),
           child: Center(
@@ -62,7 +62,7 @@ class _TontineScreenState extends State<TontineScreen> {
                 ? const CircularProgressIndicator()
                 : Column(mainAxisSize: MainAxisSize.min, children: [
                     appErreur(suivi.erreur),
-                    TextButton(onPressed: suivi.rafraichir, child: const Text('Réessayer')),
+                    TextButton(onPressed: suivi.rafraichir, child: Text(context.tr('Réessayer', "Try again"))),
                   ]),
           ),
         ),
@@ -74,32 +74,32 @@ class _TontineScreenState extends State<TontineScreen> {
     var rang = 0;
     Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
     return PageOnglet(
-      titre: 'Mes tontines',
+      titre: context.tr('Mes tontines', "My tontines"),
       onRefresh: suivi.rafraichir,
       children: [
         if (d.tontines.isNotEmpty) ...[
           bloc(_Resume(prochaine: prochaine, enCours: enCours, total: d.tontines.length, onTap: prochaine == null ? null : () => ouvrir(TontineDetailScreen(tontineId: prochaine.tontine.id)))),
           vGap(AppSpace.l),
         ],
-        bloc(Row(children: [
-          Expanded(child: CarteAction(icone: AppIcones.cle, libelle: 'Rejoindre avec un code', onTap: () => ouvrir(const RejoindreTontineScreen()))),
+        bloc(IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(child: CarteAction(icone: AppIcones.cle, libelle: context.tr('Rejoindre avec un code', 'Join with a code'), onTap: () => ouvrir(const RejoindreTontineScreen()))),
           if (d.peutCreer) ...[
             const SizedBox(width: AppSpace.m),
-            Expanded(child: CarteAction(icone: AppIcones.ajouter, libelle: 'Créer une tontine', principal: true, onTap: () => ouvrir(const NouvelleTontineScreen()))),
+            Expanded(child: CarteAction(icone: AppIcones.ajouter, libelle: context.tr('Créer une tontine', "Create a tontine"), principal: true, onTap: () => ouvrir(const NouvelleTontineScreen()))),
           ],
-        ])),
+        ]))),
         if (d.invitations.isNotEmpty) ...[
           bloc(sectionTitle('Invitations (${d.invitations.length})')),
           for (final i in d.invitations) bloc(CarteInvitation(invitation: i, onTap: () => ouvrir(InvitationTontineScreen(invitation: i)))),
         ],
-        if (d.tontines.isNotEmpty) bloc(sectionTitle('Mes groupes')) else vGap(AppSpace.l),
+        if (d.tontines.isNotEmpty) bloc(sectionTitle(context.tr('Mes groupes', 'My groups'))) else vGap(AppSpace.l),
         if (d.tontines.isEmpty && d.invitations.isEmpty)
-          bloc(appCard(const EmptyState(
-            icon: AppIcones.tontine,
-            title: 'Aucune tontine pour l’instant',
-            message: 'Une tontine, c’est un groupe de proches qui cotisent ensemble : à chaque tour, l’un d’eux reçoit la cagnotte. '
+          bloc(CarteAccueilModule(
+            icone: AppIcones.tontine,
+            titre: context.tr('Aucune tontine pour l’instant', "No tontines yet"),
+            description: 'Une tontine, c’est un groupe de proches qui cotisent ensemble : à chaque tour, l’un d’eux reçoit la cagnotte. '
                 'Demandez à la personne qui l’organise de vous inviter avec votre numéro, ou son code d’invitation.',
-          )))
+          ))
         else
           for (final t in d.tontines) bloc(_CarteTontine(tontine: t, onTap: () => ouvrir(TontineDetailScreen(tontineId: t.id)))),
         if (!d.peutCreer) ...[
@@ -134,7 +134,7 @@ class _Resume extends StatelessWidget {
         Icon(p == null ? AppIcones.tontine : AppIcones.calendrierOk, color: Colors.white70, size: 18),
         const SizedBox(width: 6),
         Expanded(
-          child: Text(p == null ? 'Mes tontines' : 'Prochaine cotisation', style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          child: Text(p == null ? context.tr('Mes tontines', "My tontines") : 'Prochaine cotisation', style: const TextStyle(color: Colors.white70, fontSize: 13)),
         ),
         if (retard)
           Container(
@@ -192,7 +192,7 @@ class _CarteTontine extends StatelessWidget {
         : switch (t.statut) {
             'EN_COURS' => ('Tour ${t.tourCourant ?? '—'} sur ${t.nbMembres}', AppColors.green),
             'RECRUTEMENT' => ('${t.membres.length} membre${t.membres.length > 1 ? 's' : ''} sur ${t.nbMembres}', AppColors.blue),
-            _ => (statutsTontine[t.statut] ?? t.statut, AppColors.muted),
+            _ => (statutsTontine[t.statut] ?? t.statut, Theme.of(context).colorScheme.onSurfaceVariant),
           };
     final detail = c != null && t.enCours
         ? (retard ? 'Cotisation du tour ${c.tour} en retard' : 'Prochaine cotisation : ${jourLisible(c.jour)}')
@@ -205,7 +205,7 @@ class _CarteTontine extends StatelessWidget {
         : t.enRecrutement && !t.demandeEnAttente
             ? (t.membres.length / t.nbMembres).clamp(0.0, 1.0)
             : null;
-    final teinte = t.enCours ? AppColors.green : t.enRecrutement ? AppColors.blue : AppColors.muted;
+    final teinte = t.enCours ? AppColors.green : t.enRecrutement ? AppColors.blue : Theme.of(context).colorScheme.onSurfaceVariant;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.m),
       child: CarteTouchable(
@@ -217,10 +217,10 @@ class _CarteTontine extends StatelessWidget {
             const SizedBox(width: AppSpace.m),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 15)),
+                Text(t.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface, fontSize: 15)),
                 vGap(3),
                 Text(detail,
-                    style: TextStyle(fontSize: 12, color: retard ? AppColors.rouge : AppColors.muted, fontWeight: retard ? FontWeight.w700 : FontWeight.w400)),
+                    style: TextStyle(fontSize: 12, color: retard ? Theme.of(context).colorScheme.error : Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: retard ? FontWeight.w700 : FontWeight.w400)),
               ]),
             ),
             appPill(etiquette, color: couleur),
@@ -229,7 +229,7 @@ class _CarteTontine extends StatelessWidget {
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Cagnotte par tour', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+                Text('Cagnotte par tour', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 vGap(2),
                 Text(fcfa(t.cagnotte), style: AppTexte.montant(17)),
               ]),
@@ -237,7 +237,7 @@ class _CarteTontine extends StatelessWidget {
             // Pendant le cycle, la ligne du haut donne la prochaine cotisation : on rappelle ici le rythme.
             if (t.enCours)
               Text('${fcfa(t.cotisation)} · ${frequencesTontine[t.frequence]?.toLowerCase() ?? ''}',
-                  style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w600)),
+                  style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
           ]),
           if (avancement != null) ...[vGap(AppSpace.m), BarreProgression(valeur: avancement, couleur: couleur, hauteur: 6)],
         ]),

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../core/app_icones.dart';
 import '../core/app_theme.dart';
-import '../core/widgets/mouvement.dart';
+import 'menu_client.dart';
+import '../core/preferences_app.dart';
 import '../screens/home/home_screen.dart';
 import '../screens/vaults/vaults_screen.dart';
 import '../screens/tontines/tontine_screen.dart';
@@ -18,119 +20,123 @@ class MainNavigation extends StatefulWidget {
 
 class _MainNavigationState extends State<MainNavigation> {
   int selectedIndex = 0;
+  final _scaffold = GlobalKey<ScaffoldState>();
   // Un onglet n'est construit qu'à sa première visite (pas d'appel au serveur pour un onglet jamais ouvert).
   final _visites = <int>{0};
 
-  final pages = const [HomeScreen(), VaultsScreen(), TontineScreen(), CollectesScreen(), ProfilScreen()];
-
-  static const _onglets = [
-    (AppIcones.accueil, AppIcones.accueilPlein, 'Accueil'),
-    (AppIcones.coffre, AppIcones.coffrePlein, 'Coffres'),
-    (AppIcones.tontine, AppIcones.tontinePlein, 'Tontines'),
-    (AppIcones.collecte, AppIcones.collectePlein, 'Collectes'),
-    (AppIcones.profil, AppIcones.profilPlein, 'Profil'),
+  late final pages = [
+    HomeScreen(
+      ouvrirProfil: () => _choisir(4),
+      ouvrirMenu: () => _scaffold.currentState?.openDrawer(),
+    ),
+    const VaultsScreen(),
+    const TontineScreen(),
+    const CollectesScreen(),
+    const ProfilScreen(),
   ];
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: IndexedStack(
-        index: selectedIndex,
-        children: [for (final (i, p) in pages.indexed) _visites.contains(i) ? p : const SizedBox.shrink()],
-      ),
+  List<(IconData, IconData, String)> get _onglets => [
+    (AppIcones.accueil, AppIcones.accueilPlein, context.tr('Accueil', 'Home')),
+    (AppIcones.coffre, AppIcones.coffrePlein, context.tr('Coffres', 'Vaults')),
+    (AppIcones.tontine, AppIcones.tontinePlein, 'Tontines'),
+    (
+      AppIcones.collecte,
+      AppIcones.collectePlein,
+      context.tr('Collectes', 'Funds'),
     ),
-    bottomNavigationBar: BarreOnglets(
-      onglets: _onglets,
-      actif: selectedIndex,
-      choisir: (value) => setState(() {
-        selectedIndex = value;
-        _visites.add(value);
-      }),
+    (AppIcones.profil, AppIcones.profilPlein, context.tr('Profil', 'Profile')),
+  ];
+
+  void _choisir(int index) => setState(() {
+    selectedIndex = index;
+    _visites.add(index);
+  });
+
+  void _ouvrirDepuisMenu(Widget page) {
+    final navigateur = Navigator.of(context);
+    _scaffold.currentState?.closeDrawer();
+    navigateur.push(MaterialPageRoute(builder: (_) => page));
+  }
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion(
+    value: Theme.of(context).brightness == Brightness.dark
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark,
+    child: Scaffold(
+      key: _scaffold,
+      drawer: MenuClient(
+        onglets: _onglets,
+        ongletActif: selectedIndex,
+        fermer: () => _scaffold.currentState?.closeDrawer(),
+        choisirOnglet: (index) {
+          _scaffold.currentState?.closeDrawer();
+          _choisir(index);
+        },
+        ouvrir: _ouvrirDepuisMenu,
+      ),
+      body: SafeArea(
+        child: IndexedStack(
+          index: selectedIndex,
+          children: [
+            for (final (i, p) in pages.indexed)
+              _visites.contains(i) ? p : const SizedBox.shrink(),
+          ],
+        ),
+      ),
+      bottomNavigationBar: BarreOnglets(
+        onglets: _onglets,
+        actif: selectedIndex,
+        choisir: _choisir,
+      ),
     ),
   );
 }
 
-/// Barre de navigation flottante : une carte blanche arrondie, détachée des bords. L'onglet actif
-/// a un fond bleu clair, une icône pleine et un libellé bleu ; le changement est animé.
+/// Les destinations principales et leur état sélectionné.
 class BarreOnglets extends StatelessWidget {
   final List<(IconData, IconData, String)> onglets;
   final int actif;
   final ValueChanged<int> choisir;
-  const BarreOnglets({super.key, required this.onglets, required this.actif, required this.choisir});
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    minimum: const EdgeInsets.only(bottom: 12),
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(26), boxShadow: AppOmbres.flottante),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-          child: Row(
-            children: [
-              for (final (i, (icone, iconePleine, libelle)) in onglets.indexed)
-                Expanded(
-                  child: _Onglet(icone: icone, iconePleine: iconePleine, libelle: libelle, actif: i == actif, toucher: () => choisir(i)),
-                ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _Onglet extends StatelessWidget {
-  final IconData icone;
-  final IconData iconePleine;
-  final String libelle;
-  final bool actif;
-  final VoidCallback toucher;
-  const _Onglet({required this.icone, required this.iconePleine, required this.libelle, required this.actif, required this.toucher});
+  const BarreOnglets({
+    super.key,
+    required this.onglets,
+    required this.actif,
+    required this.choisir,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final duree = Mouvement.reduit(context) ? Duration.zero : Mouvement.court;
-    final couleur = actif ? AppColors.blue : AppColors.muted;
-    return Semantics(
-      button: true,
-      selected: actif,
-      label: libelle,
-      excludeSemantics: true,
-      // L'action doit être portée ici : les enfants (et leur InkWell) sont exclus de l'accessibilité.
-      onTap: toucher,
-      child: Pression(
-        onTap: toucher,
-        child: InkWell(
-          onTap: toucher,
-          borderRadius: BorderRadius.circular(18),
-          child: AnimatedContainer(
-            duration: duree,
-            curve: Mouvement.pose,
-            margin: const EdgeInsets.symmetric(horizontal: 2),
-            padding: const EdgeInsets.symmetric(vertical: 7),
-            decoration: BoxDecoration(color: actif ? AppColors.bleuClair : Colors.transparent, borderRadius: BorderRadius.circular(18)),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedSwitcher(
-                  duration: duree,
-                  transitionBuilder: (enfant, anim) => ScaleTransition(scale: Tween(begin: .8, end: 1.0).animate(anim), child: enfant),
-                  child: Icon(actif ? iconePleine : icone, key: ValueKey(actif), size: 24, color: couleur),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  libelle,
-                  maxLines: 1,
-                  overflow: TextOverflow.fade,
-                  softWrap: false,
-                  style: TextStyle(fontSize: 11, fontWeight: actif ? FontWeight.w700 : FontWeight.w500, color: couleur),
-                ),
-              ],
-            ),
+    final palette = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.s,
+        AppSpace.xs,
+        AppSpace.s,
+        0,
+      ),
+      child: Material(
+        color: palette.surface,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          side: BorderSide(color: palette.outlineVariant),
+        ),
+        child: NavigationBar(
+          selectedIndex: actif,
+          onDestinationSelected: choisir,
+          indicatorShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
           ),
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          destinations: [
+            for (final (icone, selectionnee, libelle) in onglets)
+              NavigationDestination(
+                icon: Icon(icone),
+                selectedIcon: Icon(selectionnee),
+                label: libelle,
+              ),
+          ],
         ),
       ),
     );

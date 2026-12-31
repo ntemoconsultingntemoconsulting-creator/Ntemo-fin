@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_icones.dart';
@@ -107,7 +108,7 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
   @override
   Widget build(BuildContext context) {
     final c = ArgentPortee.of(context).compte;
-    final titre = _choisir ? 'Épargner' : (_ajout ? 'Ajouter au coffre' : 'Retirer du coffre');
+    final titre = _choisir ? context.tr('Épargner', "Save") : (_ajout ? 'Ajouter au coffre' : 'Retirer du coffre');
     if (_etape == _Etape.termine) return _termine(titre);
     if (c == null) return AppPage(title: titre, child: const Center(child: CircularProgressIndicator()));
     final coffres = c.listeCoffres;
@@ -312,7 +313,7 @@ class _Source extends StatelessWidget {
       const SizedBox(width: AppSpace.m),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(libelle, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+          Text(libelle, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
           vGap(2),
           Text(fcfa(montant), style: AppTexte.montant(20)),
         ]),
@@ -348,7 +349,7 @@ class _ChoixCoffre extends StatelessWidget {
       child: AnimatedContainer(
         duration: Mouvement.court,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: choisi ? AppColors.blue : Colors.transparent, width: 2),
           boxShadow: AppOmbres.legere,
@@ -365,9 +366,9 @@ class _ChoixCoffre extends StatelessWidget {
                 const SizedBox(width: AppSpace.m),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(k.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                    Text(k.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface)),
                     vGap(2),
-                    Text(detail, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                    Text(detail, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                   ]),
                 ),
                 AnimatedContainer(

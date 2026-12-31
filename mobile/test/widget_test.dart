@@ -83,10 +83,12 @@ void main() {
     await tester.tap(find.text('Commencer'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Créez votre', findRichText: true), findsOneWidget);
-    // Le lien vers la connexion est sous le titre, visible sans défiler.
-    await tester.tap(find.text('Déjà un compte ? Se connecter'));
+    final connexion = find.text('Déjà un compte ? Se connecter');
+    await tester.scrollUntilVisible(connexion, 160, scrollable: find.byType(Scrollable).first);
+    await tester.tap(connexion);
     await tester.pumpAndSettle();
     expect(find.text('Se connecter'), findsWidgets);
+    await tester.scrollUntilVisible(find.text('Continuer avec Google'), 150, scrollable: find.byType(Scrollable).first);
     expect(find.text('Continuer avec Google'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Pas encore de compte ? Créer mon compte'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Pas encore de compte ? Créer mon compte'), findsOneWidget);
@@ -176,6 +178,8 @@ void main() {
     expect(find.text('Nadia'), findsOneWidget);
     expect(find.text('Ouvrez votre compte d’épargne'), findsOneWidget);
     expect(find.text('Ouvrir'), findsOneWidget);
+    expect(find.text('Solde total épargné'), findsNothing);
+    expect(find.text('Déposer'), findsNothing);
   });
 
   testWidgets('accueil : dossier en examen, puis compte ouvert', (tester) async {
@@ -357,6 +361,74 @@ void main() {
     await tester.tap(find.text('Historique des opérations'));
     await tester.pumpAndSettle();
     expect(find.text('Historique'), findsWidgets);
+  });
+
+  testWidgets('accueil : menu de tous les modules et avatar vers le profil', (tester) async {
+    await tester.pumpWidget(_app(const MainNavigation(), fiche: _ouvert, compte: _compte));
+
+    await tester.tap(find.byTooltip('Menu client'));
+    await tester.pumpAndSettle();
+    final tiroir = find.byType(Drawer);
+    final liste = find.descendant(of: tiroir, matching: find.byType(Scrollable));
+    for (final module in ['Accueil', 'Coffres', 'Tontines', 'Collectes', 'Profil', 'Déposer', 'Retirer', 'Épargner']) {
+      expect(find.descendant(of: tiroir, matching: find.text(module)), findsOneWidget);
+    }
+    final langue = find.descendant(of: tiroir, matching: find.text('Changer de langue'));
+    await tester.scrollUntilVisible(langue, 200, scrollable: liste);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: tiroir, matching: find.text('Mode clair ou sombre')), findsOneWidget);
+    await tester.tap(langue);
+    await tester.pumpAndSettle();
+    expect(find.text('Langue de l’application'), findsOneWidget);
+    expect(find.text('English'), findsOneWidget);
+    expect(find.text('Sombre'), findsNothing);
+
+    await tester.tap(find.byTooltip('Retour'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ouvrir le profil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nadia MOBILE'), findsOneWidget);
+  });
+
+  testWidgets('menu client : les entrées ouvrent les modules et les opérations associés', (tester) async {
+    const compteFerme = CompteClient(ouvert: false);
+    await tester.pumpWidget(_app(const MainNavigation(), compte: compteFerme));
+
+    Future<void> ouvrirModule(String libelle) async {
+      await tester.tap(find.byTooltip('Menu client'));
+      await tester.pumpAndSettle();
+      final menu = find.byType(Drawer);
+      final entree = find.descendant(of: menu, matching: find.text(libelle));
+      final liste = find.descendant(of: menu, matching: find.byType(Scrollable));
+      await tester.scrollUntilVisible(entree, 180, scrollable: liste);
+      await tester.tap(entree);
+      await tester.pumpAndSettle();
+      expect(menu, findsNothing);
+    }
+
+    for (final (module, titre) in [
+      ('Coffres', 'Mes coffres'),
+      ('Tontines', 'Mes tontines'),
+      ('Collectes', 'Mes collectes'),
+    ]) {
+      await ouvrirModule(module);
+      expect(find.text(titre), findsOneWidget);
+      await tester.tap(find.descendant(of: find.byType(BarreOnglets), matching: find.text('Accueil')));
+      await tester.pumpAndSettle();
+    }
+
+    for (final (module, typeEcran) in [
+      ('Déposer', OperationArgentScreen),
+      ('Retirer', OperationArgentScreen),
+      ('Épargner', EpargnerScreen),
+      ('Historique des opérations', HistoriqueScreen),
+    ]) {
+      await ouvrirModule(module);
+      expect(find.byType(typeEcran), findsOneWidget);
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Menu client'), findsOneWidget);
+    }
   });
 
   testWidgets('historique : retrait échoué barré, motif et restitution expliqués', (tester) async {

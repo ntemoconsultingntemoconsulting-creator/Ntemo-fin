@@ -168,13 +168,24 @@ try {
     process.exit(2);
   }
   const numero = `06${suffixe}`;
+  // Inscription en trois étapes ; l'établissement et l'identité complète viendront avec le dossier d'identité.
+  // Étape 1 : numéro, prénom, date de naissance.
+  await visible('Étape 1 sur 3');
   await saisir('Numéro de téléphone', numero);
-  await saisir('Mot de passe', 'Mangue2026');
-  await saisir('Confirmez le mot de passe', 'Mangue2026');
-  // Inscription courte : l'établissement et l'identité complète viendront avec le dossier d'identité.
   await saisir('Prénom', 'awa grâce');
   await clic('Choisir la date');
   await saisirDate('08/03/1994');
+  await capture('app-01-inscription-etape-1');
+  await clic('Continuer', 1, true);
+  // Étape 2 : mot de passe.
+  await visible('Étape 2 sur 3', 15000);
+  await accessibilite();
+  await saisir('Mot de passe', 'Mangue2026');
+  await saisir('Confirmez le mot de passe', 'Mangue2026');
+  await clic('Continuer', 1, true);
+  // Étape 3 : numéro relu, conditions et test anti-robot.
+  await visible('Étape 3 sur 3', 15000);
+  await accessibilite();
   await clic('J’accepte : Conditions');
   await clic('J’accepte : Politique');
   await capture('app-01-inscription');
@@ -183,7 +194,7 @@ try {
   await apresRobot('Créer mon compte', 'Vérifiez votre numéro');
   await capture('app-01a-numero-a-verifier');
   await clic('Oui, c’est mon numéro');
-  ok(`compte créé dans l’application en un écran : +242 ${numero} relu par le client, mot de passe, prénom, date de naissance, conditions acceptées, test anti-robot passé`);
+  ok(`compte créé dans l’application en trois étapes : +242 ${numero} relu par le client, mot de passe, prénom, date de naissance, conditions acceptées, test anti-robot passé`);
   // Premier passage : choix du code PIN (une suite est refusée), puis confirmation.
   await visible('Choisissez votre code PIN', 30000);
   await accessibilite();

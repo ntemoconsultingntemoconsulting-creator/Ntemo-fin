@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
@@ -95,14 +96,14 @@ class _SecurityScreenState extends State<SecurityScreen> {
     final v = VerrouPortee.maybeOf(context);
     final s = _securite;
     if (s == null) {
-      return AppScrollPage(title: 'Sécurité du compte', children: [
+      return AppScrollPage(title: context.tr('Sécurité du compte', "Account security"), children: [
         if (_erreur == null) const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())) else appErreur(_erreur),
       ]);
     }
     final biometrie = v?.biometriePrete ?? s.etat.biometrie;
     final google = SessionClient.of(context).fiche.google;
     return AppScrollPage(
-      title: 'Sécurité du compte',
+      title: context.tr('Sécurité du compte', "Account security"),
       onRefresh: _charger,
       children: [
         Apparition(
@@ -133,7 +134,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
           MergeSemantics(
             child: LigneMenu(
               icone: AppIcones.empreinte,
-              titre: 'Empreinte ou visage',
+              titre: context.tr('Empreinte ou visage', "Fingerprint or face"),
               detail: v?.biometrieMaterielle == true ? 'Pour ouvrir l’application sur cet appareil' : 'Non disponible sur cet appareil',
               droite: Switch(
                 value: biometrie,
@@ -145,8 +146,8 @@ class _SecurityScreenState extends State<SecurityScreen> {
           ),
           LigneMenu(
             icone: AppIcones.pin,
-            titre: 'Changer mon code PIN',
-            detail: 'Ancien code, puis le nouveau',
+            titre: context.tr('Changer mon code PIN', "Change my PIN"),
+            detail: context.tr('Ancien code, puis le nouveau', "Enter your current PIN, then the new one"),
             onTap: _occupe || v == null
                 ? null
                 : () async {
@@ -158,16 +159,16 @@ class _SecurityScreenState extends State<SecurityScreen> {
                   },
           ),
           if (google)
-            const LigneMenu(
+            LigneMenu(
               icone: AppIcones.compte,
-              titre: 'Connexion avec Google',
-              detail: 'Votre mot de passe est celui de votre compte Google.',
+              titre: context.tr('Connexion avec Google', "Google sign-in"),
+              detail: context.tr('Votre mot de passe est celui de votre compte Google.', "You use your Google account password."),
             )
           else
             LigneMenu(
               icone: AppIcones.cle,
-              titre: 'Changer mon mot de passe',
-              detail: 'Pour vous connecter avec votre numéro',
+              titre: context.tr('Changer mon mot de passe', "Change my password"),
+              detail: context.tr('Pour vous connecter avec votre numéro', "For signing in with your phone number"),
               onTap: _occupe
                   ? null
                   : () async {
@@ -181,7 +182,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
           for (final a in s.appareils)
             LigneMenu(
               icone: a.plateforme == 'web' ? AppIcones.ordinateur : AppIcones.telephone,
-              couleur: a.deconnecte ? AppColors.muted : AppColors.blue,
+              couleur: a.deconnecte ? Theme.of(context).colorScheme.onSurfaceVariant : AppColors.blue,
               titre: a.actuel ? '${a.nom} (cet appareil)' : a.nom,
               detail: a.deconnecte ? 'Déconnecté' : 'Dernière utilisation : ${_quand(a.dernierLe)}',
               droite: a.actuel || a.deconnecte
@@ -232,7 +233,7 @@ class _ChangerPinScreenState extends State<ChangerPinScreen> {
     final v = VerrouPortee.of(context);
     final nav = Navigator.of(context);
     return AppPage(
-      title: 'Changer mon code PIN',
+      title: context.tr('Changer mon code PIN', "Change my PIN"),
       child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -242,7 +243,7 @@ class _ChangerPinScreenState extends State<ChangerPinScreen> {
                 ? Column(mainAxisSize: MainAxisSize.min, children: [
                     const TuileIcone(icone: AppIcones.cadenas, taille: 60),
                     const SizedBox(height: AppSpace.l),
-                    const Text('Saisissez votre code actuel', style: TextStyle(color: AppColors.ink, fontSize: 20, fontWeight: FontWeight.w800)),
+                    Text('Saisissez votre code actuel', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 20, fontWeight: FontWeight.w800)),
                     const SizedBox(height: AppSpace.xl),
                     ClavierPin(
                       longueur: v.longueurPin,
@@ -257,7 +258,7 @@ class _ChangerPinScreenState extends State<ChangerPinScreen> {
                     ),
                   ])
                 : ChoixPin(
-                    titre: 'Choisissez votre nouveau code',
+                    titre: context.tr('Choisissez votre nouveau code', "Choose a new PIN"),
                     surChoisi: (pin) async {
                       if (pin == _ancien) return 'Le nouveau code doit être différent de l’ancien.';
                       try {
@@ -324,27 +325,27 @@ class _ChangerMotDePasseScreenState extends State<ChangerMotDePasseScreen> {
 
   @override
   Widget build(BuildContext context) => AppPage(
-        title: 'Changer mon mot de passe',
+        title: context.tr('Changer mon mot de passe', "Change my password"),
         child: SafeArea(
           child: Form(
             key: _form,
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
               ChampMotDePasse(libelle: 'Mot de passe actuel', controller: _ancien, validator: (v) => (v ?? '').isEmpty ? 'Champ obligatoire' : null),
               ChampMotDePasse(
-                libelle: 'Nouveau mot de passe',
+                libelle: context.tr('Nouveau mot de passe', "New password"),
                 controller: _nouveau,
                 nouveau: true,
                 aide: 'Au moins $motDePasseMin caractères, avec une lettre et un chiffre.',
                 validator: (v) => erreurMotDePasse(v ?? ''),
               ),
               ChampMotDePasse(
-                libelle: 'Confirmez le mot de passe',
+                libelle: context.tr('Confirmez le mot de passe', "Confirm your password"),
                 controller: _confirmation,
                 nouveau: true,
                 validator: (v) => v != _nouveau.text ? 'Les deux mots de passe sont différents.' : null,
               ),
               appErreur(_erreur),
-              appButton(_occupe ? 'Enregistrement…' : 'Enregistrer', onPressed: _occupe ? null : _envoyer),
+              appButton(_occupe ? 'Enregistrement…' : context.tr('Enregistrer', "Save"), onPressed: _occupe ? null : _envoyer),
             ]),
           ),
         ),

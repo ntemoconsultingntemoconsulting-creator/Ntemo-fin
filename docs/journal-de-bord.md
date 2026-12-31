@@ -2152,6 +2152,21 @@ Avant, l'organisateur copiait le code, ouvrait WhatsApp, puis collait le message
 - **Fichiers** : `services/partage_whatsapp.dart` (messages, numéro, partage), `core/widgets/bouton_whatsapp.dart` (bouton), `AndroidManifest.xml` (WhatsApp et WhatsApp Business déclarés pour Android 11 et plus).
 - **Tests** : 113 tests de l'application, dont le contenu des messages, la discussion ouverte avec le bon numéro et le message copié quand le partage est impossible.
 
+## Menu, mode sombre, anglais et inscription en trois étapes (31/12/2026)
+
+Travail fait hors de cette session, relu avant d'être gardé.
+
+- **Menu client** (bouton en haut de l'accueil) : profil, sécurité, préférences, aide, déconnexion (`navigation/menu_client.dart`).
+- **Préférences de l'appareil** : thème (clair, sombre ou celui du téléphone) et langue (français ou anglais), gardés sur l'appareil (`core/preferences_app.dart`, `screens/profil/preferences_screen.dart`). L'anglais ne couvre encore que l'accueil, le menu et le profil : le reste des écrans reste en français.
+- **Accueil refait** : solde, raccourcis et modules (coffres, tontines, collectes) en cartes (`core/widgets/module_accueil.dart`).
+- **Inscription en trois étapes** : 1. numéro, prénom et date de naissance ; 2. mot de passe ; 3. conditions et test anti-robot. Les contrôles sont les mêmes qu'avant (majorité, mot de passe, Turnstile, conditions en vigueur).
+- **Corrigé à la relecture** :
+  - accueil juste après la validation de l'identité : il affichait « Compte d'épargne indisponible » le temps que le serveur ouvre le compte. Il affiche maintenant « Ouverture de votre compte » et se recharge seul toutes les 3 secondes, au plus 10 fois ;
+  - mode sombre : cartes de choix (coffre à alimenter, dates, puces) et décision sur un retrait de collecte, qui restaient blanches avec un texte clair ;
+  - parcours `tests-e2e/parcours-app-mobile.mjs` mis à jour pour l'inscription en trois étapes.
+- **Non gardé dans le dépôt** : le dossier `apercus-ntemo/` (images d'aperçu, 2,9 Mo), laissé sur le poste.
+- **Tests** : 113 tests de l'application ; tous les parcours de l'application dans le navigateur.
+
 ---
 
 ## Outils pour l'équipe technique

@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -87,7 +88,7 @@ class _NouvelleCollecteScreenState extends State<NouvelleCollecteScreen> {
 
   @override
   Widget build(BuildContext context) => AppScrollPage(
-        title: 'Nouvelle collecte',
+        title: context.tr('Nouvelle collecte', "New fundraiser"),
         // L'erreur juste au-dessus du bouton : toujours visible.
         bottom: Column(mainAxisSize: MainAxisSize.min, children: [
           appErreur(_erreur),

@@ -4,22 +4,22 @@ import 'package:flutter/material.dart';
 /// légèrement bleuté sous des cartes blanches, vert pour l'argent reçu et les succès.
 class AppColors {
   /// Bleu foncé : titres de marque, haut des dégradés.
-  static const navy = Color(0xFF003DA5);
+  static const navy = Color(0xFF132D49);
 
   /// Vert lisible sur fond blanc (succès, montants reçus, accents).
   static const green = Color(0xFF16834A);
 
   /// Bleu principal : boutons, liens, icônes actives.
-  static const blue = Color(0xFF1554C0);
+  static const blue = Color(0xFF1C52AE);
   static const ink = Color(0xFF17243A);
   static const muted = Color(0xFF5A6478);
   /// Texte tertiaire (indications, dates) : encore lisible (contraste ≥ 4,5 sur blanc).
   static const discret = Color(0xFF6B7488);
-  static const background = Color(0xFFF5F7FC);
-  static const line = Color(0xFFE6EBF5);
+  static const background = Color(0xFFF4F7FA);
+  static const line = Color(0xFFDDE5EF);
 
   /// Fonds teintés des pastilles d'icônes.
-  static const bleuClair = Color(0xFFEAF1FF);
+  static const bleuClair = Color(0xFFE8EFFC);
   static const vertClair = Color(0xFFE8F5EE);
   static const rouge = Color(0xFFB3261E);
 }
@@ -48,31 +48,42 @@ class AppOmbres {
 /// quand ils changent.
 class AppTexte {
   static const _chiffres = [FontFeature.tabularFigures()];
-  static TextStyle montant(double taille, {Color couleur = AppColors.ink}) =>
+  static TextStyle montant(double taille, {Color? couleur}) =>
       TextStyle(fontSize: taille, fontWeight: FontWeight.w800, color: couleur, letterSpacing: -taille * .02, fontFeatures: _chiffres, height: 1.1);
-  static const titreSection = TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -.3);
+  static const titreSection = TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -.3);
   /// Titre d'un écran principal (onglet).
-  static const titreEcran = TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -.6, height: 1.15);
-  static const etiquette = TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted);
+  static const titreEcran = TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -.6, height: 1.15);
+  static const etiquette = TextStyle(fontSize: 12, fontWeight: FontWeight.w500);
 }
 
 class AppTheme {
   /// Police de toute l'application (embarquée, voir pubspec.yaml).
   static const police = 'Inter';
 
-  static ThemeData get light {
+  static final light = _creer(Brightness.light);
+  static final dark = _creer(Brightness.dark);
+
+  static ThemeData _creer(Brightness luminosite) {
+    final sombre = luminosite == Brightness.dark;
+    final fond = sombre ? const Color(0xFF0C1422) : AppColors.background;
     final schema = ColorScheme.fromSeed(
       seedColor: AppColors.blue,
-      primary: AppColors.blue,
-      secondary: AppColors.green,
-      surface: Colors.white,
-      error: AppColors.rouge,
+      brightness: luminosite,
+      primary: sombre ? const Color(0xFFA9C7FF) : AppColors.blue,
+      secondary: sombre ? const Color(0xFF82D8A3) : AppColors.green,
+      surface: sombre ? const Color(0xFF152235) : Colors.white,
+      onSurface: sombre ? const Color(0xFFEAF0FB) : AppColors.ink,
+      onSurfaceVariant: sombre ? const Color(0xFFB7C5DA) : AppColors.muted,
+      outlineVariant: sombre ? const Color(0xFF34445D) : AppColors.line,
+      primaryContainer: sombre ? const Color(0xFF203B66) : AppColors.bleuClair,
+      secondaryContainer: sombre ? const Color(0xFF193C31) : AppColors.vertClair,
+      error: sombre ? const Color(0xFFFFB4AB) : AppColors.rouge,
     );
-    final pilule = RoundedRectangleBorder(borderRadius: BorderRadius.circular(28));
+    final formeBouton = RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppSpace.l));
     return ThemeData(
       useMaterial3: true,
       colorScheme: schema,
-      scaffoldBackgroundColor: AppColors.background,
+      scaffoldBackgroundColor: fond,
       fontFamily: AppTheme.police,
       // Transition entre écrans : l'écran suivant glisse et apparaît en fondu, l'ancien s'efface.
       pageTransitionsTheme: const PageTransitionsTheme(
@@ -84,88 +95,88 @@ class AppTheme {
           TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
         },
       ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.ink,
+      appBarTheme: AppBarTheme(
+        backgroundColor: fond,
+        foregroundColor: schema.onSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: TextStyle(fontFamily: AppTheme.police, fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -.3),
+        titleTextStyle: TextStyle(fontFamily: AppTheme.police, fontSize: 18, fontWeight: FontWeight.w700, color: schema.onSurface, letterSpacing: -.3),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.blue,
           foregroundColor: Colors.white,
           minimumSize: const Size(64, 52),
-          shape: pilule,
+          shape: formeBouton,
           textStyle: const TextStyle(fontFamily: AppTheme.police, fontSize: 16, fontWeight: FontWeight.w700),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.blue,
+          foregroundColor: schema.primary,
           minimumSize: const Size(64, 48),
-          side: const BorderSide(color: Color(0xFFC9D6F2)),
-          shape: pilule,
+          side: BorderSide(color: schema.outlineVariant),
+          shape: formeBouton,
           textStyle: const TextStyle(fontFamily: AppTheme.police, fontSize: 15, fontWeight: FontWeight.w700),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.blue,
+          foregroundColor: schema.primary,
           textStyle: const TextStyle(fontFamily: AppTheme.police, fontWeight: FontWeight.w700),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: schema.surface,
         // Survol (souris, web) : le champ reste blanc. Le gris de Material 3, ou même une teinte proche
         // du fond de page, le faisait paraître vide ou désactivé ; le focus a sa bordure bleue.
-        hoverColor: Colors.white,
+        hoverColor: schema.surface,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColors.line),
+          borderSide: BorderSide(color: schema.outlineVariant),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColors.line),
+          borderSide: BorderSide(color: schema.outlineVariant),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColors.blue, width: 1.6),
+          borderSide: BorderSide(color: schema.primary, width: 1.6),
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: Colors.white,
-        selectedColor: AppColors.bleuClair,
-        side: const BorderSide(color: AppColors.line),
+        backgroundColor: schema.surface,
+        selectedColor: schema.primaryContainer,
+        side: BorderSide(color: schema.outlineVariant),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        labelStyle: const TextStyle(fontFamily: AppTheme.police, color: AppColors.ink, fontWeight: FontWeight.w600),
+        labelStyle: TextStyle(fontFamily: AppTheme.police, color: schema.onSurface, fontWeight: FontWeight.w600),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: Colors.white,
+        backgroundColor: schema.surface,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: AppColors.bleuClair,
+        indicatorColor: schema.primaryContainer,
         elevation: 0,
         height: 68,
         iconTheme: WidgetStateProperty.resolveWith(
-          (s) => IconThemeData(color: s.contains(WidgetState.selected) ? AppColors.blue : AppColors.muted, size: 24),
+          (s) => IconThemeData(color: s.contains(WidgetState.selected) ? schema.primary : schema.onSurfaceVariant, size: 24),
         ),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (s) => TextStyle(
             fontFamily: AppTheme.police,
             fontSize: 12,
             fontWeight: s.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
-            color: s.contains(WidgetState.selected) ? AppColors.blue : AppColors.muted,
+            color: s.contains(WidgetState.selected) ? schema.primary : schema.onSurfaceVariant,
           ),
         ),
       ),
-      dividerTheme: const DividerThemeData(color: AppColors.line, thickness: 1),
-      bottomSheetTheme: const BottomSheetThemeData(backgroundColor: Colors.white, surfaceTintColor: Colors.transparent),
+      dividerTheme: DividerThemeData(color: schema.outlineVariant, thickness: 1),
+      bottomSheetTheme: BottomSheetThemeData(backgroundColor: schema.surface, surfaceTintColor: Colors.transparent),
       dialogTheme: DialogThemeData(
-        backgroundColor: Colors.white,
+        backgroundColor: schema.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),

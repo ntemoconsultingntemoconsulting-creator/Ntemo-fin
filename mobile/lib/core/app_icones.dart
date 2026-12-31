@@ -6,6 +6,10 @@ import 'package:flutter/widgets.dart';
 /// icône directement : il passe par ce fichier, pour garder un même dessin partout et pouvoir
 /// changer une icône en une ligne.
 abstract final class AppIcones {
+  static const menu = IconData(0xe2f0, fontFamily: 'PhosphorRegular'); // list
+  static const soleil = IconData(0xe472, fontFamily: 'PhosphorRegular'); // sun
+  static const lune = IconData(0xe330, fontFamily: 'PhosphorRegular'); // moon
+  static const langue = IconData(0xe288, fontFamily: 'PhosphorRegular'); // globe
   /// Onglet Accueil.
   static const IconData accueil = IconData(0xe2c2, fontFamily: 'PhosphorRegular'); // house
   /// Onglet Accueil actif.

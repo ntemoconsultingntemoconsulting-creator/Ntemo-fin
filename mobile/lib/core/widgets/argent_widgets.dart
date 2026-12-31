@@ -56,7 +56,7 @@ class SaisieMontant extends StatelessWidget {
   Widget build(BuildContext context) => appCard(
     Column(
       children: [
-        Text(libelle, style: const TextStyle(fontSize: 13, color: AppColors.muted, fontWeight: FontWeight.w500)),
+        Text(libelle, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w500)),
         vGap(AppSpace.s),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -90,7 +90,7 @@ class SaisieMontant extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            const ExcludeSemantics(child: Text('FCFA', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.muted))),
+            ExcludeSemantics(child: Text('FCFA', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurfaceVariant))),
           ],
         ),
         vGap(AppSpace.l),
@@ -176,13 +176,13 @@ class CarteOperateur extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(nom, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                  Text(nom, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface)),
                   vGap(2),
-                  Text('$numero · $detail', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                  Text('$numero · $detail', style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 ],
               ),
             ),
-            const Icon(AppIcones.succesPlein, color: AppColors.blue, size: 22),
+            Icon(AppIcones.succesPlein, color: Theme.of(context).colorScheme.primary, size: 22),
           ],
         ),
         padding: const EdgeInsets.all(AppSpace.l),
@@ -205,20 +205,20 @@ class CarteRecapitulatif extends StatelessWidget {
     Column(
       children: [
         for (final l in lignes) ...[
-          if (l.total) const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Divider(height: 1, color: AppColors.line)),
+          if (l.total) Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant)),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 7),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(flex: 5, child: Text(l.libelle, style: TextStyle(fontSize: 13, color: l.total ? AppColors.ink : AppColors.muted, fontWeight: l.total ? FontWeight.w600 : FontWeight.w400))),
+                Expanded(flex: 5, child: Text(l.libelle, style: TextStyle(fontSize: 13, color: l.total ? Theme.of(context).colorScheme.onSurface : Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: l.total ? FontWeight.w600 : FontWeight.w400))),
                 const SizedBox(width: AppSpace.m),
                 Expanded(
                   flex: 6,
                   child: Text(
                     l.valeur,
                     textAlign: TextAlign.right,
-                    style: l.total ? AppTexte.montant(16) : const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink, fontFeatures: [FontFeature.tabularFigures()]),
+                    style: l.total ? AppTexte.montant(16) : TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface, fontFeatures: [FontFeature.tabularFigures()]),
                   ),
                 ),
               ],
@@ -243,9 +243,9 @@ class NoteInfo extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icone, size: 18, color: AppColors.blue),
+        Icon(icone, size: 18, color: Theme.of(context).colorScheme.primary),
         const SizedBox(width: AppSpace.s + 2),
-        Expanded(child: Text(texte, style: const TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.45))),
+        Expanded(child: Text(texte, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.45))),
       ],
     ),
   );
@@ -260,13 +260,13 @@ class EncadreInfo extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(AppSpace.l),
-    decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(18)),
+    decoration: BoxDecoration(color: Theme.of(context).colorScheme.primaryContainer, borderRadius: BorderRadius.circular(18)),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icone, size: 20, color: AppColors.blue),
+        Icon(icone, size: 20, color: Theme.of(context).colorScheme.primary),
         const SizedBox(width: AppSpace.m),
-        Expanded(child: Text(texte, style: const TextStyle(fontSize: 13, color: AppColors.ink, height: 1.45))),
+        Expanded(child: Text(texte, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface, height: 1.45))),
       ],
     ),
   );

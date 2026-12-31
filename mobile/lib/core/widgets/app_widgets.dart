@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../app_theme.dart';
 import '../app_icones.dart';
-import 'mouvement.dart';
+import '../preferences_app.dart';
 
 /// Retour à l'écran précédent : un bouton rond blanc, posé sur le fond.
 class BoutonRetour extends StatelessWidget {
@@ -11,15 +11,15 @@ class BoutonRetour extends StatelessWidget {
     padding: const EdgeInsets.only(left: 16),
     child: Center(
       child: IconButton(
-        tooltip: 'Retour',
+        tooltip: context.tr('Retour', 'Back'),
         onPressed: () => Navigator.of(context).maybePop(),
         style: IconButton.styleFrom(
-          backgroundColor: Colors.white,
+          backgroundColor: Theme.of(context).colorScheme.surface,
           fixedSize: const Size(44, 44),
           elevation: 2,
           shadowColor: const Color(0x33003DA5),
         ),
-        icon: const Icon(AppIcones.retour, size: 20, color: AppColors.ink),
+        icon: Icon(AppIcones.retour, size: 20, color: Theme.of(context).colorScheme.onSurface),
       ),
     ),
   );
@@ -90,28 +90,27 @@ Widget sectionTitle(String title, {String? action, VoidCallback? onAction}) => P
   ]),
 );
 
-/// Carte blanche arrondie, posée sur une ombre douce (pas de bordure grise). C'est une Material :
-/// les ListTile et effets d'encre à l'intérieur s'affichent correctement.
+/// Surface Material bordée pour les cartes et leurs effets tactiles.
 Widget appCard(Widget child, {
   EdgeInsets padding = const EdgeInsets.all(AppSpace.l),
-  Color color = Colors.white,
-}) => DecoratedBox(
-  decoration: BoxDecoration(
-    borderRadius: BorderRadius.circular(22),
-    boxShadow: color == Colors.white ? AppOmbres.carte : null,
-  ),
-  child: Material(
-    color: color,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+  Color? color,
+}) => Builder(builder: (context) {
+  final palette = Theme.of(context).colorScheme;
+  return Material(
+    color: color ?? palette.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(20),
+      side: color == null ? BorderSide(color: palette.outlineVariant) : BorderSide.none,
+    ),
     clipBehavior: Clip.antiAlias,
     child: Container(width: double.infinity, padding: padding, child: child),
-  ),
-);
+  );
+});
 
 Widget appLabel(String text) => Padding(
   padding: const EdgeInsets.only(bottom: 6),
   child: Text(text, style: const TextStyle(
-    fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w500,
+    fontSize: 12, fontWeight: FontWeight.w500,
   )),
 );
 
@@ -124,7 +123,7 @@ Widget appButton(String text, {VoidCallback? onPressed}) => SizedBox(
       backgroundColor: AppColors.blue,
       disabledBackgroundColor: AppColors.blue.withValues(alpha: .45),
       disabledForegroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppSpace.l)),
     ),
     onPressed: onPressed,
     child: Text(text, style: const TextStyle(
@@ -147,7 +146,7 @@ Widget appButtonContour(String text, {VoidCallback? onPressed, IconData? icone})
 );
 
 /// Dégradé de la marque (bleu foncé → bleu principal → bleu lumineux), pour les cartes d'en-tête.
-const degradeMarque = [AppColors.navy, AppColors.blue, Color(0xFF2E74E6)];
+const degradeMarque = [AppColors.navy, AppColors.blue, Color(0xFF214C79)];
 
 /// Dégradé d'une couleur (catégorie de coffre…) : plus sombre en haut à gauche, plus clair en bas.
 List<Color> degradeDe(Color c) => [Color.lerp(c, Colors.black, .35)!, c, Color.lerp(c, Colors.white, .15)!];
@@ -167,7 +166,7 @@ class CarteDegrade extends StatelessWidget {
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(28),
       gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: couleurs),
-      boxShadow: [BoxShadow(color: couleurs.first.withValues(alpha: .28), blurRadius: 32, offset: const Offset(0, 14))],
+      boxShadow: [BoxShadow(color: couleurs.first.withValues(alpha: .28), blurRadius: 16, offset: const Offset(0, 6))],
     ),
     clipBehavior: Clip.antiAlias,
     child: Stack(
@@ -200,19 +199,20 @@ Widget appPill(String text, {
   )),
 );
 
-Widget infoRow(String label, String value, {Color valueColor = AppColors.ink}) =>
-  Padding(
+Widget infoRow(String label, String value, {Color? valueColor}) => Builder(
+  builder: (context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 8),
     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Expanded(flex: 5, child: Text(label, style: const TextStyle(
-        color: AppColors.muted, fontSize: 13,
+      Expanded(flex: 5, child: Text(label, style: TextStyle(
+        color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13,
       ))),
       const SizedBox(width: 12),
       Expanded(flex: 6, child: Text(value, textAlign: TextAlign.right, style: TextStyle(
         color: valueColor, fontSize: 13, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()],
       ))),
     ]),
-  );
+  ),
+);
 
 Widget appField(String title, {
   String hint = '',
@@ -228,7 +228,6 @@ Widget appField(String title, {
       decoration: InputDecoration(
         hintText: hint,
         filled: true,
-        fillColor: Colors.white,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -243,21 +242,22 @@ Widget appField(String title, {
   ],
 );
 
-Widget appItemTile(IconData icon, String title, String subtitle, {Widget? trailing}) =>
-  ListTile(
+Widget appItemTile(IconData icon, String title, String subtitle, {Widget? trailing}) => Builder(
+  builder: (context) => ListTile(
     contentPadding: EdgeInsets.zero,
     leading: CircleAvatar(
-      backgroundColor: AppColors.bleuClair,
-      child: Icon(icon, color: AppColors.blue, size: 20),
+      backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+      child: Icon(icon, color: Theme.of(context).colorScheme.primary, size: 20),
     ),
     title: Text(title, style: const TextStyle(
-      fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.ink,
+      fontSize: 14, fontWeight: FontWeight.w700,
     )),
-    subtitle: Text(subtitle, style: const TextStyle(
-      fontSize: 12, color: AppColors.muted,
+    subtitle: Text(subtitle, style: TextStyle(
+      fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant,
     )),
     trailing: trailing,
-  );
+  ),
+);
 
 class EmptyState extends StatelessWidget {
   final IconData icon;
@@ -271,12 +271,12 @@ class EmptyState extends StatelessWidget {
     child: Column(children: [
       TuileIcone(icone: icon, taille: 64),
       vGap(14),
-      Text(title, textAlign: TextAlign.center, style: const TextStyle(
-        color: AppColors.ink, fontWeight: FontWeight.w700, fontSize: 16,
+      Text(title, textAlign: TextAlign.center, style: TextStyle(
+        color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w700, fontSize: 16,
       )),
       vGap(6),
-      Text(message, textAlign: TextAlign.center, style: const TextStyle(
-        color: AppColors.muted, fontSize: 13, height: 1.4,
+      Text(message, textAlign: TextAlign.center, style: TextStyle(
+        color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13, height: 1.4,
       )),
     ]),
   );
@@ -322,8 +322,6 @@ InputDecoration appInputDecoration(String hint) => InputDecoration(
       hintStyle: const TextStyle(color: Color(0xFF98A2B3)),
       counterText: '',
       filled: true,
-      fillColor: Colors.white,
-      hoverColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
@@ -381,8 +379,8 @@ class ChampDate extends StatelessWidget {
           excludeSemantics: true,
           onTap: onTap,
           child: Material(
-            color: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: AppColors.line)),
+            color: Theme.of(context).colorScheme.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: onTap,
@@ -395,12 +393,12 @@ class ChampDate extends StatelessWidget {
                         texte,
                         style: TextStyle(
                           fontSize: 15,
-                          color: valeur == null ? const Color(0xFF98A2B3) : AppColors.ink,
+                          color: valeur == null ? const Color(0xFF98A2B3) : Theme.of(context).colorScheme.onSurface,
                           fontWeight: valeur == null ? FontWeight.w400 : FontWeight.w600,
                         ),
                       ),
                     ),
-                    const Icon(AppIcones.calendrier, size: 18, color: AppColors.blue),
+                    Icon(AppIcones.calendrier, size: 18, color: Theme.of(context).colorScheme.primary),
                   ],
                 ),
               ),
@@ -433,8 +431,8 @@ class PuceChoix extends StatelessWidget {
     child: AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       decoration: ShapeDecoration(
-        color: choisi ? AppColors.blue : Colors.white,
-        shape: StadiumBorder(side: BorderSide(color: choisi ? AppColors.blue : const Color(0xFFE1E7F3), width: 1.5)),
+        color: choisi ? AppColors.blue : Theme.of(context).colorScheme.surface,
+        shape: StadiumBorder(side: BorderSide(color: choisi ? AppColors.blue : Theme.of(context).colorScheme.outlineVariant, width: 1.5)),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -448,7 +446,7 @@ class PuceChoix extends StatelessWidget {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: choisi ? Colors.white : AppColors.ink,
+                color: choisi ? Colors.white : Theme.of(context).colorScheme.onSurface,
                 fontFeatures: chiffres ? const [FontFeature.tabularFigures()] : null,
               ),
             ),
@@ -468,12 +466,21 @@ class TuileIcone extends StatelessWidget {
   const TuileIcone({super.key, required this.icone, this.couleur = AppColors.blue, this.fond, this.taille = 44});
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    final active = switch (couleur) {
+      AppColors.blue => palette.primary,
+      AppColors.green => palette.secondary,
+      AppColors.rouge => palette.error,
+      _ => couleur,
+    };
+    return Container(
     width: taille,
     height: taille,
-    decoration: BoxDecoration(color: fond ?? couleur.withValues(alpha: .1), borderRadius: BorderRadius.circular(taille * .32)),
-    child: Icon(icone, color: couleur, size: taille * .5),
-  );
+    decoration: BoxDecoration(color: fond ?? active.withValues(alpha: .1), borderRadius: BorderRadius.circular(taille * .32)),
+    child: Icon(icone, color: active, size: taille * .5),
+    );
+  }
 }
 
 /// Barre de progression arrondie, qui se remplit à l'affichage.
@@ -536,7 +543,7 @@ class _CarteTouchableState extends State<CarteTouchable> {
           child: DecoratedBox(
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), boxShadow: AppOmbres.carte),
             child: Material(
-              color: Colors.white,
+              color: Theme.of(context).colorScheme.surface,
               borderRadius: BorderRadius.circular(22),
               clipBehavior: Clip.antiAlias,
               child: InkWell(onTap: widget.onTap, child: Padding(padding: widget.padding, child: widget.child)),
@@ -561,7 +568,7 @@ class CarteAjout extends StatelessWidget {
     excludeSemantics: true,
     onTap: onTap,
     child: Material(
-      color: AppColors.bleuClair.withValues(alpha: .5),
+      color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: .5),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: const BorderSide(color: Color(0xFFC9D8F5), width: 1.5)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -571,9 +578,9 @@ class CarteAjout extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(AppIcones.ajouter, color: AppColors.blue, size: 20),
+              Icon(AppIcones.ajouter, color: Theme.of(context).colorScheme.primary, size: 20),
               const SizedBox(width: 8),
-              Text(texte, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.blue)),
+              Text(texte, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary)),
             ],
           ),
         ),
@@ -636,45 +643,52 @@ class CarteAction extends StatelessWidget {
   const CarteAction({super.key, required this.icone, required this.libelle, required this.onTap, this.principal = false});
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: libelle,
-    excludeSemantics: true,
-    onTap: onTap,
-    child: Pression(
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    final encre = principal ? Colors.white : palette.onSurface;
+    return Semantics(
+      button: true,
+      label: libelle,
+      excludeSemantics: true,
       onTap: onTap,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
+      child: Material(
+        color: principal ? AppColors.navy : palette.surface,
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          boxShadow: principal ? const [BoxShadow(color: Color(0x401554C0), blurRadius: 18, offset: Offset(0, 8))] : AppOmbres.legere,
+          side: principal ? BorderSide.none : BorderSide(color: palette.outlineVariant),
         ),
-        child: Material(
-          color: principal ? AppColors.blue : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(children: [
-                TuileIcone(
-                  icone: icone,
-                  taille: 38,
-                  couleur: principal ? Colors.white : AppColors.blue,
-                  fond: principal ? Colors.white.withValues(alpha: .18) : AppColors.bleuClair,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    TuileIcone(
+                      icone: icone,
+                      taille: 34,
+                      couleur: principal ? Colors.white : palette.primary,
+                      fond: principal ? Colors.white.withValues(alpha: .16) : palette.primaryContainer,
+                    ),
+                    const Spacer(),
+                    Icon(AppIcones.suivant, size: 15, color: encre),
+                  ],
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(libelle,
-                      style: TextStyle(fontSize: 13.5, height: 1.25, fontWeight: FontWeight.w700, color: principal ? Colors.white : AppColors.ink)),
+                vGap(AppSpace.m),
+                Text(
+                  libelle,
+                  style: TextStyle(fontSize: 14, height: 1.3, fontWeight: FontWeight.w700, color: encre),
                 ),
-              ]),
+              ],
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Ligne d'un menu (Profil, Sécurité…) : tuile d'icône, titre, précision facultative et flèche
@@ -711,15 +725,15 @@ class LigneMenu extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(titre, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.ink)),
+                Text(titre, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface)),
                 if (detail != null) ...[
                   const SizedBox(height: 2),
-                  Text(detail!, style: TextStyle(fontSize: 12.5, color: alerte ? const Color(0xFFB26A00) : AppColors.muted)),
+                  Text(detail!, style: TextStyle(fontSize: 12.5, color: alerte ? const Color(0xFFB26A00) : Theme.of(context).colorScheme.onSurfaceVariant)),
                 ],
               ],
             ),
           ),
-          droite ?? (onTap != null ? const Icon(AppIcones.suivant, color: AppColors.muted, size: 18) : const SizedBox.shrink()),
+          droite ?? (onTap != null ? Icon(AppIcones.suivant, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 18) : const SizedBox.shrink()),
         ],
       ),
     );
@@ -744,7 +758,7 @@ class GroupeMenu extends StatelessWidget {
     Column(
       children: [
         for (final (i, l) in lignes.indexed) ...[
-          if (i > 0) const Divider(height: 1, indent: 66, endIndent: AppSpace.l, color: AppColors.line),
+          if (i > 0) Divider(height: 1, indent: 66, endIndent: AppSpace.l, color: Theme.of(context).colorScheme.outlineVariant),
           l,
         ],
       ],
@@ -763,12 +777,12 @@ class BandeauSucces extends StatelessWidget {
     liveRegion: true,
     child: Container(
       padding: const EdgeInsets.all(AppSpace.m),
-      decoration: BoxDecoration(color: AppColors.vertClair, borderRadius: BorderRadius.circular(18)),
+      decoration: BoxDecoration(color: Theme.of(context).colorScheme.secondaryContainer, borderRadius: BorderRadius.circular(18)),
       child: Row(
         children: [
-          const TuileIcone(icone: AppIcones.succes, couleur: AppColors.green, fond: Colors.white, taille: 34),
+          TuileIcone(icone: AppIcones.succes, couleur: AppColors.green, fond: Theme.of(context).colorScheme.surface, taille: 34),
           const SizedBox(width: AppSpace.m),
-          Expanded(child: Text(texte, style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w700, fontSize: 13.5))),
+          Expanded(child: Text(texte, style: TextStyle(color: Theme.of(context).colorScheme.secondary, fontWeight: FontWeight.w700, fontSize: 13.5))),
         ],
       ),
     ),
@@ -795,9 +809,9 @@ class PuceIcone extends StatelessWidget {
     child: AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(
-        color: choisi ? couleur : Colors.white,
+        color: choisi ? couleur : Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: choisi ? couleur : AppColors.line),
+        border: Border.all(color: choisi ? couleur : Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -811,7 +825,7 @@ class PuceIcone extends StatelessWidget {
               children: [
                 Icon(icone, size: 18, color: choisi ? Colors.white : couleur),
                 const SizedBox(width: 6),
-                Text(texte, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: choisi ? Colors.white : AppColors.ink)),
+                Text(texte, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: choisi ? Colors.white : Theme.of(context).colorScheme.onSurface)),
               ],
             ),
           ),
@@ -838,12 +852,12 @@ class CarteSection extends StatelessWidget {
           children: [
             TuileIcone(icone: icone, taille: 36),
             const SizedBox(width: AppSpace.m),
-            Expanded(child: Text(titre, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.ink))),
+            Expanded(child: Text(titre, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface))),
           ],
         ),
         if (aide != null) ...[
           vGap(AppSpace.s),
-          Text(aide!, style: const TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.4)),
+          Text(aide!, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12.5, height: 1.4)),
         ],
         vGap(AppSpace.l),
         ...champs,

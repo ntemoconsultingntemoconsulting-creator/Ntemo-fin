@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
@@ -30,9 +31,9 @@ class PorteEntree extends StatelessWidget {
       EtatSession.deconnecte => const AccueilVisiteur(),
       EtatSession.sansFiche => _connecteAvecGoogle(s)
           ? InscriptionScreen(emailGoogle: s.utilisateur?.email ?? '')
-          : const _Erreur(
-              message: 'Ce compte n’est pas terminé.',
-              detail: 'Déconnectez-vous, puis créez votre compte avec votre numéro et un mot de passe, ou avec Google.',
+          : _Erreur(
+              message: context.tr('Ce compte n’est pas terminé.', "Your account setup is incomplete."),
+              detail: context.tr('Déconnectez-vous, puis créez votre compte avec votre numéro et un mot de passe, ou avec Google.', "Sign out, then create your account using your phone number and a password, or use Google."),
             ),
       EtatSession.erreur => _Erreur(message: 'Lecture de votre compte impossible.', detail: '${s.erreur}'),
       EtatSession.pret => const MainNavigation(),
@@ -56,13 +57,13 @@ class _Erreur extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const TuileIcone(icone: AppIcones.horsLigne, couleur: AppColors.muted, fond: Colors.white, taille: 72),
+                  TuileIcone(icone: AppIcones.horsLigne, couleur: Theme.of(context).colorScheme.onSurfaceVariant, fond: Theme.of(context).colorScheme.surface, taille: 72),
                   vGap(AppSpace.l),
                   Text(message, textAlign: TextAlign.center, style: AppTexte.titreSection),
                   vGap(AppSpace.s),
-                  Text(detail, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted, fontSize: 13.5, height: 1.45)),
+                  Text(detail, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13.5, height: 1.45)),
                   vGap(AppSpace.xl),
-                  appButtonContour('Se déconnecter', icone: AppIcones.deconnexion, onPressed: ClientService.instance.deconnecter),
+                  appButtonContour(context.tr('Se déconnecter', "Sign out"), icone: AppIcones.deconnexion, onPressed: ClientService.instance.deconnecter),
                 ]),
               ),
             ),

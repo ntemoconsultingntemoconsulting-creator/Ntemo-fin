@@ -1,9 +1,11 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/argent_widgets.dart';
 import '../../core/widgets/mouvement.dart';
+import '../../core/widgets/module_accueil.dart';
 import '../../models/collecte.dart';
 import '../../services/argent_client.dart';
 import '../../services/client_service.dart';
@@ -72,22 +74,20 @@ class _CollectesScreenState extends State<CollectesScreen> {
   Future<void> _ouvrir(Widget page) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
     // Au retour : contributions, retraits ou nouvelle collecte à prendre en compte.
-    if (mounted) _charger();
+    if (mounted && _demande) _charger();
   }
 
   @override
   Widget build(BuildContext context) {
     final compte = ArgentPortee.of(context).compte;
-    const titre = 'Mes collectes';
+    final titre = context.tr('Mes collectes', "My fundraisers");
     if (compte != null && !compte.ouvert) {
       return PageOnglet(titre: titre, children: [
-        appCard(const EmptyState(
-          icon: AppIcones.cadenas,
-          title: 'Compte pas encore ouvert',
-          message: 'Vous pourrez contribuer à une collecte ou en créer une dès que votre établissement aura vérifié votre identité.',
-        )),
-        vGap(AppSpace.m),
-        appButton('Vérifier mon identité', onPressed: () => _ouvrir(const IdentityScreen())),
+        ModuleCompteFerme(
+          icone: AppIcones.collecte,
+          description: context.tr('Vérifiez votre identité pour lancer une collecte ou contribuer au projet d’un proche.', 'Verify your identity to start a fundraiser or contribute to someone’s project.'),
+          ouvrirIdentite: () => _ouvrir(const IdentityScreen()),
+        ),
       ]);
     }
     final l = _collectes;
@@ -100,7 +100,7 @@ class _CollectesScreenState extends State<CollectesScreen> {
                 ? const CircularProgressIndicator()
                 : Column(mainAxisSize: MainAxisSize.min, children: [
                     appErreur(_erreur),
-                    TextButton(onPressed: _charger, child: const Text('Réessayer')),
+                    TextButton(onPressed: _charger, child: Text(context.tr('Réessayer', "Try again"))),
                   ]),
           ),
         ),
@@ -139,11 +139,11 @@ class _CollectesScreenState extends State<CollectesScreen> {
           )),
           vGap(AppSpace.l),
         ],
-        bloc(Row(children: [
-          Expanded(child: CarteAction(icone: AppIcones.cle, libelle: 'Contribuer avec un code', onTap: () => _ouvrir(const ContribuerScreen()))),
+        bloc(IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(child: CarteAction(icone: AppIcones.cle, libelle: context.tr('Contribuer avec un code', 'Contribute with a code'), onTap: () => _ouvrir(const ContribuerScreen()))),
           const SizedBox(width: AppSpace.m),
-          Expanded(child: CarteAction(icone: AppIcones.ajouter, libelle: 'Créer une collecte', principal: true, onTap: () => _ouvrir(const NouvelleCollecteScreen()))),
-        ])),
+          Expanded(child: CarteAction(icone: AppIcones.ajouter, libelle: context.tr('Créer une collecte', "Start a fundraiser"), principal: true, onTap: () => _ouvrir(const NouvelleCollecteScreen()))),
+        ]))),
         if (aDecider > 0) ...[
           vGap(AppSpace.l),
           bloc(EncadreInfo(
@@ -153,14 +153,14 @@ class _CollectesScreenState extends State<CollectesScreen> {
         ],
         if (l.isEmpty) ...[
           vGap(AppSpace.l),
-          bloc(appCard(const EmptyState(
-            icon: AppIcones.collecte,
-            title: 'Aucune collecte pour l’instant',
-            message: 'Une collecte rassemble l’argent de vos proches pour un mariage, un deuil, l’église ou un projet. '
+          bloc(CarteAccueilModule(
+            icone: AppIcones.collecte,
+            titre: context.tr('Aucune collecte pour l’instant', "No fundraisers yet"),
+            description: 'Une collecte rassemble l’argent de vos proches pour un mariage, un deuil, l’église ou un projet. '
                 'Créez-en une, ou contribuez à celle d’un proche avec son code.',
-          ))),
+          )),
         ] else ...[
-          bloc(sectionTitle('Mes collectes')),
+          bloc(sectionTitle(context.tr('Vos projets', 'Your projects'))),
           for (final c in l) bloc(_CarteCollecte(collecte: c, onTap: () => _ouvrir(CollecteDetailScreen(collecte: c)))),
         ],
         if (_erreur != null) ...[vGap(AppSpace.s), appErreur(_erreur)],
@@ -182,7 +182,7 @@ class _CarteCollecte extends StatelessWidget {
         ? ('Retrait à valider', AppColors.blue)
         : c.ouverte
             ? (role, AppColors.green)
-            : (statutsCollecte[c.statut] ?? c.statut, AppColors.muted);
+            : (statutsCollecte[c.statut] ?? c.statut, Theme.of(context).colorScheme.onSurfaceVariant);
     final detail = c.total != null
         ? '${fcfa(c.total!)} collectés${c.objectif != null ? ' sur ${fcfa(c.objectif!)}' : ''}'
         : 'Vous avez donné ${fcfa(c.mesContributions)}';
@@ -201,29 +201,29 @@ class _CarteCollecte extends StatelessWidget {
                 Text(c.titre,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 15.5)),
+                    style: TextStyle(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface, fontSize: 15.5)),
                 vGap(AppSpace.xs),
                 Wrap(spacing: AppSpace.s, runSpacing: AppSpace.xs, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  Text(categoriesCollecte[c.categorie] ?? c.categorie, style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                  Text(categoriesCollecte[c.categorie] ?? c.categorie, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                   appPill(etiquette, color: couleur),
                 ]),
               ]),
             ),
-            const Icon(AppIcones.suivant, color: AppColors.muted, size: 20),
+            Icon(AppIcones.suivant, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 20),
           ]),
           vGap(AppSpace.l),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(c.total != null ? 'Collecté' : 'Vous avez donné', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                Text(c.total != null ? 'Collecté' : 'Vous avez donné', style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 vGap(2),
                 Text(fcfa(c.total ?? c.mesContributions), style: AppTexte.montant(19)),
               ]),
             ),
             if (c.total != null && c.objectif != null)
-              Text('sur ${fcfa(c.objectif!)}', style: const TextStyle(fontSize: 12, color: AppColors.muted))
+              Text('sur ${fcfa(c.objectif!)}', style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant))
             else if (c.dateCloture != null && c.ouverte)
-              Text('Clôture le ${jourLisible(c.dateCloture!)}', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+              Text('Clôture le ${jourLisible(c.dateCloture!)}', style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ]),
           if (c.progression != null) ...[
             vGap(AppSpace.m),

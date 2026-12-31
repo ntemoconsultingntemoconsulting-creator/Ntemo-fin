@@ -91,23 +91,23 @@ class CoffreCarte extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(k.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                      Text(k.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface)),
                       vGap(3),
                       Row(
                         children: [
                           if (k.demande != null)
                             const Padding(padding: EdgeInsets.only(right: 4), child: Icon(AppIcones.enAttente, size: 14, color: Color(0xFFB85C00)))
                           else if (bloque)
-                            const Padding(padding: EdgeInsets.only(right: 4), child: Icon(AppIcones.cadenas, size: 14, color: AppColors.muted)),
+                            Padding(padding: EdgeInsets.only(right: 4), child: Icon(AppIcones.cadenas, size: 14, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                           Flexible(
-                            child: Text(etatCoffre(k), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                            child: Text(etatCoffre(k), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                           ),
                         ],
                       ),
                     ],
                   ),
                 ),
-                const Icon(AppIcones.suivant, color: AppColors.discret, size: 18),
+                Icon(AppIcones.suivant, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 18),
               ],
             ),
             vGap(AppSpace.l),
@@ -120,7 +120,7 @@ class CoffreCarte extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     child: Text.rich(TextSpan(children: [
                       TextSpan(text: fcfa(k.solde), style: AppTexte.montant(19)),
-                      if (k.objectif != null) TextSpan(text: '  sur ${fcfa(k.objectif!)}', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                      if (k.objectif != null) TextSpan(text: '  sur ${fcfa(k.objectif!)}', style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     ])),
                   ),
                 ),

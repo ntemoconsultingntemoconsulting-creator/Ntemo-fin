@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
@@ -122,7 +123,7 @@ class NotificationsScreen extends StatelessWidget {
     }
 
     return AppScrollPage(
-      title: 'Notifications',
+      title: context.tr('Notifications', "Notifications"),
       actions: [
         if (nonLues > 0)
           TextButton(onPressed: () => suivi!.marquerLues(), child: const Text('Tout marquer comme lu')),
@@ -131,9 +132,9 @@ class NotificationsScreen extends StatelessWidget {
         if (suivi != null && !suivi.charge)
           const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
         else if (liste.isEmpty)
-          appCard(const EmptyState(
+          appCard(EmptyState(
             icon: AppIcones.cloche,
-            title: 'Aucune notification',
+            title: context.tr('Aucune notification', "No notifications"),
             message: 'Tontines, collectes, rappels de cotisation et alertes de sécurité : tout s’affichera ici.',
           ))
         else ...[
@@ -141,7 +142,7 @@ class NotificationsScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: AppSpace.xs),
               child: Text('$nonLues non lue${nonLues > 1 ? 's' : ''}',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.blue)),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.primary)),
             ),
           for (final (i, (jour, notifications)) in groupes.indexed)
             Apparition(
@@ -153,14 +154,14 @@ class NotificationsScreen extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(AppSpace.xs, AppSpace.l, AppSpace.xs, AppSpace.s),
                     child: Text(
                       jour.toUpperCase(),
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .7, color: AppColors.muted),
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .7, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ),
                   appCard(
                     Column(
                       children: [
                         for (final (j, n) in notifications.indexed) ...[
-                          if (j > 0) const Divider(height: 1, color: AppColors.line),
+                          if (j > 0) Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
                           CarteNotification(notification: n, onTap: () => ouvrir(n)),
                         ],
                       ],
@@ -198,29 +199,29 @@ class CarteNotification extends StatelessWidget {
       excludeSemantics: true,
       child: AnimatedContainer(
         duration: Mouvement.moyen,
-        color: n.lue ? Colors.white : AppColors.bleuClair.withValues(alpha: .6),
+        color: n.lue ? Colors.white : Theme.of(context).colorScheme.primaryContainer.withValues(alpha: .6),
         child: InkWell(
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(AppSpace.l, 14, AppSpace.l, 14),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              TuileIcone(icone: icone, couleur: couleur, fond: n.lue ? null : Colors.white, taille: 40),
+              TuileIcone(icone: icone, couleur: couleur, fond: n.lue ? null : Theme.of(context).colorScheme.surface, taille: 40),
               const SizedBox(width: AppSpace.m),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Expanded(
                       child: Text(n.titre,
-                          style: TextStyle(fontSize: 14.5, color: AppColors.ink, fontWeight: n.lue ? FontWeight.w600 : FontWeight.w800)),
+                          style: TextStyle(fontSize: 14.5, color: Theme.of(context).colorScheme.onSurface, fontWeight: n.lue ? FontWeight.w600 : FontWeight.w800)),
                     ),
                     if (heure.isNotEmpty) ...[
                       const SizedBox(width: AppSpace.s),
-                      Text(heure, style: TextStyle(fontSize: 12, color: n.lue ? AppColors.muted : AppColors.blue, fontWeight: n.lue ? FontWeight.w400 : FontWeight.w600)),
+                      Text(heure, style: TextStyle(fontSize: 12, color: n.lue ? Theme.of(context).colorScheme.onSurfaceVariant : Theme.of(context).colorScheme.primary, fontWeight: n.lue ? FontWeight.w400 : FontWeight.w600)),
                     ],
                   ]),
                   vGap(3),
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Expanded(child: Text(n.corps, style: const TextStyle(fontSize: 13, color: AppColors.muted, height: 1.4))),
+                    Expanded(child: Text(n.corps, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.4))),
                     if (!n.lue)
                       Container(
                         width: 9,
@@ -249,14 +250,14 @@ class ClocheNotifications extends StatelessWidget {
     if (suivi == null) return const SizedBox.shrink();
     final n = suivi.nonLues;
     return IconButton(
-      tooltip: n == 0 ? 'Notifications' : 'Notifications, $n non lue${n > 1 ? 's' : ''}',
+      tooltip: n == 0 ? context.tr('Notifications', "Notifications") : 'Notifications, $n non lue${n > 1 ? 's' : ''}',
       onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsScreen())),
-      style: IconButton.styleFrom(backgroundColor: Colors.white, fixedSize: const Size(46, 46), shadowColor: const Color(0x33003DA5), elevation: 3),
+      style: IconButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.surface, fixedSize: const Size(46, 46), shadowColor: const Color(0x33003DA5), elevation: 3),
       icon: Badge(
         isLabelVisible: n > 0,
         backgroundColor: AppColors.rouge,
         label: Text(n > 9 ? '9+' : '$n'),
-        child: const Icon(AppIcones.cloche, color: AppColors.ink, size: 22),
+        child: Icon(AppIcones.cloche, color: Theme.of(context).colorScheme.onSurface, size: 22),
       ),
     );
   }

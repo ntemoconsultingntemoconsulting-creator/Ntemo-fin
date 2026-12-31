@@ -259,7 +259,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
           sectionTitle('Demandes à valider (${t.demandes.length})'),
           appCard(Column(children: [
             for (final (i, d) in t.demandes.indexed) ...[
-              if (i > 0) const Divider(height: 1, color: AppColors.line),
+              if (i > 0) Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
               _demande(t, d),
             ],
           ])),
@@ -267,13 +267,13 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
         sectionTitle(t.enRecrutement ? 'Membres (${t.membres.length} sur ${t.nbMembres})' : 'Membres et ordre de passage'),
         appCard(Column(children: [
           for (final (i, m) in t.membres.indexed) ...[
-            if (i > 0) const Divider(height: 1, color: AppColors.line),
+            if (i > 0) Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
             _membre(t, m),
           ],
         ])),
         if (t.graineTirage != null) ...[
           vGap(4),
-          Text('Ordre tiré au sort au démarrage (tirage n° ${t.graineTirage}).', style: const TextStyle(fontSize: 10, color: AppColors.muted)),
+          Text('Ordre tiré au sort au démarrage (tirage n° ${t.graineTirage}).', style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ],
         if (t.tours.isNotEmpty) ...[
           sectionTitle('Calendrier des tours'),

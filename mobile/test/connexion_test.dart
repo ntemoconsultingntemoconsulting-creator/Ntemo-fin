@@ -99,31 +99,25 @@ void main() {
     expect(find.textContaining('Confirmez d’abord'), findsOneWidget);
   });
 
-  testWidgets('inscription courte : un écran, tout vérifié avant tout appel, numéro relu par le client', (tester) async {
+  testWidgets('inscription guidée : progression, retour et validation avant la création du compte', (tester) async {
     await _grand(tester);
     await tester.pumpWidget(_app(InscriptionScreen(charger: _charger, onRetour: () {})));
     await tester.pumpAndSettle();
     expect(find.text('Continuer avec Google'), findsOneWidget);
-    expect(find.textContaining('Je ne suis pas un robot (inscription)'), findsOneWidget);
-    // Ni établissement ni identité complète : ils viennent avec le dossier d'identité.
-    expect(find.text('Choisir'), findsNothing);
+    expect(find.textContaining('Étape 1 sur 3', findRichText: true), findsOneWidget);
+    expect(find.byType(ChampMotDePasse), findsNothing);
+    expect(find.textContaining('Je ne suis pas un robot (inscription)'), findsNothing);
     expect(find.text('Nom'), findsNothing);
-    expect(find.text('Ville'), findsNothing);
 
-    await tester.enterText(_mdp('Mot de passe'), 'court');
-    await tester.enterText(_mdp('Confirmez le mot de passe'), 'autre');
-    await tester.tap(find.widgetWithText(FilledButton, 'Créer mon compte'));
+    final continuer = find.widgetWithText(FilledButton, 'Continuer');
+    await tester.tap(continuer);
     await tester.pumpAndSettle();
     expect(find.text('Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).'), findsOneWidget);
-    expect(find.text('Au moins 8 caractères.'), findsOneWidget);
-    expect(find.text('Les deux mots de passe sont différents.'), findsOneWidget);
-    expect(find.text('Champ obligatoire'), findsOneWidget, reason: 'prénom');
+    expect(find.text('Champ obligatoire'), findsOneWidget);
 
     await tester.enterText(_champ('Numéro de téléphone'), '06 123 45 67');
-    await tester.enterText(_mdp('Mot de passe'), 'Mangue2026');
-    await tester.enterText(_mdp('Confirmez le mot de passe'), 'Mangue2026');
     await tester.enterText(_champ('Prénom'), 'Awa');
-    await tester.tap(find.widgetWithText(FilledButton, 'Créer mon compte'));
+    await tester.tap(continuer);
     await tester.pumpAndSettle();
     expect(find.text('Indiquez votre date de naissance.'), findsOneWidget);
 
@@ -132,6 +126,27 @@ void main() {
     await tester.enterText(find.byType(TextField).last, '12/05/1990');
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
+    await tester.tap(continuer);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Étape 2 sur 3', findRichText: true), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Awa'), findsOneWidget);
+    expect(tester.widget<TextFormField>(_champ('Numéro de téléphone')).controller!.text, '06 123 45 67');
+    await tester.tap(continuer);
+    await tester.pumpAndSettle();
+    await tester.enterText(_mdp('Mot de passe'), 'court');
+    await tester.enterText(_mdp('Confirmez le mot de passe'), 'autre');
+    await tester.tap(continuer);
+    await tester.pumpAndSettle();
+    expect(find.text('Au moins 8 caractères.'), findsOneWidget);
+    expect(find.text('Les deux mots de passe sont différents.'), findsOneWidget);
+    await tester.enterText(_mdp('Mot de passe'), 'Mangue2026');
+    await tester.enterText(_mdp('Confirmez le mot de passe'), 'Mangue2026');
+    await tester.tap(continuer);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Étape 3 sur 3', findRichText: true), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Créer mon compte'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Lisez et acceptez'), findsOneWidget);
@@ -147,7 +162,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Créer mon compte'));
     await tester.pumpAndSettle();
     expect(find.text('Vérifiez votre numéro'), findsOneWidget);
-    expect(find.text('+242 06 123 45 67'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('+242 06 123 45 67')), findsOneWidget);
     await tester.tap(find.text('Modifier'));
     await tester.pumpAndSettle();
     expect(find.text('Vérifiez votre numéro'), findsNothing);
@@ -168,6 +183,7 @@ void main() {
     await _grand(tester);
     await tester.pumpWidget(_app(InscriptionScreen(emailGoogle: 'awa@example.com', charger: _charger)));
     await tester.pumpAndSettle();
+    expect(find.textContaining('Étape 1 sur 2', findRichText: true), findsOneWidget);
     expect(find.text('Connecté avec Google : awa@example.com'), findsOneWidget);
     expect(find.text('Numéro de téléphone'), findsOneWidget);
     expect(find.text('Annuler'), findsOneWidget);
@@ -197,6 +213,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(appels, 2);
     expect(find.text('Les inscriptions ouvrent très bientôt'), findsNothing);
-    expect(find.text('Créer mon compte'), findsOneWidget);
+    expect(find.text('Continuer'), findsOneWidget);
   });
 }

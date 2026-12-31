@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -84,7 +85,7 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
   Widget build(BuildContext context) {
     final cond = ArgentPortee.of(context).compte?.conditionsCoffres ?? const ConditionsCoffres();
     return AppScrollPage(
-      title: 'Nouveau coffre',
+      title: context.tr('Nouveau coffre', "New vault"),
       // L'erreur juste au-dessus du bouton : toujours visible, même en bas d'un long formulaire.
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
         appErreur(_erreur),
@@ -141,17 +142,17 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
               appLabel(_bloque ? 'Date de déblocage' : 'Date visée (facultative)'),
               Container(
                 padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
-                decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(16)),
+                decoration: BoxDecoration(color: Theme.of(context).scaffoldBackgroundColor, borderRadius: BorderRadius.circular(16)),
                 child: Row(children: [
-                  const Icon(AppIcones.calendrier, color: AppColors.muted, size: 20),
+                  Icon(AppIcones.calendrier, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 20),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(_date == null ? 'Aucune date' : jourLisible(_date!),
-                        style: TextStyle(fontSize: 14.5, fontWeight: _date == null ? FontWeight.w400 : FontWeight.w600, color: _date == null ? AppColors.muted : AppColors.ink)),
+                        style: TextStyle(fontSize: 14.5, fontWeight: _date == null ? FontWeight.w400 : FontWeight.w600, color: _date == null ? Theme.of(context).colorScheme.onSurfaceVariant : Theme.of(context).colorScheme.onSurface)),
                   ),
                   if (_date != null && !_bloque)
                     IconButton(tooltip: 'Retirer la date', onPressed: () => setState(() => _date = null), icon: const Icon(AppIcones.fermer, size: 18)),
-                  TextButton(onPressed: _choisirDate, child: Text(_date == null ? 'Choisir' : 'Changer')),
+                  TextButton(onPressed: _choisirDate, child: Text(_date == null ? context.tr('Choisir', "Choose") : 'Changer')),
                 ]),
               ),
               // Seul l'encadré du conseil suit la saisie de l'objectif (pas tout le formulaire).
@@ -167,15 +168,15 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
                     padding: const EdgeInsets.only(top: AppSpace.m),
                     child: Container(
                       padding: const EdgeInsets.all(AppSpace.m),
-                      decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(16)),
+                      decoration: BoxDecoration(color: Theme.of(context).colorScheme.primaryContainer, borderRadius: BorderRadius.circular(16)),
                       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const Icon(AppIcones.conseil, color: AppColors.blue, size: 20),
+                        Icon(AppIcones.conseil, color: Theme.of(context).colorScheme.primary, size: 20),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text.rich(
-                            TextSpan(style: const TextStyle(fontSize: 13, color: AppColors.ink, height: 1.4), children: [
+                            TextSpan(style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface, height: 1.4), children: [
                               const TextSpan(text: 'Soit environ '),
-                              TextSpan(text: '${fcfa(conseil)} par mois', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
+                              TextSpan(text: '${fcfa(conseil)} par mois', style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary)),
                               TextSpan(text: ' à mettre de côté d’ici le ${jourLisible(_date!)}.'),
                             ]),
                           ),
@@ -195,10 +196,10 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
                   child: Row(children: [
                     TuileIcone(icone: _bloque ? AppIcones.cadenas : AppIcones.debloque, couleur: _bloque ? AppColors.navy : AppColors.blue, taille: 36),
                     const SizedBox(width: AppSpace.m),
-                    const Expanded(
+                    Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Bloquer jusqu’à la date', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.ink)),
-                        Text('Pour ne pas être tenté d’y toucher.', style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                        Text('Bloquer jusqu’à la date', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface)),
+                        Text('Pour ne pas être tenté d’y toucher.', style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                       ]),
                     ),
                     Switch(

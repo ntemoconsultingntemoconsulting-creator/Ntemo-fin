@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
@@ -63,8 +64,8 @@ class _CoffreScreenState extends State<CoffreScreen> {
   Widget build(BuildContext context) {
     final k = ArgentPortee.of(context).compte?.coffre(widget.coffreId);
     if (k == null) {
-      return const AppPage(
-        title: 'Coffre',
+      return AppPage(
+        title: context.tr('Coffre', "Vault"),
         child: EmptyState(icon: AppIcones.cadenas, title: 'Coffre introuvable', message: 'Il a peut-être été clôturé.'),
       );
     }
@@ -81,7 +82,7 @@ class _CoffreScreenState extends State<CoffreScreen> {
         Row(children: [
         Expanded(
           child: appButtonContour(
-            'Retirer',
+            context.tr('Retirer', "Withdraw"),
             icone: AppIcones.depot,
             onPressed: _occupe || vide || d != null ? null : () => _ouvrir(MontantCoffreScreen(coffreId: k.id, ajout: false)),
           ),
@@ -98,7 +99,7 @@ class _CoffreScreenState extends State<CoffreScreen> {
               SizedBox(width: 10),
               Expanded(child: Text('Coffre créé. Ajoutez-y de l’argent depuis votre épargne.', style: TextStyle(fontSize: 13))),
             ]),
-            color: AppColors.vertClair,
+            color: Theme.of(context).colorScheme.secondaryContainer,
           ),
           vGap(12),
         ],
@@ -107,19 +108,19 @@ class _CoffreScreenState extends State<CoffreScreen> {
           vGap(12),
           appCard(
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(AppIcones.conseil, color: AppColors.blue, size: 22),
+              Icon(AppIcones.conseil, color: Theme.of(context).colorScheme.primary, size: 22),
               const SizedBox(width: 10),
               Expanded(
                 child: Text.rich(
-                  TextSpan(style: const TextStyle(fontSize: 13, color: AppColors.ink, height: 1.4), children: [
+                  TextSpan(style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface, height: 1.4), children: [
                     TextSpan(text: 'Pour atteindre votre objectif d’ici le ${jourLisible(k.dateCible!)}, mettez de côté environ '),
-                    TextSpan(text: '${fcfa(conseil)} par mois', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
+                    TextSpan(text: '${fcfa(conseil)} par mois', style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary)),
                     const TextSpan(text: '.'),
                   ]),
                 ),
               ),
             ]),
-            color: AppColors.bleuClair,
+            color: Theme.of(context).colorScheme.primaryContainer,
           ),
         ],
         if (d != null) ...[
@@ -130,8 +131,8 @@ class _CoffreScreenState extends State<CoffreScreen> {
             infoRow('Versé sur votre épargne', fcfa(d.net), valueColor: AppColors.navy),
             infoRow('Disponible le', '${jourLisible(d.disponibleLe)} à ${d.disponibleLe.hour.toString().padLeft(2, '0')}:${d.disponibleLe.minute.toString().padLeft(2, '0')}'),
             vGap(6),
-            const Text('L’argent reste dans le coffre jusqu’à cette date. Vous pouvez encore changer d’avis : l’annulation est gratuite.',
-                style: TextStyle(fontSize: 11, color: AppColors.muted)),
+            Text('L’argent reste dans le coffre jusqu’à cette date. Vous pouvez encore changer d’avis : l’annulation est gratuite.',
+                style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
@@ -147,13 +148,13 @@ class _CoffreScreenState extends State<CoffreScreen> {
             ),
           ])),
         ],
-        sectionTitle('Détails'),
+        sectionTitle(context.tr('Détails', "Details")),
         appCard(padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: AppSpace.s), Column(children: [
           infoRow('Catégorie', categoriesCoffre[k.categorie] ?? k.categorie),
           infoRow('Objectif', k.objectif == null ? 'Aucun' : fcfa(k.objectif!)),
           if (k.objectif != null && !k.objectifAtteint) infoRow('Reste à épargner', fcfa(k.objectif! - k.solde)),
           infoRow(k.bloque ? 'Bloqué jusqu’au' : 'Date visée', k.dateCible == null ? 'Aucune' : jourLisible(k.dateCible!)),
-          infoRow('Retrait', k.libre ? 'Libre, sans frais' : 'Déblocage anticipé (délai et frais)'),
+          infoRow(context.tr('Retrait', "Withdrawal"), k.libre ? 'Libre, sans frais' : 'Déblocage anticipé (délai et frais)'),
         ])),
         vGap(12),
         if (vide && d == null)

@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
@@ -12,11 +13,8 @@ import '../../services/environnement.dart';
 import '../../services/regles.dart';
 import '../../core/app_icones.dart';
 
-/// Création du compte, en un écran court : numéro de téléphone, mot de passe (ou Google), prénom,
-/// date de naissance, code de parrainage (facultatif), conditions et test « je ne suis pas un
-/// robot ». Le client entre ensuite dans l'application (niveau 1 : inscrit). L'établissement et
-/// l'identité complète sont demandés plus tard, avec la pièce d'identité, quand il ouvre son compte
-/// d'épargne. Pas de code SMS : le numéro est relu par le client, puis confirmé par l'EMF.
+/// Inscription guidée : coordonnées, mot de passe (hors Google), puis consentements.
+/// L’établissement et la pièce d’identité sont demandés à l’ouverture du compte d’épargne.
 class InscriptionScreen extends StatefulWidget {
   /// Adresse du compte Google avec lequel le client vient de se connecter ; null : il choisit un
   /// mot de passe.
@@ -28,13 +26,21 @@ class InscriptionScreen extends StatefulWidget {
 
   /// Conditions à accepter (remplacé dans les tests, sans serveur).
   final Future<Map<String, DocumentLegal>> Function()? charger;
-  const InscriptionScreen({super.key, this.emailGoogle, this.onRetour, this.onConnexion, this.charger});
+  const InscriptionScreen({
+    super.key,
+    this.emailGoogle,
+    this.onRetour,
+    this.onConnexion,
+    this.charger,
+  });
   @override
   State<InscriptionScreen> createState() => _InscriptionScreenState();
 }
 
 class _InscriptionScreenState extends State<InscriptionScreen> {
   final _form = GlobalKey<FormState>();
+  final _defilement = ScrollController();
+  var _etape = 0;
   final _numero = TextEditingController();
   final _motDePasse = TextEditingController();
   final _confirmation = TextEditingController();
@@ -56,8 +62,9 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
     _chargement = _charger();
   }
 
-  Future<Map<String, DocumentLegal>> _charger() async =>
-      widget.charger != null ? await widget.charger!() : await ClientService.instance.documentsInscription();
+  Future<Map<String, DocumentLegal>> _charger() async => widget.charger != null
+      ? await widget.charger!()
+      : await ClientService.instance.documentsInscription();
 
   /// Relit les conditions publiées (le bloc de setState ne doit pas renvoyer la Future).
   void _recharger() => setState(() {
@@ -66,13 +73,21 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
 
   @override
   void dispose() {
-    for (final c in [_numero, _motDePasse, _confirmation, _prenom, _parrainage]) {
+    _defilement.dispose();
+    for (final c in [
+      _numero,
+      _motDePasse,
+      _confirmation,
+      _prenom,
+      _parrainage,
+    ]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  String? _obligatoire(String? v) => (v == null || v.trim().isEmpty) ? 'Champ obligatoire' : null;
+  String? _obligatoire(String? v) =>
+      (v == null || v.trim().isEmpty) ? 'Champ obligatoire' : null;
 
   bool get _google => widget.emailGoogle != null;
 
@@ -80,14 +95,13 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
     final aujourdhui = DateTime.now();
     final d = await showDatePicker(
       context: context,
-      locale: const Locale('fr'),
       initialDate: _naissance ?? DateTime(aujourdhui.year - 25, 1, 1),
       firstDate: DateTime(aujourdhui.year - 110),
       lastDate: aujourdhui,
       initialEntryMode: DatePickerEntryMode.input,
-      helpText: 'Date de naissance',
+      helpText: context.tr('Date de naissance', 'Date of birth'),
     );
-    if (d != null) setState(() => _naissance = d);
+    if (d != null && mounted) setState(() => _naissance = d);
   }
 
   /// Visiteur qui préfère Google : après la connexion, la porte d'entrée rouvre ce formulaire
@@ -115,7 +129,10 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: const Text(
           'Vérifiez votre numéro',
-          style: TextStyle(fontWeight: FontWeight.w800, color: Marque.bleuTitre),
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: Marque.bleuTitre,
+          ),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -123,7 +140,12 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
           children: [
             Text(
               telephoneLisible(e164),
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Marque.bleu, letterSpacing: 0.5),
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                color: Marque.bleu,
+                letterSpacing: 0.5,
+              ),
             ),
             const SizedBox(height: 12),
             const Text(
@@ -133,7 +155,10 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Modifier')),
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Modifier'),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Marque.bleu),
             onPressed: () => Navigator.pop(c, true),
@@ -147,7 +172,6 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
 
   Future<void> _envoyer(Map<String, DocumentLegal> documents) async {
     setState(() => _erreur = null);
-    if (!_form.currentState!.validate()) return;
     String? e;
     final telephone = normaliserMobile(_numero.text);
     if (telephone == null) {
@@ -165,7 +189,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
       setState(() => _erreur = e);
       return;
     }
-    if (!await _numeroConfirme(telephone!)) return;
+    if (!await _numeroConfirme(telephone!) || !mounted) return;
     setState(() => _occupe = true);
     try {
       final formulaire = {
@@ -180,7 +204,10 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
       if (_google) {
         await ClientService.instance.inscrire(formulaire);
       } else {
-        await ClientService.instance.creerCompte({...formulaire, 'mot_de_passe': _motDePasse.text});
+        await ClientService.instance.creerCompte({
+          ...formulaire,
+          'mot_de_passe': _motDePasse.text,
+        });
       }
       // La fiche apparaît dans Firestore : la porte d'entrée ouvre l'application.
     } on ErreurApp catch (x) {
@@ -208,87 +235,226 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
         children: [
           Text(
             d.titre,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy),
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: AppColors.navy,
+            ),
           ),
-          Text('Version ${d.version}', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+          Text(
+            'Version ${d.version}',
+            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
           vGap(14),
-          SelectableText(d.contenu, style: const TextStyle(fontSize: 13, height: 1.45)),
+          SelectableText(
+            d.contenu,
+            style: const TextStyle(fontSize: 13, height: 1.45),
+          ),
         ],
       ),
     ),
   );
 
+  void _allerA(int etape) {
+    FocusScope.of(context).unfocus();
+    if (_defilement.hasClients) _defilement.jumpTo(0);
+    setState(() {
+      _etape = etape;
+      _erreur = null;
+      _jeton = null;
+    });
+  }
+
+  void _retour() {
+    if (_occupe) return;
+    if (_etape > 0) {
+      _allerA(_etape - 1);
+    } else {
+      widget.onRetour?.call();
+    }
+  }
+
+  void _continuer() {
+    setState(() => _erreur = null);
+    if (!(_form.currentState?.validate() ?? false)) return;
+    if (_etape == 0) {
+      final naissance = _naissance;
+      if (naissance == null || age(naissance, DateTime.now()) < majorite) {
+        setState(
+          () => _erreur = naissance == null
+              ? context.tr(
+                  'Indiquez votre date de naissance.',
+                  'Enter your date of birth.',
+                )
+              : context.tr(
+                  'Il faut avoir au moins $majorite ans pour ouvrir un compte.',
+                  'You must be at least $majorite to open an account.',
+                ),
+        );
+        return;
+      }
+    }
+    _allerA(_etape + 1);
+  }
+
   @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: _chargement,
-    builder: (context, s) {
-      Widget page(List<Widget> enfants) => PageMarque(
-        icone: AppIcones.ajouterMembre,
-        titre: 'Créez votre ',
-        motCle: 'compte',
-        sousTitre: 'En moins d’une minute. Vous ouvrirez ensuite votre compte d’épargne depuis l’application.',
-        onRetour: _occupe ? null : widget.onRetour,
-        action: _google ? TextButton(onPressed: _occupe ? null : ClientService.instance.deconnecter, child: const Text('Annuler')) : null,
-        // Sous le titre : le client déjà inscrit trouve tout de suite où se connecter, même quand
-        // l'inscription est indisponible.
-        entete: widget.onConnexion == null
-            ? null
-            : LienMarque(question: 'Déjà un compte ?', action: 'Se connecter', onPressed: _occupe ? null : widget.onConnexion),
-        enfants: enfants,
-      );
-      if (s.connectionState != ConnectionState.done) {
-        return page([
-          const Padding(
-            padding: EdgeInsets.only(top: 40),
-            child: Center(child: CircularProgressIndicator()),
-          ),
-        ]);
-      }
-      if (s.hasError) {
-        return page([ErreurMarque('${s.error}'), BoutonMarque('Réessayer', onPressed: _recharger)]);
-      }
-      final documents = s.data!;
-      // Le client accepte une version précise des conditions : tant qu'elles ne sont pas publiées,
-      // pas d'inscription possible (le serveur la refuserait). On l'explique sans jargon, et on
-      // permet de vérifier à nouveau sans quitter l'écran.
-      if (documents.length < 2) {
-        return page([
-          InfoMarque(
-            icone: AppIcones.horloge,
-            titre: 'Les inscriptions ouvrent très bientôt',
-            texte:
-                'Nous finalisons les derniers préparatifs. Revenez dans quelques instants pour créer votre compte.'
-                '${widget.onConnexion == null ? '' : '\n\nVous avez déjà un compte ? Connectez-vous dès maintenant.'}',
-            action: BoutonMarque('Vérifier à nouveau', onPressed: _recharger),
-          ),
-        ]);
-      }
-      return page([
-        AutofillGroup(
-          child: Form(
-            key: _form,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _champs(documents)),
-          ),
-        ),
-      ]);
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_occupe && _etape == 0 && widget.onRetour == null,
+    onPopInvokedWithResult: (aFerme, _) {
+      if (!aFerme) _retour();
     },
+    child: FutureBuilder(
+      future: _chargement,
+      builder: (context, s) {
+        final noms = [
+          context.tr('Vos informations', 'Your details'),
+          if (!_google) context.tr('Votre mot de passe', 'Your password'),
+          context.tr('Dernière vérification', 'Final checks'),
+        ];
+        final derniere = _etape == noms.length - 1;
+        Widget page(List<Widget> enfants, {bool afficherEtapes = false}) =>
+            PageMarque(
+              icone: _etape == 0
+                  ? AppIcones.pieceIdentite
+                  : derniere
+                  ? AppIcones.identite
+                  : AppIcones.verrou,
+              defilement: _defilement,
+              titre: context.tr('Créez votre compte', 'Create your account'),
+              sousTitre: afficherEtapes
+                  ? null
+                  : context.tr(
+                      'Renseignez vos informations pour commencer.',
+                      'Enter your details to get started.',
+                    ),
+              onRetour: _occupe || (_etape == 0 && widget.onRetour == null)
+                  ? null
+                  : _retour,
+              action: _google
+                  ? TextButton(
+                      onPressed: _occupe
+                          ? null
+                          : ClientService.instance.deconnecter,
+                      child: const Text('Annuler'),
+                    )
+                  : null,
+              entete: afficherEtapes
+                  ? Column(
+                      children: [
+                        EtapesMarque(etape: _etape, noms: noms),
+                        if (_etape == 0) ?_lienConnexion(),
+                      ],
+                    )
+                  : _lienConnexion(),
+              enfants: enfants,
+            );
+        if (s.connectionState != ConnectionState.done) {
+          return page([
+            const Padding(
+              padding: EdgeInsets.only(top: 40),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          ]);
+        }
+        if (s.hasError) {
+          return page([
+            ErreurMarque('${s.error}'),
+            BoutonMarque(
+              context.tr('Réessayer', "Try again"),
+              onPressed: _recharger,
+            ),
+          ]);
+        }
+        final documents = s.data!;
+        // Le client accepte une version précise des conditions : tant qu'elles ne sont pas publiées,
+        // pas d'inscription possible (le serveur la refuserait). On l'explique sans jargon, et on
+        // permet de vérifier à nouveau sans quitter l'écran.
+        if (documents.length < 2) {
+          return page([
+            InfoMarque(
+              icone: AppIcones.horloge,
+              titre: context.tr(
+                'Les inscriptions ouvrent très bientôt',
+                "Sign-ups will open soon",
+              ),
+              texte:
+                  'Nous finalisons les derniers préparatifs. Revenez dans quelques instants pour créer votre compte.'
+                  '${widget.onConnexion == null ? '' : '\n\nVous avez déjà un compte ? Connectez-vous dès maintenant.'}',
+              action: BoutonMarque('Vérifier à nouveau', onPressed: _recharger),
+            ),
+          ]);
+        }
+        return page([
+          AutofillGroup(
+            child: Form(
+              key: _form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_etape == 0)
+                    ..._coordonnees()
+                  else if (derniere)
+                    ..._consentements(documents)
+                  else
+                    ..._identifiants(),
+                  ErreurMarque(_erreur),
+                  if (derniere)
+                    BoutonMarque(
+                      context.tr('Créer mon compte', 'Create my account'),
+                      onPressed: () => _envoyer(documents),
+                      occupe: _occupe,
+                    )
+                  else
+                    BoutonMarque(
+                      context.tr('Continuer', 'Continue'),
+                      onPressed: _continuer,
+                      occupe: _occupe,
+                    ),
+                  if (_etape == 0 && !_google) ...[
+                    SeparateurMarque(context.tr('ou', 'or')),
+                    BoutonGoogle(onPressed: _occupe ? null : _avecGoogle),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ], afficherEtapes: true);
+      },
+    ),
   );
 
-  List<Widget> _champs(Map<String, DocumentLegal> documents) => [
+  Widget? _lienConnexion() => widget.onConnexion == null
+      ? null
+      : Padding(
+          padding: const EdgeInsets.only(top: AppSpace.m),
+          child: LienMarque(
+            question: context.tr(
+              'Déjà un compte ?',
+              'Already have an account?',
+            ),
+            action: context.tr('Se connecter', 'Sign in'),
+            onPressed: _occupe ? null : widget.onConnexion,
+          ),
+        );
+
+  List<Widget> _coordonnees() => [
     if (modeEmulateurs)
       Padding(
         padding: const EdgeInsets.only(bottom: 18),
         child: Align(
           alignment: Alignment.centerLeft,
-          child: appPill('MODE TEST · émulateurs ${hoteEmulateurs()}', color: const Color(0xFFB26A00)),
+          child: appPill(
+            'MODE TEST · émulateurs ${hoteEmulateurs()}',
+            color: const Color(0xFFB26A00),
+          ),
         ),
       ),
     if (_google) ...[
-      _Encadre(icone: AppIcones.identite, texte: 'Connecté avec Google : ${widget.emailGoogle}'),
+      _Encadre(
+        icone: AppIcones.identite,
+        texte: 'Connecté avec Google : ${widget.emailGoogle}',
+      ),
       const SizedBox(height: 20),
-    ] else ...[
-      BoutonGoogle(onPressed: _occupe ? null : _avecGoogle),
-      const SeparateurMarque('ou avec votre numéro'),
     ],
     ChampMarque(
       'Numéro de téléphone',
@@ -297,28 +463,18 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
       icone: AppIcones.telephone,
       type: TextInputType.phone,
       autofillHints: const [AutofillHints.telephoneNumber],
-      validator: (v) => normaliserMobile(v ?? '') == null ? 'Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).' : null,
-      aide: _google ? 'Votre numéro mobile money.' : 'Il vous servira à vous connecter, et pour le mobile money.',
+      validator: (v) => normaliserMobile(v ?? '') == null
+          ? 'Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).'
+          : null,
+      aide: _google
+          ? 'Votre numéro mobile money.'
+          : context.tr(
+              'Il vous servira à vous connecter, et pour le mobile money.',
+              'Use this number to sign in and for Mobile Money.',
+            ),
     ),
-    if (!_google) ...[
-      ChampMotDePasse(
-        libelle: 'Mot de passe',
-        controller: _motDePasse,
-        nouveau: true,
-        marque: true,
-        aide: 'Au moins $motDePasseMin caractères, avec une lettre et un chiffre.',
-        validator: (v) => erreurMotDePasse(v ?? ''),
-      ),
-      ChampMotDePasse(
-        libelle: 'Confirmez le mot de passe',
-        controller: _confirmation,
-        nouveau: true,
-        marque: true,
-        validator: (v) => v != _motDePasse.text ? 'Les deux mots de passe sont différents.' : null,
-      ),
-    ],
     ChampMarque(
-      'Prénom',
+      context.tr('Prénom', 'First name'),
       controller: _prenom,
       icone: AppIcones.profil,
       majuscules: TextCapitalization.words,
@@ -326,14 +482,16 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
       validator: _obligatoire,
       longueurMax: 120,
     ),
-    const LibelleMarque('Date de naissance'),
+    LibelleMarque(context.tr('Date de naissance', 'Date of birth')),
     ChampTouche(
       icone: AppIcones.anniversaire,
       texte: _naissance == null ? 'Choisir la date' : jourLisible(_naissance!),
       vide: _naissance == null,
       onTap: _choisirNaissance,
     ),
-    const AideMarque('Elle vous sera demandée si vous oubliez votre mot de passe.'),
+    const AideMarque(
+      'Elle vous sera demandée si vous oubliez votre mot de passe.',
+    ),
     const SizedBox(height: 12),
     if (_avecParrainage)
       ChampMarque(
@@ -342,7 +500,12 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
         icone: AppIcones.cadeau,
         majuscules: TextCapitalization.characters,
         longueurMax: 20,
-        validator: (v) => (v == null || v.trim().isEmpty || RegExp(r'^[A-Za-z0-9]{3,20}$').hasMatch(v.trim())) ? null : 'Code invalide',
+        validator: (v) =>
+            (v == null ||
+                v.trim().isEmpty ||
+                RegExp(r'^[A-Za-z0-9]{3,20}$').hasMatch(v.trim()))
+            ? null
+            : 'Code invalide',
       )
     else
       Align(
@@ -350,16 +513,51 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
         child: TextButton.icon(
           onPressed: () => setState(() => _avecParrainage = true),
           icon: const Icon(AppIcones.cadeau, size: 20),
-          label: const Text('J’ai un code de parrainage', style: TextStyle(fontWeight: FontWeight.w600)),
-          style: TextButton.styleFrom(foregroundColor: Marque.bleu, padding: EdgeInsets.zero),
+          label: const Text(
+            'J’ai un code de parrainage',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          style: TextButton.styleFrom(
+            foregroundColor: Marque.bleu,
+            padding: EdgeInsets.zero,
+          ),
         ),
       ),
+  ];
+
+  List<Widget> _identifiants() => [
+    ChampMotDePasse(
+      libelle: context.tr('Mot de passe', 'Password'),
+      controller: _motDePasse,
+      nouveau: true,
+      marque: true,
+      aide:
+          'Au moins $motDePasseMin caractères, avec une lettre et un chiffre.',
+      validator: (v) => erreurMotDePasse(v ?? ''),
+    ),
+    ChampMotDePasse(
+      libelle: context.tr('Confirmez le mot de passe', 'Confirm your password'),
+      controller: _confirmation,
+      nouveau: true,
+      marque: true,
+      validator: (v) => v != _motDePasse.text
+          ? 'Les deux mots de passe sont différents.'
+          : null,
+    ),
+  ];
+
+  List<Widget> _consentements(Map<String, DocumentLegal> documents) => [
+    _Encadre(
+      icone: AppIcones.telephone,
+      texte: telephoneLisible(normaliserMobile(_numero.text) ?? _numero.text),
+    ),
+    vGap(AppSpace.l),
     const SizedBox(height: 8),
     for (final type in ['CGU', 'CONFIDENTIALITE'])
       Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Material(
-          color: const Color(0xFFF3F5FA),
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
           borderRadius: BorderRadius.circular(16),
           clipBehavior: Clip.antiAlias,
           child: Padding(
@@ -370,19 +568,30 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
               controlAffinity: ListTileControlAffinity.leading,
               activeColor: Marque.bleu,
               value: _acceptes.contains(type),
-              onChanged: (v) => setState(() => v == true ? _acceptes.add(type) : _acceptes.remove(type)),
+              onChanged: (v) => setState(
+                () => v == true ? _acceptes.add(type) : _acceptes.remove(type),
+              ),
               title: Text(
                 'J’accepte : ${documents[type]!.titre} (v${documents[type]!.version})',
-                style: const TextStyle(fontSize: 14, color: Color(0xFF17243A)),
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
               ),
               subtitle: Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton(
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 40)),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 40),
+                  ),
                   onPressed: () => _lire(documents[type]!),
                   child: const Text(
                     'Lire le texte',
-                    style: TextStyle(color: Marque.bleu, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      color: Marque.bleu,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
@@ -391,10 +600,12 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
         ),
       ),
     const SizedBox(height: 10),
-    AntiRobot(action: 'inscription', controleur: _robot, surJeton: (j) => setState(() => _jeton = j)),
+    AntiRobot(
+      action: 'inscription',
+      controleur: _robot,
+      surJeton: (j) => setState(() => _jeton = j),
+    ),
     const SizedBox(height: 16),
-    ErreurMarque(_erreur),
-    BoutonMarque('Créer mon compte', onPressed: () => _envoyer(documents), occupe: _occupe),
   ];
 }
 
@@ -406,7 +617,10 @@ class _Encadre extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(color: const Color(0xFFEAF7E6), borderRadius: BorderRadius.circular(16)),
+    decoration: BoxDecoration(
+      color: const Color(0xFFEAF7E6),
+      borderRadius: BorderRadius.circular(16),
+    ),
     child: Row(
       children: [
         Icon(icone, color: Marque.vertTexte),
@@ -414,7 +628,10 @@ class _Encadre extends StatelessWidget {
         Expanded(
           child: Text(
             texte,
-            style: const TextStyle(fontWeight: FontWeight.w600, color: Marque.bleuTitre),
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: Theme.of(context).colorScheme.primary,
+            ),
           ),
         ),
       ],

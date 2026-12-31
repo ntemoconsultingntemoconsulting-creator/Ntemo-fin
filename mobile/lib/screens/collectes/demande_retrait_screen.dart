@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
@@ -89,7 +90,7 @@ class _DemandeRetraitScreenState extends State<DemandeRetraitScreen> {
     final m = montantSaisi(_montant.text);
     final commission = m == null ? null : commissionRetrait(m, _c.tauxCommission);
     return AppScrollPage(
-      title: 'Demander un retrait',
+      title: context.tr('Demander un retrait', "Request a withdrawal"),
       // L'erreur juste au-dessus du bouton : toujours visible.
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
         appErreur(_erreur),
@@ -104,7 +105,7 @@ class _DemandeRetraitScreenState extends State<DemandeRetraitScreen> {
         vGap(AppSpace.l),
         SaisieMontant(
           controller: _montant,
-          libelle: 'Montant versé sur votre épargne',
+          libelle: context.tr('Montant versé sur votre épargne', "Amount paid into your savings"),
           semantique: 'Montant versé sur votre épargne, en FCFA',
           montants: const [10000, 25000, 50000, 100000],
           maxi: _maximum,

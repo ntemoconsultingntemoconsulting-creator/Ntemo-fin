@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -29,26 +30,26 @@ class IdentityScreen extends StatelessWidget {
     final f = s.fiche;
     final dernier = s.dernierDossier;
     return AppScrollPage(
-      title: 'Vérification d’identité',
+      title: context.tr('Vérification d’identité', "Identity verification"),
       children: [
         Apparition(child: _niveaux(f.niveauKyc)),
         vGap(AppSpace.l),
         if (f.bloque)
           appCard(
-            const EmptyState(
+            EmptyState(
               icon: AppIcones.bloque,
-              title: 'Compte suspendu',
-              message: 'Votre compte ne permet pas de nouvelle demande. Contactez le support.',
+              title: context.tr('Compte suspendu', "Account suspended"),
+              message: context.tr('Votre compte ne permet pas de nouvelle demande. Contactez le support.', "Your account cannot submit a new application. Please contact support."),
             ),
           )
         else if (s.dossierEnExamen)
           _etatDossier(s.dossiers.firstWhere((d) => d.enExamen))
         else if (f.niveauKyc >= 3)
           appCard(
-            const EmptyState(
+            EmptyState(
               icon: AppIcones.identitePlein,
-              title: 'Identité entièrement vérifiée',
-              message: 'Votre compte est au niveau le plus élevé.',
+              title: context.tr('Identité entièrement vérifiée', "Identity fully verified"),
+              message: context.tr('Votre compte est au niveau le plus élevé.', "Your account is at the highest verification level."),
             ),
           )
         else ...[
@@ -83,7 +84,7 @@ class IdentityScreen extends StatelessWidget {
             children: [
               const Icon(AppIcones.identite, color: Colors.white70, size: 18),
               const SizedBox(width: 6),
-              const Expanded(child: Text('Votre niveau', style: TextStyle(color: Colors.white70, fontSize: 13))),
+              const Spacer(),
               appPill('NIVEAU $niveau', color: Colors.white, background: Colors.white24),
             ],
           ),
@@ -460,7 +461,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
           ..._identite(),
           vGap(AppSpace.l),
           appErreur(_erreur),
-          appButton('Continuer', onPressed: _emfOuverts ? _continuer : null),
+          appButton(context.tr('Continuer', "Continue"), onPressed: _emfOuverts ? _continuer : null),
         ] else ...[
           if (_avecIdentite) ...[
             _etapes(2, 'Étape 2 sur 2 · Votre pièce et vos photos'),

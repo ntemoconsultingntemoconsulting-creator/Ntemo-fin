@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -260,7 +261,7 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
   Widget _aDecider(RetraitCollecte r) => Container(
         padding: const EdgeInsets.all(AppSpace.l),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(22),
           border: Border.all(color: AppColors.blue.withValues(alpha: .35), width: 1.5),
           boxShadow: AppOmbres.carte,
@@ -345,10 +346,10 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
     final c = _c;
     final enCours = c.estTresorier ? c.retraitEnCours : null;
     return AppScrollPage(
-      title: 'Collecte',
+      title: context.tr('Collecte', "Fundraiser"),
       onRefresh: _rafraichir,
       bottom: c.ouverte
-          ? appButton('Contribuer', onPressed: _occupe ? null : () => _ouvrirPourResultat(ContribuerScreen(collecte: c), 'Merci ! Votre contribution est enregistrée.'))
+          ? appButton(context.tr('Contribuer', "Contribute"), onPressed: _occupe ? null : () => _ouvrirPourResultat(ContribuerScreen(collecte: c), 'Merci ! Votre contribution est enregistrée.'))
           : null,
       children: [
         Apparition(child: _situation()),
@@ -360,7 +361,7 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
           ),
         appErreur(_erreur),
         if (c.description != null) ...[
-          Text(c.description!, style: const TextStyle(fontSize: 14, color: AppColors.ink, height: 1.45)),
+          Text(c.description!, style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurface, height: 1.45)),
           vGap(AppSpace.l),
         ],
         for (final r in c.aDecider) ...[_aDecider(r), vGap(AppSpace.m)],
@@ -369,7 +370,7 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
           appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _titreCarte(AppIcones.coffre, 'Gestion de la collecte'),
             vGap(AppSpace.s),
-            infoRow('Disponible', fcfa(c.solde ?? 0)),
+            infoRow(context.tr('Disponible', "Available"), fcfa(c.solde ?? 0)),
             infoRow('Trésorier', c.tresorier),
             infoRow('Validateur', c.validateur),
             infoRow('Commission sur les retraits', pourcentage(c.tauxCommission.toDouble())),
@@ -385,7 +386,7 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
             if (c.peutRetirer) ...[
               vGap(AppSpace.m),
               appButtonContour(
-                'Demander un retrait',
+                context.tr('Demander un retrait', "Request a withdrawal"),
                 icone: AppIcones.retrait,
                 onPressed: _occupe ? null : () => _ouvrirPourResultat(DemandeRetraitScreen(collecte: c), 'Demande envoyée à ${c.validateur}.'),
               ),
@@ -396,14 +397,14 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
             infoRow('Organisée par', c.createurNom),
             infoRow('Vous avez donné', fcfa(c.mesContributions)),
           ])),
-        sectionTitle('Retraits'),
+        sectionTitle(context.tr('Retraits', "Withdrawals")),
         appCard(c.retraits.isEmpty
-            ? const Text('Aucun retrait pour l’instant. Chaque retrait est approuvé par le trésorier et le validateur.',
-                style: TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.4))
+            ? Text('Aucun retrait pour l’instant. Chaque retrait est approuvé par le trésorier et le validateur.',
+                style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.4))
             : Column(children: [for (final (i, r) in c.retraits.indexed) _retrait(r, dernier: i == c.retraits.length - 1)])),
         sectionTitle('Contributions'),
         appCard(c.contributions.isEmpty
-            ? const Text('Aucune contribution pour l’instant.', style: TextStyle(fontSize: 12.5, color: AppColors.muted))
+            ? Text('Aucune contribution pour l’instant.', style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant))
             : Column(children: [for (final x in c.contributions) _contribution(x)])),
         if (c.peutCloturer) ...[
           vGap(AppSpace.m),

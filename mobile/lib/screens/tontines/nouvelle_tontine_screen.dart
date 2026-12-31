@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -79,7 +80,7 @@ class _NouvelleTontineScreenState extends State<NouvelleTontineScreen> {
     final cotisation = montantSaisi(_cotisation.text);
     final valide = cotisation != null && cotisation >= 500 && cotisation <= 1000000;
     return AppScrollPage(
-      title: 'Nouvelle tontine',
+      title: context.tr('Nouvelle tontine', "New tontine"),
       // L'erreur juste au-dessus du bouton : toujours visible.
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
         appErreur(_erreur),
@@ -138,7 +139,7 @@ class _NouvelleTontineScreenState extends State<NouvelleTontineScreen> {
               appLabel('Nombre de membres (vous compris)'),
               Container(
                 padding: const EdgeInsets.all(AppSpace.xs),
-                decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(18)),
+                decoration: BoxDecoration(color: Theme.of(context).scaffoldBackgroundColor, borderRadius: BorderRadius.circular(18)),
                 child: Row(children: [
                   _BoutonRond(
                     icone: AppIcones.retirer,
@@ -208,7 +209,7 @@ class _BoutonRond extends StatelessWidget {
         tooltip: libelle,
         onPressed: onPressed,
         style: IconButton.styleFrom(
-          backgroundColor: Colors.white,
+          backgroundColor: Theme.of(context).colorScheme.surface,
           foregroundColor: AppColors.blue,
           disabledBackgroundColor: Colors.white.withValues(alpha: .6),
           fixedSize: const Size(46, 46),

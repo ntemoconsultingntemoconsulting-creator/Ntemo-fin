@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
@@ -124,17 +125,17 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
     final session = SessionClient.of(context);
     final argent = ArgentPortee.of(context);
     final c = argent.compte;
-    final titre = _depot ? 'Déposer' : 'Retirer';
+    final titre = _depot ? context.tr('Déposer', "Deposit") : context.tr('Retirer', "Withdraw");
 
     if (session.fiche.niveauKyc < 2 || (c != null && !c.ouvert)) {
       return AppScrollPage(title: titre, children: [
-        appCard(const EmptyState(
+        appCard(EmptyState(
           icon: AppIcones.identite,
-          title: 'Compte pas encore ouvert',
-          message: 'Votre compte d’épargne sera ouvert dès que votre établissement aura vérifié votre identité.',
+          title: context.tr('Compte pas encore ouvert', "Account not open yet"),
+          message: context.tr('Votre compte d’épargne sera ouvert dès que votre établissement aura vérifié votre identité.', "Your savings account will open once your institution verifies your identity."),
         )),
         vGap(12),
-        appButton('Vérifier mon identité',
+        appButton(context.tr('Vérifier mon identité', "Verify my identity"),
             onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const IdentityScreen()))),
       ]);
     }
@@ -152,7 +153,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
       return AppScrollPage(title: titre, children: [
         appCard(EmptyState(
           icon: AppIcones.horloge,
-          title: c.operateur == null ? 'Mobile money indisponible' : 'Bientôt disponible',
+          title: c.operateur == null ? 'Mobile money indisponible' : context.tr('Bientôt disponible', "Coming soon"),
           message: c.operateur == null
               ? 'Votre numéro n’est pas un numéro MTN ou Airtel du Congo.'
               : 'Les dépôts et retraits mobile money ouvrent bientôt. En attendant, vous pouvez déposer en espèces à votre agence.',

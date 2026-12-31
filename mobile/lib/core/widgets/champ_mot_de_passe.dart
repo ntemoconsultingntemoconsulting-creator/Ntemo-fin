@@ -66,7 +66,7 @@ class _ChampMotDePasseState extends State<ChampMotDePasse> {
         LibelleMarque(widget.libelle),
         Stack(
           children: [
-            _champ(decorationMarque(icone: AppIcones.cadenas, suffixe: const SizedBox(width: 48))),
+            _champ(decorationMarque(context, icone: AppIcones.cadenas, suffixe: const SizedBox(width: 48))),
             Positioned(right: 4, top: 4, child: _oeil()),
           ],
         ),

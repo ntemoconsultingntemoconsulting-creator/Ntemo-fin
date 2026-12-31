@@ -4,21 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'marque.dart';
+import 'app_widgets.dart' show vGap;
 import '../app_icones.dart';
+import '../app_theme.dart';
+import '../preferences_app.dart';
 
-/// Les écrans de connexion et d'inscription, dans le style des pages d'accueil : fond blanc, courbes
-/// bleu et vert en haut, titre bleu avec un mot en vert, champs arrondis, boutons « pilule ».
+const _rouge = AppColors.rouge;
 
-const _encre = Color(0xFF17243A);
-const _fondChamp = Color(0xFFF3F5FA);
-const _rouge = Color(0xFFB3261E);
-
-/// Page de formulaire : retour, titre (avec [motCle] en vert), sous-titre, puis le contenu qui défile.
-/// Avec [icone], la page s'ouvre sur un en-tête bleu en courbe (connexion, création du compte) ;
-/// le titre est alors centré sous l'en-tête.
+/// Structure commune des formulaires de connexion, d’inscription et de récupération.
 class PageMarque extends StatelessWidget {
   final String titre;
-  final String motCle;
   final String? sousTitre;
   final VoidCallback? onRetour;
 
@@ -32,12 +27,11 @@ class PageMarque extends StatelessWidget {
   /// Défilement de la page (remis en haut à chaque étape).
   final ScrollController? defilement;
 
-  /// Icône de l'en-tête en courbe ; null : pas d'en-tête, courbes discrètes dans le coin.
+  /// Icône du formulaire, affichée au-dessus du titre.
   final IconData? icone;
   const PageMarque({
     super.key,
     required this.titre,
-    this.motCle = '',
     this.sousTitre,
     this.onRetour,
     this.action,
@@ -47,211 +41,95 @@ class PageMarque extends StatelessWidget {
     this.icone,
   });
 
-  Widget _titre(TextAlign alignement) => Text.rich(
-    TextSpan(
-      children: [
-        TextSpan(text: titre),
-        if (motCle.isNotEmpty)
-          TextSpan(
-            text: motCle,
-            style: const TextStyle(color: Marque.vertTexte),
-          ),
-      ],
-    ),
-    textAlign: alignement,
-    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Marque.bleuTitre, height: 1.15, letterSpacing: -0.4),
-  );
-
-  List<Widget> _suite(TextAlign alignement) => [
-    _titre(alignement),
-    if (sousTitre != null) ...[
-      const SizedBox(height: 8),
+  List<Widget> _suite(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    return [
       Text(
-        sousTitre!,
-        textAlign: alignement,
-        style: const TextStyle(fontSize: 15, color: Marque.texte, height: 1.4),
+        titre,
+        textAlign: TextAlign.center,
+        style: AppTexte.titreEcran.copyWith(fontSize: 28, color: palette.onSurface),
       ),
-    ],
-    if (entete != null) ...[const SizedBox(height: 18), entete!],
-    const SizedBox(height: 24),
-    ...enfants,
-  ];
+      if (sousTitre != null) ...[
+        vGap(AppSpace.s),
+        Text(
+          sousTitre!,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 14, height: 1.45, color: palette.onSurfaceVariant),
+        ),
+      ],
+      if (entete != null) ...[vGap(AppSpace.m), entete!],
+      vGap(AppSpace.xl),
+      ...enfants,
+    ];
+  }
 
   @override
-  Widget build(BuildContext context) => icone == null ? _simple() : _avecEnTete(context);
-
-  Widget _simple() => Scaffold(
-    backgroundColor: Marque.fond,
-    body: Stack(
-      children: [
-        const Positioned.fill(child: CourbesMarque(basDroite: false)),
-        SafeArea(
-          child: ListView(
-            controller: defilement,
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
-            children: [
-              SizedBox(
-                height: 48,
-                child: Row(
-                  children: [
-                    if (onRetour != null) BoutonRetour(onPressed: onRetour!),
-                    const Spacer(),
-                    ?action,
-                  ],
-                ),
-              ),
-              const SizedBox(height: 28),
-              ..._suite(TextAlign.start),
-            ],
+  Widget build(BuildContext context) => AnnotatedRegion(
+    value: Theme.of(context).brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+    child: Scaffold(
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: ListView(
+              controller: defilement,
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+              children: [
+                if (onRetour != null || action != null)
+                  Row(
+                    children: [
+                      if (onRetour != null) BoutonRetour(onPressed: onRetour!),
+                      const Spacer(),
+                      ?action,
+                    ],
+                  ),
+                if (icone != null) ...[
+                  vGap(AppSpace.l),
+                  Center(child: EmblemeAcces(icone: icone!)),
+                  vGap(AppSpace.l),
+                ] else
+                  vGap(AppSpace.l),
+                ..._suite(context),
+              ],
+            ),
           ),
         ),
-      ],
+      ),
     ),
   );
-
-  Widget _avecEnTete(BuildContext context) {
-    final haut = MediaQuery.paddingOf(context).top;
-    final hauteur = (MediaQuery.sizeOf(context).height * 0.27).clamp(170.0, 230.0) + haut;
-    return AnnotatedRegion(
-      // Icônes de la barre d'état en blanc, sur le bleu de l'en-tête.
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
-      ),
-      child: Scaffold(
-        backgroundColor: Marque.fond,
-        body: ListView(
-          controller: defilement,
-          padding: EdgeInsets.only(bottom: 28 + MediaQuery.paddingOf(context).bottom),
-          children: [
-            EnTeteCourbe(
-              hauteur: hauteur,
-              icone: icone!,
-              gauche: onRetour == null ? null : BoutonRetour(onPressed: onRetour, surFonce: true),
-              droite: action == null
-                  ? null
-                  : TextButtonTheme(
-                      data: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: Colors.white)),
-                      child: action!,
-                    ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                // Colonne étirée : le titre et le sous-titre, centrés, prennent toute la largeur.
-                children: _suite(TextAlign.center),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
-/// En-tête bleu en dégradé, au bord inférieur en vague soulignée de vert, avec une icône au centre
-/// dans un médaillon translucide. Décor : cercles légers, dans l'esprit des courbes de l'accueil.
-class EnTeteCourbe extends StatelessWidget {
-  final double hauteur;
+/// Icône de repère utilisée dans les écrans d’accès et de confirmation.
+class EmblemeAcces extends StatelessWidget {
   final IconData icone;
-  final Widget? gauche;
-  final Widget? droite;
-  const EnTeteCourbe({super.key, required this.hauteur, required this.icone, this.gauche, this.droite});
+  const EmblemeAcces({super.key, required this.icone});
 
   @override
   Widget build(BuildContext context) {
-    final haut = MediaQuery.paddingOf(context).top;
-    return SizedBox(
-      height: hauteur,
-      child: Stack(
-        children: [
-          Positioned.fill(child: CustomPaint(painter: const _PeintreEnTete())),
-          // Médaillon au centre de la partie bleue.
-          Positioned(
-            left: 0,
-            right: 0,
-            top: haut + (hauteur - haut) * 0.18,
-            child: Center(
-              child: ExcludeSemantics(
-                child: Container(
-                  width: 76,
-                  height: 76,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withValues(alpha: 0.16),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.35), width: 1.5),
-                  ),
-                  child: Icon(icone, color: Colors.white, size: 36),
-                ),
-              ),
-            ),
+    final palette = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: Container(
+        width: 64,
+        height: 64,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: palette.primaryContainer,
+          border: Border.all(color: palette.outlineVariant),
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(15),
           ),
-          Positioned(
-            left: 16,
-            right: 16,
-            top: haut + 8,
-            child: Row(children: [?gauche, const Spacer(), ?droite]),
-          ),
-        ],
+          child: Icon(icone, color: palette.primary, size: 27),
+        ),
       ),
     );
   }
-}
-
-class _PeintreEnTete extends CustomPainter {
-  const _PeintreEnTete();
-
-  /// Bord inférieur en vague : plus bas à gauche, remonte vers la droite.
-  Path _vague(Size s, double decalage) => Path()
-    ..moveTo(0, s.height * 0.84 + decalage)
-    ..cubicTo(s.width * 0.30, s.height * 1.02 + decalage, s.width * 0.62, s.height * 0.70 + decalage, s.width, s.height * 0.80 + decalage);
-
-  @override
-  void paint(Canvas canvas, Size s) {
-    final forme = Path()
-      ..moveTo(0, 0)
-      ..lineTo(s.width, 0)
-      ..lineTo(s.width, s.height * 0.80)
-      ..cubicTo(s.width * 0.62, s.height * 0.70, s.width * 0.30, s.height * 1.02, 0, s.height * 0.84)
-      ..close();
-    final rect = Offset.zero & s;
-    canvas.save();
-    canvas.clipPath(forme);
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Marque.bleuTitre, Marque.bleu, Color(0xFF1C6FE0)],
-          stops: [0, 0.55, 1],
-        ).createShader(rect),
-    );
-    // Cercles décoratifs, très légers.
-    final cercle = Paint()
-      ..color = Colors.white.withValues(alpha: 0.07)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 18;
-    canvas.drawCircle(Offset(s.width * 0.92, s.height * 0.12), s.width * 0.22, cercle);
-    canvas.drawCircle(Offset(s.width * 0.06, s.height * 0.70), s.width * 0.14, cercle..strokeWidth = 10);
-    canvas.drawCircle(Offset(s.width * 0.80, s.height * 0.62), 5, Paint()..color = Marque.vert.withValues(alpha: 0.9));
-    canvas.drawCircle(Offset(s.width * 0.30, s.height * 0.58), 3.5, Paint()..color = Colors.white.withValues(alpha: 0.5));
-    canvas.restore();
-    // Liseré vert qui suit la vague, juste dessous.
-    canvas.drawPath(
-      _vague(s, 7),
-      Paint()
-        ..color = Marque.vert
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.5
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// Bouton retour rond, discret. [surFonce] : sur l'en-tête bleu (blanc translucide).
@@ -261,38 +139,39 @@ class BoutonRetour extends StatelessWidget {
   const BoutonRetour({super.key, required this.onPressed, this.surFonce = false});
   @override
   Widget build(BuildContext context) => IconButton(
-    tooltip: 'Retour',
+    tooltip: context.tr('Retour', 'Back'),
     onPressed: onPressed,
     style: IconButton.styleFrom(
-      backgroundColor: surFonce ? Colors.white.withValues(alpha: 0.18) : Colors.white,
-      side: BorderSide(color: surFonce ? Colors.white.withValues(alpha: 0.35) : const Color(0xFFE3E7EF)),
+      backgroundColor: surFonce ? Colors.white.withValues(alpha: 0.18) : Theme.of(context).colorScheme.surface,
+      side: BorderSide(color: surFonce ? Colors.white.withValues(alpha: 0.35) : Theme.of(context).colorScheme.outlineVariant),
       fixedSize: const Size(44, 44),
     ),
-    icon: Icon(AppIcones.retour, color: surFonce ? Colors.white : Marque.bleuTitre, size: 22),
+    icon: Icon(AppIcones.retour, color: surFonce ? Colors.white : Theme.of(context).colorScheme.onSurface, size: 22),
   );
 }
 
 /// Apparence des champs : fond gris très clair, coins arrondis, bord bleu quand le champ est actif.
-InputDecoration decorationMarque({String? indication, IconData? icone, Widget? suffixe}) {
+InputDecoration decorationMarque(BuildContext context, {String? indication, IconData? icone, Widget? suffixe}) {
   OutlineInputBorder bord(Color couleur, [double epaisseur = 1.6]) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(16),
     borderSide: couleur == Colors.transparent ? BorderSide.none : BorderSide(color: couleur, width: epaisseur),
   );
+  final palette = Theme.of(context).colorScheme;
   return InputDecoration(
     hintText: indication,
-    hintStyle: const TextStyle(color: Color(0xFF9AA3B2)),
+    hintStyle: TextStyle(color: palette.onSurfaceVariant),
     counterText: '',
     filled: true,
-    fillColor: _fondChamp,
-    prefixIcon: icone == null ? null : Icon(icone, color: Marque.texte, size: 21),
+    fillColor: palette.surfaceContainerLow,
+    prefixIcon: icone == null ? null : Icon(icone, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 21),
     suffixIcon: suffixe,
     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
-    border: bord(Colors.transparent),
-    enabledBorder: bord(Colors.transparent),
-    focusedBorder: bord(Marque.bleu),
-    errorBorder: bord(_rouge, 1.2),
-    focusedErrorBorder: bord(_rouge),
-    errorStyle: const TextStyle(fontSize: 12, color: _rouge),
+    border: bord(palette.outlineVariant, 1),
+    enabledBorder: bord(palette.outlineVariant, 1),
+    focusedBorder: bord(palette.primary),
+    errorBorder: bord(palette.error, 1.2),
+    focusedErrorBorder: bord(palette.error),
+    errorStyle: TextStyle(fontSize: 12, color: palette.error),
   );
 }
 
@@ -307,7 +186,7 @@ class ChampTouche extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     button: true,
     child: Material(
-      color: _fondChamp,
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -316,12 +195,12 @@ class ChampTouche extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
           child: Row(
             children: [
-              Icon(icone, color: Marque.texte, size: 21),
+              Icon(icone, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 21),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(texte, style: TextStyle(fontSize: 16, color: vide ? const Color(0xFF9AA3B2) : _encre)),
+                child: Text(texte, style: TextStyle(fontSize: 16, color: vide ? const Color(0xFF9AA3B2) : Theme.of(context).colorScheme.onSurface)),
               ),
-              const Icon(AppIcones.calendrier, color: Marque.bleu, size: 21),
+              Icon(AppIcones.calendrier, color: Theme.of(context).colorScheme.primary, size: 21),
             ],
           ),
         ),
@@ -339,7 +218,7 @@ class LibelleMarque extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 8),
     child: Text(
       texte,
-      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _encre),
+      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface),
     ),
   );
 }
@@ -389,8 +268,8 @@ class ChampMarque extends StatelessWidget {
                 validator: validator,
                 maxLength: longueurMax,
                 autofillHints: autofillHints,
-                style: const TextStyle(fontSize: 16, color: _encre),
-                decoration: decorationMarque(indication: indication, icone: icone),
+                style: TextStyle(fontSize: 16, color: Theme.of(context).colorScheme.onSurface),
+                decoration: decorationMarque(context, indication: indication, icone: icone),
               ),
             ],
           ),
@@ -408,7 +287,7 @@ class AideMarque extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 6, left: 4),
-    child: Text(texte, style: const TextStyle(fontSize: 12.5, color: Marque.texte, height: 1.35)),
+    child: Text(texte, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.35)),
   );
 }
 
@@ -426,7 +305,7 @@ class InfoMarque extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.fromLTRB(20, 26, 20, 22),
     decoration: BoxDecoration(
-      color: const Color(0xFFF5F8FF),
+      color: Theme.of(context).colorScheme.primaryContainer,
       borderRadius: BorderRadius.circular(22),
       border: Border.all(color: const Color(0xFFDCE5F7)),
     ),
@@ -443,19 +322,19 @@ class InfoMarque extends StatelessWidget {
               colors: [Marque.bleu.withValues(alpha: 0.14), Marque.vert.withValues(alpha: 0.16)],
             ),
           ),
-          child: Icon(icone, color: Marque.bleu, size: 30),
+          child: Icon(icone, color: Theme.of(context).colorScheme.primary, size: 30),
         ),
         const SizedBox(height: 16),
         Text(
           titre,
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Marque.bleuTitre),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface),
         ),
         const SizedBox(height: 8),
         Text(
           texte,
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 14, color: Marque.texte, height: 1.45),
+          style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.45),
         ),
         if (action != null) ...[const SizedBox(height: 20), action!],
       ],
@@ -473,28 +352,16 @@ class BoutonMarque extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
-    height: 56,
     child: FilledButton(
       onPressed: occupe ? null : onPressed,
       style: FilledButton.styleFrom(
-        backgroundColor: Marque.bleu,
+        backgroundColor: AppColors.navy,
         foregroundColor: Colors.white,
-        disabledBackgroundColor: Marque.bleu.withValues(alpha: 0.55),
-        disabledForegroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        minimumSize: const Size(0, 52),
       ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Text(libelle, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-          Align(
-            alignment: Alignment.centerRight,
-            child: occupe
-                ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                : const Icon(AppIcones.continuer, size: 24),
-          ),
-        ],
-      ),
+      child: occupe
+          ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+          : Text(libelle, textAlign: TextAlign.center),
     ),
   );
 }
@@ -510,22 +377,22 @@ class BoutonGoogle extends StatelessWidget {
     height: 56,
     child: OutlinedButton(
       style: OutlinedButton.styleFrom(
-        foregroundColor: _encre,
-        backgroundColor: Colors.white,
-        side: const BorderSide(color: Color(0xFFD5DBE6)),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppSpace.l)),
       ),
       onPressed: onPressed,
-      child: const Row(
+      child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _LogoGoogle(),
-          SizedBox(width: 12),
+          const _LogoGoogle(),
+          const SizedBox(width: 12),
           Flexible(
             child: Text(
-              'Continuer avec Google',
+              context.tr('Continuer avec Google', 'Continue with Google'),
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -595,7 +462,7 @@ class SeparateurMarque extends StatelessWidget {
         const Expanded(child: Divider(color: Color(0xFFE3E7EF))),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Text(texte, style: const TextStyle(color: Marque.texte, fontSize: 13)),
+          child: Text(texte, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
         ),
         const Expanded(child: Divider(color: Color(0xFFE3E7EF))),
       ],
@@ -619,11 +486,11 @@ class LienMarque extends StatelessWidget {
           children: [
             TextSpan(
               text: '$question ',
-              style: const TextStyle(color: Marque.texte, fontWeight: FontWeight.w400),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w400),
             ),
             TextSpan(
               text: action,
-              style: const TextStyle(color: Marque.bleu, fontWeight: FontWeight.w700),
+              style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700),
             ),
           ],
         ),
@@ -646,13 +513,13 @@ class EtapesMarque extends StatelessWidget {
         TextSpan(
           children: [
             TextSpan(
-              text: 'Étape ${etape + 1} sur ${noms.length}',
-              style: const TextStyle(color: Marque.bleu, fontWeight: FontWeight.w700),
+              text: context.tr('Étape ${etape + 1} sur ${noms.length}', 'Step ${etape + 1} of ${noms.length}'),
+              style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700),
             ),
             TextSpan(text: ' · ${noms[etape]}'),
           ],
         ),
-        style: const TextStyle(fontSize: 13.5, color: Marque.texte),
+        style: TextStyle(fontSize: 13.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
       const SizedBox(height: 10),
       ExcludeSemantics(
@@ -665,7 +532,7 @@ class EtapesMarque extends StatelessWidget {
                   height: 6,
                   margin: EdgeInsets.only(right: i < noms.length - 1 ? 6 : 0),
                   decoration: BoxDecoration(
-                    color: i < etape ? Marque.vert : (i == etape ? Marque.bleu : const Color(0xFFE3E7EF)),
+                    color: i < etape ? Theme.of(context).colorScheme.secondary : (i == etape ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.outlineVariant),
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),

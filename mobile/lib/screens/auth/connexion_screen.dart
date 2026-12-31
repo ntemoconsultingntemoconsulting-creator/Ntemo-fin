@@ -1,10 +1,10 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/anti_robot.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/champ_mot_de_passe.dart';
 import '../../core/widgets/formulaire_marque.dart';
-import '../../core/widgets/marque.dart';
 import '../../services/client_service.dart';
 import '../../services/environnement.dart';
 import '../../services/regles.dart';
@@ -87,10 +87,9 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
   @override
   Widget build(BuildContext context) => AutofillGroup(
     child: PageMarque(
-      icone: AppIcones.debloque,
-      titre: 'Connexion à votre ',
-      motCle: 'compte',
-      sousTitre: 'Avec votre numéro et votre mot de passe, ou avec votre compte Google.',
+      icone: AppIcones.connexion,
+      titre: context.tr('Connexion', 'Sign in'),
+      sousTitre: context.tr('Accédez à votre compte NTÊMO FIN.', 'Access your NTÊMO FIN account.'),
       onRetour: widget.onRetour == null || _occupe ? null : widget.onRetour,
       enfants: [
         if (modeEmulateurs) ...[
@@ -101,7 +100,7 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
           const SizedBox(height: 18),
         ],
         ChampMarque(
-          'Votre numéro de téléphone',
+          context.tr('Votre numéro de téléphone', "Your phone number"),
           key: const Key('champ-telephone'),
           controller: _numero,
           indication: '06 123 45 67',
@@ -109,14 +108,14 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
           type: TextInputType.phone,
           autofillHints: const [AutofillHints.telephoneNumber],
         ),
-        ChampMotDePasse(libelle: 'Mot de passe', controller: _motDePasse, marque: true),
+        ChampMotDePasse(libelle: context.tr('Mot de passe', "Password"), controller: _motDePasse, marque: true),
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
             onPressed: _occupe ? null : widget.onMotDePasseOublie,
-            child: const Text(
-              'Mot de passe oublié ?',
-              style: TextStyle(color: Marque.bleu, fontWeight: FontWeight.w600),
+            child: Text(
+              context.tr('Mot de passe oublié ?', "Forgot password?"),
+              style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600),
             ),
           ),
         ),
@@ -124,12 +123,12 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
         AntiRobot(action: 'connexion', controleur: _robot, surJeton: (j) => setState(() => _jeton = j)),
         const SizedBox(height: 16),
         ErreurMarque(_erreur),
-        BoutonMarque('Se connecter', onPressed: _connecter, occupe: _occupe),
-        const SeparateurMarque('ou'),
+        BoutonMarque(context.tr('Se connecter', "Sign in"), onPressed: _connecter, occupe: _occupe),
+        SeparateurMarque(context.tr('ou', 'or')),
         BoutonGoogle(onPressed: _occupe ? null : _google),
         const SizedBox(height: 16),
         if (widget.onCreerCompte != null)
-          LienMarque(question: 'Pas encore de compte ?', action: 'Créer mon compte', onPressed: _occupe ? null : widget.onCreerCompte),
+          LienMarque(question: context.tr('Pas encore de compte ?', "New here?"), action: context.tr('Créer mon compte', "Create an account"), onPressed: _occupe ? null : widget.onCreerCompte),
       ],
     ),
   );

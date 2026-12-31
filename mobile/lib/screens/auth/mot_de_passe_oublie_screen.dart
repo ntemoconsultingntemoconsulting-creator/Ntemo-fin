@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/anti_robot.dart';
@@ -87,8 +88,7 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
   @override
   Widget build(BuildContext context) => PageMarque(
     icone: AppIcones.cle,
-    titre: 'Mot de passe ',
-    motCle: 'oublié',
+    titre: context.tr('Mot de passe oublié', 'Forgot your password'),
     sousTitre:
         'Confirmez votre identité pour choisir un nouveau mot de passe. Si vous vous êtes inscrit avec Google, '
         'revenez en arrière et touchez « Continuer avec Google ».',
@@ -100,14 +100,14 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ChampMarque(
-              'Votre numéro de téléphone',
+              context.tr('Votre numéro de téléphone', "Your phone number"),
               controller: _numero,
               indication: '06 123 45 67',
               icone: AppIcones.telephone,
               type: TextInputType.phone,
               validator: (v) => normaliserMobile(v ?? '') == null ? 'Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).' : null,
             ),
-            const LibelleMarque('Date de naissance'),
+            LibelleMarque(context.tr('Date de naissance', "Date of birth")),
             ChampTouche(
               icone: AppIcones.anniversaire,
               texte: _naissance == null ? 'Choisir la date' : jourLisible(_naissance!),
@@ -124,7 +124,7 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
               aide: 'Seulement si votre établissement a déjà vérifié votre identité : le numéro de la pièce envoyée.',
             ),
             ChampMotDePasse(
-              libelle: 'Nouveau mot de passe',
+              libelle: context.tr('Nouveau mot de passe', "New password"),
               controller: _motDePasse,
               nouveau: true,
               marque: true,
@@ -132,7 +132,7 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
               validator: (v) => erreurMotDePasse(v ?? ''),
             ),
             ChampMotDePasse(
-              libelle: 'Confirmez le mot de passe',
+              libelle: context.tr('Confirmez le mot de passe', "Confirm your password"),
               controller: _confirmation,
               nouveau: true,
               marque: true,
@@ -142,7 +142,7 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
             AntiRobot(action: 'mot_de_passe_oublie', controleur: _robot, surJeton: (j) => setState(() => _jeton = j)),
             const SizedBox(height: 16),
             ErreurMarque(_erreur),
-            BoutonMarque('Changer mon mot de passe', onPressed: _envoyer, occupe: _occupe),
+            BoutonMarque(context.tr('Changer mon mot de passe', "Change my password"), onPressed: _envoyer, occupe: _occupe),
             const SizedBox(height: 14),
             const Text(
               'Après 5 erreurs, rendez-vous dans votre agence avec votre pièce d’identité.',

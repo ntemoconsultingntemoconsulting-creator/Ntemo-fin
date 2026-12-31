@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/preferences_app.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../models/argent.dart';
 import '../../services/regles.dart';
@@ -16,11 +17,17 @@ class LigneOperation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final credit = op.effet > 0;
+    final palette = Theme.of(context).colorScheme;
+    final libelle = switch (op.type) {
+      'DEPOT_MM' => context.tr(op.libelle, 'Mobile Money deposit'),
+      'RETRAIT_MM' => context.tr(op.libelle, 'Mobile Money withdrawal'),
+      _ => op.libelle,
+    };
     final (icone, couleur, fond) = apparenceOperation(op.type);
     final sousTitre = [
       heureSeule ? heureCourte(op.date) : dateHeureCourte(op.date),
       if (op.operateur != null) libellesOperateur[op.operateur] ?? op.operateur!,
-      if (op.frais > 0 && !op.echouee) 'frais\u00a0${fcfa(op.frais)}',
+      if (op.frais > 0 && !op.echouee) '${context.tr('frais', 'fee')}\u00a0${fcfa(op.frais)}',
     ].join(' · ');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -34,20 +41,20 @@ class LigneOperation extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(op.libelle, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.ink)),
+            Text(libelle, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface)),
             vGap(2),
-            Text(sousTitre, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-            if (op.enCours) ...[vGap(4), appPill('EN COURS', color: AppColors.blue)],
+            Text(sousTitre, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            if (op.enCours) ...[vGap(4), appPill(context.tr('EN COURS', 'PENDING'), color: palette.primary)],
             if (op.echouee) ...[
               vGap(4),
-              appPill('ÉCHOUÉ', color: const Color(0xFFB3261E)),
+              appPill(context.tr('ÉCHOUÉ', 'FAILED'), color: palette.error),
               if (op.motif != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 3),
-                  child: Text(op.motif!, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                  child: Text(op.motif!, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 ),
               if (op.effet < 0)
-                const Text('Le montant vous a été restitué.', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+                Text(context.tr('Le montant vous a été restitué.', 'The amount was returned to you.'), style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ],
           ]),
         ),
@@ -58,7 +65,7 @@ class LigneOperation extends StatelessWidget {
             fontSize: 14,
             fontWeight: FontWeight.w800,
             fontFeatures: const [FontFeature.tabularFigures()],
-            color: op.echouee ? AppColors.muted : (credit ? AppColors.green : AppColors.ink),
+            color: op.echouee ? Theme.of(context).colorScheme.onSurfaceVariant : (credit ? palette.secondary : palette.onSurface),
             decoration: op.echouee ? TextDecoration.lineThrough : null,
           ),
         ),
@@ -69,15 +76,18 @@ class LigneOperation extends StatelessWidget {
 
 /// Familles d'opérations, pour les couleurs et les filtres de l'historique.
 enum FamilleOperation {
-  depot('Dépôts'),
-  retrait('Retraits'),
-  tontine('Tontines'),
-  coffre('Coffres'),
-  collecte('Collectes'),
-  autre('Autres');
+  depot('Dépôts', 'Deposits'),
+  retrait('Retraits', 'Withdrawals'),
+  tontine('Tontines', 'Tontines'),
+  coffre('Coffres', 'Vaults'),
+  collecte('Collectes', 'Fundraisers'),
+  autre('Autres', 'Other');
 
-  final String libelle;
-  const FamilleOperation(this.libelle);
+  final String _fr;
+  final String _en;
+  const FamilleOperation(this._fr, this._en);
+
+  String libelle(BuildContext context) => context.tr(_fr, _en);
 }
 
 FamilleOperation familleOperation(String type) {

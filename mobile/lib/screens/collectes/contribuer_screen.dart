@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -164,24 +165,24 @@ class _ContribuerScreenState extends State<ContribuerScreen> {
     final avecCode = widget.collecte == null;
     final pret = !avecCode || (a != null && a.ouverte);
     return AppScrollPage(
-      title: 'Contribuer',
+      title: context.tr('Contribuer', "Contribute"),
       // L'erreur juste au-dessus du bouton : toujours visible.
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
         appErreur(_erreur),
         if (!avecCode || a != null) ...[
-          if (pret) appButton(_occupe ? 'Envoi…' : 'Contribuer', onPressed: _occupe ? null : _contribuer),
+          if (pret) appButton(_occupe ? 'Envoi…' : context.tr('Contribuer', "Contribute"), onPressed: _occupe ? null : _contribuer),
         ] else
           appButton(_occupe ? 'Recherche…' : 'Voir la collecte', onPressed: _occupe ? null : _chercher),
       ]),
       children: [
         if (avecCode) ...[
           appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Row(children: [
+            Row(children: [
               TuileIcone(icone: AppIcones.cle, taille: 38),
               SizedBox(width: AppSpace.m),
               Expanded(
                 child: Text('Le code reçu de la personne qui organise la collecte.',
-                    style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.4)),
+                    style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.4)),
               ),
             ]),
             vGap(AppSpace.l),
@@ -197,7 +198,7 @@ class _ContribuerScreenState extends State<ContribuerScreen> {
                     TextInputFormatter.withFunction((_, v) => v.copyWith(text: v.text.toUpperCase())),
                   ],
                   decoration: appInputDecoration('Ex. : K7MP2QXA'),
-                  style: const TextStyle(fontSize: 20, letterSpacing: 4, fontWeight: FontWeight.w800, color: AppColors.navy),
+                  style: TextStyle(fontSize: 20, letterSpacing: 4, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary),
                   onChanged: (_) {
                     if (_apercu != null) setState(() => _apercu = null);
                   },
@@ -215,8 +216,8 @@ class _ContribuerScreenState extends State<ContribuerScreen> {
             const SizedBox(width: AppSpace.m),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Pour la collecte', style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
-                Text(widget.collecte!.titre, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                Text('Pour la collecte', style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                Text(widget.collecte!.titre, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface)),
               ]),
             ),
           ])),

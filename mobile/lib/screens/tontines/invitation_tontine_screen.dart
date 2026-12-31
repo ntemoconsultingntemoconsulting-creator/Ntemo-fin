@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
@@ -107,8 +108,8 @@ class _InvitationTontineScreenState extends State<InvitationTontineScreen> {
         Apparition(rang: 2, child: ReglementTontine(apercu: a)),
         vGap(AppSpace.m),
         if (complete)
-          const Text('Cette tontine est complète : il n’y a plus de place.',
-              style: TextStyle(fontSize: 13, color: AppColors.rouge, fontWeight: FontWeight.w700))
+          Text('Cette tontine est complète : il n’y a plus de place.',
+              style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w700))
         else ...[
           AccordReglement(valeur: _accepte, onChanged: (v) => setState(() => _accepte = v)),
           vGap(AppSpace.s),
@@ -151,14 +152,14 @@ class CarteInvitation extends StatelessWidget {
                 ]),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppColors.ink, fontSize: 14.5, height: 1.3),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14.5, height: 1.3),
               ),
               vGap(AppSpace.xs),
-              Text(detail, style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+              Text(detail, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ]),
           ),
           const SizedBox(width: AppSpace.s),
-          appPill('Voir', color: AppColors.blue),
+          appPill(context.tr('Voir', "View"), color: AppColors.blue),
         ]),
       ),
     );

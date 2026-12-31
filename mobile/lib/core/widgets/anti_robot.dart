@@ -2,7 +2,6 @@ import 'package:cloudflare_turnstile/cloudflare_turnstile.dart';
 import 'package:flutter/material.dart';
 
 import '../../services/environnement.dart';
-import '../app_theme.dart';
 
 /// Clé publique (« Site Key ») du widget Turnstile du projet. Elle n'a rien de secret : elle figure
 /// dans toute page qui affiche la case. La clé secrète, elle, reste sur le serveur (TURNSTILE_SECRET).
@@ -111,8 +110,8 @@ class _AntiRobotState extends State<AntiRobot> {
         Text(_erreur!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFB3261E), fontSize: 12)),
         TextButton(onPressed: _relancer, child: const Text('Recommencer la vérification')),
       ],
-      const Text('Cette vérification protège votre compte contre les robots.',
-          textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: 10)),
+      Text('Cette vérification protège votre compte contre les robots.',
+          textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10)),
     ]);
   }
 }

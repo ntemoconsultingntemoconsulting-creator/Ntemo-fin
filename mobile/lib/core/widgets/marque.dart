@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../app_theme.dart';
+
 /// Identité visuelle des écrans d'accueil (maquettes du 09/12/2026) : bleu et vert du logo.
 class Marque {
-  static const bleu = Color(0xFF1554C0);
-  static const bleuTitre = Color(0xFF003DA5);
+  static const bleu = AppColors.blue;
+  static const bleuTitre = AppColors.navy;
   static const vert = Color(0xFF2BB30B);
 
   /// Vert assez foncé pour un mot en couleur dans un titre (contraste suffisant sur blanc).
-  static const vertTexte = Color(0xFF138A0C);
-  static const texte = Color(0xFF4A5468);
+  static const vertTexte = AppColors.green;
+  static const texte = AppColors.muted;
   static const fond = Colors.white;
   static const slogan = 'Épargne, tontines et collectes';
 }
@@ -37,12 +39,12 @@ class EnTeteMarque extends StatelessWidget {
       Text.rich(
         TextSpan(
           style: TextStyle(fontSize: tailleNom, fontWeight: FontWeight.w800, height: 1.1, letterSpacing: -0.5),
-          children: const [
+          children: [
             TextSpan(
               text: 'NTÊMO ',
-              style: TextStyle(color: Marque.bleuTitre),
+              style: TextStyle(color: Theme.of(context).colorScheme.primary),
             ),
-            TextSpan(
+            const TextSpan(
               text: 'Fin',
               style: TextStyle(color: Marque.vert),
             ),
@@ -52,7 +54,7 @@ class EnTeteMarque extends StatelessWidget {
       const SizedBox(height: 2),
       Text(
         Marque.slogan,
-        style: TextStyle(fontSize: tailleNom * 0.42, color: Marque.texte),
+        style: TextStyle(fontSize: tailleNom * 0.42, color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
     ],
   );
@@ -141,7 +143,7 @@ class _ChargementMarqueState extends State<ChargementMarque> with SingleTickerPr
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Marque.fond,
+    backgroundColor: Theme.of(context).colorScheme.surface,
     body: Stack(
       children: [
         const Positioned.fill(child: CourbesMarque()),
@@ -190,7 +192,7 @@ class _ChargementMarqueState extends State<ChargementMarque> with SingleTickerPr
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text('Chargement…', style: TextStyle(color: Marque.texte, fontSize: 14)),
+                Text('Chargement…', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14)),
               ],
             ),
           ),
@@ -237,7 +239,7 @@ class _LancementState extends State<Lancement> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_logoPret) return const ColoredBox(color: Marque.fond);
+    if (!_logoPret) return ColoredBox(color: Theme.of(context).colorScheme.surface);
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 500),
       child: _fini ? widget.child : ChargementMarque(key: const ValueKey('lancement'), duree: widget.duree),

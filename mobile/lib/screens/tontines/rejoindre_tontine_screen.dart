@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -89,7 +90,7 @@ class _RejoindreTontineScreenState extends State<RejoindreTontineScreen> {
       bas = appButton(_occupe ? 'Envoi…' : 'Demander à rejoindre', onPressed: _occupe || !_accepte ? null : _rejoindre);
     }
     return AppScrollPage(
-      title: 'Rejoindre une tontine',
+      title: context.tr('Rejoindre une tontine', "Join a tontine"),
       // L'erreur juste au-dessus du bouton : toujours visible.
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
         appErreur(_erreur),
@@ -97,12 +98,12 @@ class _RejoindreTontineScreenState extends State<RejoindreTontineScreen> {
       ]),
       children: [
         appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Row(children: [
+          Row(children: [
             TuileIcone(icone: AppIcones.cle, taille: 38),
             SizedBox(width: AppSpace.m),
             Expanded(
               child: Text('Le code reçu de la personne qui organise la tontine.',
-                  style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.4)),
+                  style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.4)),
             ),
           ]),
           vGap(AppSpace.l),
@@ -119,7 +120,7 @@ class _RejoindreTontineScreenState extends State<RejoindreTontineScreen> {
                   TextInputFormatter.withFunction((_, v) => v.copyWith(text: v.text.toUpperCase())),
                 ],
                 decoration: appInputDecoration('Ex. : K7MP2QXA'),
-                style: const TextStyle(fontSize: 20, letterSpacing: 4, fontWeight: FontWeight.w800, color: AppColors.navy),
+                style: TextStyle(fontSize: 20, letterSpacing: 4, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary),
                 onChanged: (_) {
                   if (_apercu != null) setState(() => _apercu = null);
                 },
@@ -140,7 +141,7 @@ class _RejoindreTontineScreenState extends State<RejoindreTontineScreen> {
               texte: a.dejaMembre ? 'Vous êtes déjà membre de cette tontine.' : 'Votre demande est déjà envoyée : le créateur doit l’accepter.',
             )
           else if (!a.ouverte)
-            const Text('Cette tontine n’accepte plus de nouveaux membres.', style: TextStyle(fontSize: 13, color: AppColors.rouge, fontWeight: FontWeight.w700))
+            Text('Cette tontine n’accepte plus de nouveaux membres.', style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w700))
           else
             AccordReglement(valeur: _accepte, onChanged: (v) => setState(() => _accepte = v)),
         ],
@@ -166,11 +167,11 @@ class AccordReglement extends StatelessWidget {
             activeColor: AppColors.green,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             onChanged: (v) => onChanged(v == true),
-            title: const Text('J’ai lu le règlement et je l’accepte.', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.ink)),
+            title: Text('J’ai lu le règlement et je l’accepte.', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface)),
           ),
         ),
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.s, vertical: AppSpace.xs),
-        color: valeur ? AppColors.vertClair : Colors.white,
+        color: valeur ? Theme.of(context).colorScheme.secondaryContainer : Colors.white,
       );
 }
 
@@ -188,18 +189,18 @@ class CarteApercuTontine extends StatelessWidget {
         const SizedBox(width: AppSpace.m),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(a.nom, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.ink)),
-            Text('Organisée par ${a.createurNom}', style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+            Text(a.nom, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface)),
+            Text('Organisée par ${a.createurNom}', style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ]),
         ),
       ]),
-      if (a.description != null) ...[vGap(AppSpace.m), Text(a.description!, style: const TextStyle(fontSize: 13.5, color: AppColors.ink, height: 1.4))],
+      if (a.description != null) ...[vGap(AppSpace.m), Text(a.description!, style: TextStyle(fontSize: 13.5, color: Theme.of(context).colorScheme.onSurface, height: 1.4))],
       vGap(AppSpace.l),
-      Text('Cagnotte de chaque tour', style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+      Text('Cagnotte de chaque tour', style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       Text(fcfa(a.cagnotte), style: AppTexte.montant(24)),
       vGap(AppSpace.s),
       BarreProgression(valeur: a.nbMembres == 0 ? 0 : a.nbInscrits / a.nbMembres, couleur: AppColors.blue),
-      const Divider(height: 26, color: AppColors.line),
+      Divider(height: 26, color: Theme.of(context).colorScheme.outlineVariant),
       infoRow('Cotisation', '${fcfa(a.cotisation)} · ${frequencesTontine[a.frequence]?.toLowerCase() ?? ''}'),
       infoRow('Membres', '${a.nbInscrits} sur ${a.nbMembres}'),
       infoRow('Ordre de passage', a.modeOrdre == 'TIRAGE' ? 'Tirage au sort' : 'Ordre d’arrivée'),
@@ -217,10 +218,10 @@ class ReglementTontine extends StatelessWidget {
     final a = apercu;
     final frequence = frequencesTontine[a.frequence]?.toLowerCase() ?? '';
     return appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Row(children: [
+      Row(children: [
         TuileIcone(icone: AppIcones.document, taille: 36),
         SizedBox(width: AppSpace.m),
-        Text('Règlement', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: AppColors.ink)),
+        Text('Règlement', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: Theme.of(context).colorScheme.onSurface)),
       ]),
       vGap(AppSpace.m),
       _regle('Je cotise ${fcfa(a.cotisation)} à chaque tour, $frequence, pendant ${a.nbMembres} tours, depuis mon épargne NTÊMO.'),

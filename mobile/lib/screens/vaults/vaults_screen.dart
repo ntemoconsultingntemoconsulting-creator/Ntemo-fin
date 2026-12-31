@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_icones.dart';
@@ -5,6 +6,7 @@ import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/argent_widgets.dart';
 import '../../core/widgets/mouvement.dart';
+import '../../core/widgets/module_accueil.dart';
 import '../../services/argent_client.dart';
 import '../identity/identity_screen.dart';
 import 'coffre_carte.dart';
@@ -20,13 +22,14 @@ class VaultsScreen extends StatelessWidget {
     final argent = ArgentPortee.of(context);
     final c = argent.compte;
     void ouvrir(Widget page) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    final titre = context.tr('Mes coffres', 'My vaults');
     // Ouvert depuis l'accueil (bouton) ou comme onglet : même écran, avec ou sans bouton retour.
     final pousse = ModalRoute.of(context)?.isFirst == false;
 
     Widget page(List<Widget> enfants, {bool creer = false}) => pousse
-        ? AppScrollPage(title: 'Mes coffres', onRefresh: argent.rafraichir, children: enfants)
+        ? AppScrollPage(title: titre, onRefresh: argent.rafraichir, children: enfants)
         : PageOnglet(
-            titre: 'Mes coffres',
+            titre: titre,
             onRefresh: argent.rafraichir,
             actionIcone: creer ? AppIcones.ajouter : null,
             actionLibelle: 'Créer un coffre',
@@ -44,13 +47,11 @@ class VaultsScreen extends StatelessWidget {
     }
     if (!c.ouvert) {
       return page([
-        appCard(const EmptyState(
-          icon: AppIcones.cadenas,
-          title: 'Compte pas encore ouvert',
-          message: 'Vous pourrez créer vos coffres dès que votre établissement aura vérifié votre identité.',
-        )),
-        vGap(AppSpace.m),
-        appButton('Vérifier mon identité', onPressed: () => ouvrir(const IdentityScreen())),
+        ModuleCompteFerme(
+          icone: AppIcones.coffre,
+          description: context.tr('Vérifiez votre identité pour créer des coffres et épargner pour vos projets.', 'Verify your identity to create vaults and save toward your goals.'),
+          ouvrirIdentite: () => ouvrir(const IdentityScreen()),
+        ),
       ]);
     }
 
@@ -88,25 +89,26 @@ class VaultsScreen extends StatelessWidget {
           ),
         ),
       )),
-      bloc(sectionTitle('Mes projets')),
+      if (coffres.isNotEmpty) bloc(sectionTitle(context.tr('Mes projets', 'My goals'))),
+      if (coffres.isEmpty) vGap(AppSpace.l),
       if (coffres.isEmpty)
-        bloc(appCard(const EmptyState(
-          icon: AppIcones.coffre,
-          title: 'Aucun coffre pour l’instant',
-          message: 'Un coffre met de côté l’argent d’un projet : maison, études, voyage… Vous pouvez le bloquer jusqu’à une date pour ne pas y toucher.',
-        )))
+        bloc(CarteAccueilModule(
+          icone: AppIcones.coffre,
+          titre: context.tr('Aucun coffre pour l’instant', "No vaults yet"),
+          description: context.tr('Un coffre met de côté l’argent d’un projet : maison, études, voyage… Vous pouvez le bloquer jusqu’à une date pour ne pas y toucher.', "A vault sets money aside for a goal. Lock it until a date you choose to keep your savings on track."),
+        ))
       else
         for (final k in coffres) bloc(CoffreCarte(coffre: k, onTap: () => ouvrir(CoffreScreen(coffreId: k.id)))),
       if (coffres.isEmpty) vGap(AppSpace.m),
       if (c.peutCreerCoffre)
-        bloc(CarteAjout(texte: 'Nouveau coffre', onTap: () => ouvrir(const NouveauCoffreScreen())))
+        bloc(CarteAjout(texte: context.tr('Nouveau coffre', "New vault"), onTap: () => ouvrir(const NouveauCoffreScreen())))
       else
         bloc(NoteInfo(icone: AppIcones.info, texte: 'Votre offre permet $limite coffres à la fois. Clôturez un coffre vide pour en créer un autre.')),
       if (bloques > 0) ...[
         vGap(AppSpace.l),
-        bloc(const NoteInfo(
+        bloc(NoteInfo(
           icone: AppIcones.cadenas,
-          texte: 'Un coffre bloqué peut être débloqué avant son échéance : après un délai, et avec les frais de votre établissement.',
+          texte: context.tr('Un coffre bloqué peut être débloqué avant son échéance : après un délai, et avec les frais de votre établissement.', "You can unlock a vault early after a waiting period and subject to your institution’s fees."),
         )),
       ],
       if (argent.erreur != null) ...[vGap(AppSpace.s), appErreur(argent.erreur)],

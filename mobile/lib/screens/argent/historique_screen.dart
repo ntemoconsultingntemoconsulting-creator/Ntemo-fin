@@ -1,3 +1,4 @@
+import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_icones.dart';
@@ -34,7 +35,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
     final visibles = [for (final op in operations) if (filtre == null || familleOperation(op.type) == filtre) op];
 
     return AppScrollPage(
-      title: 'Historique',
+      title: context.tr('Historique', "History"),
       onRefresh: argent.rafraichir,
       children: [
         if (argent.erreur != null) appErreur(argent.erreur),
@@ -45,10 +46,10 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
         if (c == null && argent.chargement)
           const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
         else if (operations.isEmpty)
-          appCard(const EmptyState(
+          appCard(EmptyState(
             icon: AppIcones.historique,
-            title: 'Aucune opération',
-            message: 'Vos dépôts et retraits apparaîtront ici.',
+            title: context.tr('Aucune opération', "No transactions"),
+            message: context.tr('Vos dépôts et retraits apparaîtront ici.', "Your deposits and withdrawals will appear here."),
           ))
         else ...[
           if (proposees.length > 1) ...[
@@ -60,7 +61,7 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
                   for (final (i, f) in [null, ...proposees].indexed) ...[
                     if (i > 0) const SizedBox(width: AppSpace.s),
                     PuceChoix(
-                      texte: f?.libelle ?? 'Toutes',
+                      texte: f?.libelle(context) ?? context.tr('Toutes', 'All'),
                       choisi: f == filtre,
                       onTap: () => setState(() => _filtre = f),
                     ),
@@ -113,14 +114,14 @@ class _Jour extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(AppSpace.xs, AppSpace.l, AppSpace.xs, AppSpace.s),
         child: Text(
           titre.toUpperCase(),
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .7, color: AppColors.muted),
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .7, color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       ),
       appCard(
         Column(
           children: [
             for (final (i, op) in operations.indexed) ...[
-              if (i > 0) const Divider(height: 1, color: AppColors.line),
+              if (i > 0) Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
               LigneOperation(op: op, heureSeule: true),
             ],
           ],
@@ -139,15 +140,15 @@ class _EnValidation extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(AppSpace.l),
-    decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(20)),
+    decoration: BoxDecoration(color: Theme.of(context).colorScheme.primaryContainer, borderRadius: BorderRadius.circular(20)),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Row(
+        Row(
           children: [
-            Icon(AppIcones.enAttente, size: 20, color: AppColors.blue),
+            Icon(AppIcones.enAttente, size: 20, color: Theme.of(context).colorScheme.primary),
             SizedBox(width: AppSpace.s),
-            Expanded(child: Text('En attente de votre établissement', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.ink))),
+            Expanded(child: Text('En attente de votre établissement', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Theme.of(context).colorScheme.onSurface))),
           ],
         ),
         vGap(AppSpace.s),
@@ -156,14 +157,14 @@ class _EnValidation extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(
               children: [
-                Expanded(child: Text('Retrait demandé le ${dateHeureCourte(v.demandeLe)}', style: const TextStyle(fontSize: 13, color: AppColors.ink))),
-                Text(fcfa(v.montant), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.ink, fontFeatures: [FontFeature.tabularFigures()])),
+                Expanded(child: Text('Retrait demandé le ${dateHeureCourte(v.demandeLe)}', style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface))),
+                Text(fcfa(v.montant), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface, fontFeatures: [FontFeature.tabularFigures()])),
               ],
             ),
           ),
         vGap(AppSpace.xs),
-        const Text('Au-delà d’un certain montant, deux personnes de votre établissement valident le retrait.',
-            style: TextStyle(fontSize: 12, color: AppColors.muted, height: 1.4)),
+        Text('Au-delà d’un certain montant, deux personnes de votre établissement valident le retrait.',
+            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.4)),
       ],
     ),
   );
