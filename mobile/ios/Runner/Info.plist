@@ -12,6 +12,19 @@
 	<string>Pour photographier votre pièce d’identité et prendre un selfie, afin que votre établissement vérifie votre identité.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Pour choisir la photo de votre pièce d’identité ou de votre justificatif de domicile.</string>
+	<key>GIDClientID</key>
+	<string>990796794350-0m3bbvg0k98dnht1hrje2b99dtk7p6ig.apps.googleusercontent.com</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.990796794350-0m3bbvg0k98dnht1hrje2b99dtk7p6ig</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

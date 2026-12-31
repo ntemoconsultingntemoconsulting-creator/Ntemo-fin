@@ -35,10 +35,11 @@ workflows:
             echo "La configuration iOS de Firebase est celle du web : lancez « flutterfire configure » (voir le journal de bord)."
             exit 1
           fi
-          test -f ios/Runner/GoogleService-Info.plist || { echo "ios/Runner/GoogleService-Info.plist manquant."; exit 1; }
-          # Connexion Google : l'adresse de retour (REVERSED_CLIENT_ID) doit être déclarée dans Info.plist.
-          INVERSE=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" ios/Runner/GoogleService-Info.plist)
-          grep -q "$INVERSE" ios/Runner/Info.plist || { echo "Ajoutez $INVERSE dans CFBundleURLSchemes de ios/Runner/Info.plist."; exit 1; }
+          # Connexion Google : l'identifiant iOS et son adresse de retour doivent être déclarés dans Info.plist.
+          CLIENT=$(sed -n "s/.*iosClientId: '\([^']*\)'.*/\1/p" lib/firebase_options.dart)
+          INVERSE="com.googleusercontent.apps.${CLIENT%.apps.googleusercontent.com}"
+          grep -q "$CLIENT" ios/Runner/Info.plist && grep -q "$INVERSE" ios/Runner/Info.plist \
+            || { echo "Déclarez GIDClientID et $INVERSE (CFBundleURLSchemes) dans ios/Runner/Info.plist."; exit 1; }
       - name: Dépendances
         script: |
           flutter pub get

@@ -45,16 +45,16 @@ class DefaultFirebaseOptions {
     projectId: 'project-11ec6340-9952-4350-aed',
     storageBucket: 'project-11ec6340-9952-4350-aed.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyBnZQwPE-SvV3i3_qU3oGA3Jo5o8PbJ3Do',
-    appId: '1:990796794350:web:c7140127350de9f8da66ff',
+    apiKey: 'AIzaSyB52kTbiQ4UaqMS-MBcHVwnZwMfGtYKkGI',
+    appId: '1:990796794350:ios:43cdf5b1af8d94b5da66ff',
     messagingSenderId: '990796794350',
     projectId: 'project-11ec6340-9952-4350-aed',
     storageBucket: 'project-11ec6340-9952-4350-aed.firebasestorage.app',
+    androidClientId: '990796794350-obcit8tnitga068llfg3qios9c04oqdd.apps.googleusercontent.com',
+    iosClientId: '990796794350-0m3bbvg0k98dnht1hrje2b99dtk7p6ig.apps.googleusercontent.com',
     iosBundleId: 'com.ntemoconsulting.NtemoFin',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyBnZQwPE-SvV3i3_qU3oGA3Jo5o8PbJ3Do',
     appId: '1:990796794350:web:c7140127350de9f8da66ff',

@@ -2521,16 +2521,12 @@ Une IPA ne peut pas être construite sous Linux. Codemagic la construit sur un M
    dart pub global activate flutterfire_cli
    flutterfire configure --project project-11ec6340-9952-4350-aed --platforms=android,ios,web
    ```
-   - Cette commande remplace la configuration iOS de `lib/firebase_options.dart`, qui reprenait jusqu'ici celle du web. Elle crée aussi `ios/Runner/GoogleService-Info.plist`.
-5. **Connexion Google sur iPhone** : copier la valeur `REVERSED_CLIENT_ID` de `GoogleService-Info.plist` dans `ios/Runner/Info.plist`, comme ceci :
-   ```xml
-   <key>CFBundleURLTypes</key>
-   <array><dict><key>CFBundleURLSchemes</key><array><string>com.googleusercontent.apps.…</string></array></dict></array>
-   ```
+   - Cette commande remplace la configuration iOS de `lib/firebase_options.dart`, qui reprenait jusqu'ici celle du web, et ajoute `web/firebase-messaging-sw.js` (notifications du site en arrière-plan). L'app démarre Firebase à partir de `firebase_options.dart` : le fichier `GoogleService-Info.plist` n'est pas nécessaire. *(Fait le 31/12/2026.)*
+5. **Connexion Google sur iPhone** : `ios/Runner/Info.plist` déclare l'identifiant iOS (`GIDClientID`) et son adresse de retour (`com.googleusercontent.apps.…` dans `CFBundleURLSchemes`), repris de `iosClientId`. Si `flutterfire configure` change cet identifiant, il faut mettre ces deux valeurs à jour. *(Fait le 31/12/2026.)*
 6. **Codemagic** : ajouter le dépôt GitHub, puis choisir la configuration par fichier (`codemagic.yaml`).
 
 **Lancer une construction**
 - Depuis Codemagic : « Start new build », workflow « iOS · TestFlight », en choisissant la branche.
 - Ou en poussant une étiquette qui commence par `ios-` : `git tag ios-1.0.0 && git push origin ios-1.0.0`.
 
-Avant de construire, Codemagic vérifie les points 4 et 5. S'il en manque un, il s'arrête avec un message clair, plutôt que de livrer une app où la connexion Google ou les notifications ne marcheraient pas.
+Avant de construire, Codemagic vérifie les points 4 et 5 (configuration iOS distincte du web, identifiant Google présent dans `Info.plist`). S'il en manque un, il s'arrête avec un message clair, plutôt que de livrer une app où la connexion Google ou les notifications ne marcheraient pas.
