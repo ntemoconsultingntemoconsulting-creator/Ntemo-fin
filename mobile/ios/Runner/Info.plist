@@ -12,6 +12,10 @@
 	<string>Pour photographier votre pièce d’identité et prendre un selfie, afin que votre établissement vérifie votre identité.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Pour choisir la photo de votre pièce d’identité ou de votre justificatif de domicile.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>NTÊMO Fin</string>
 	<key>CFBundleExecutable</key>

@@ -1,0 +1,62 @@
+# Construction de l'application iOS (IPA) de NTÊMO Fin sur Codemagic, et envoi sur TestFlight.
+# Codemagic fournit le Mac et Xcode. Les clés restent dans Codemagic : rien de secret dans ce fichier.
+#
+# À préparer une fois dans Codemagic (voir docs/journal-de-bord.md, « Construire l'IPA avec Codemagic ») :
+# - Team settings > Integrations > Developer Portal : une clé API App Store Connect nommée « ntemo_asc ».
+# - L'app « NTÊMO Fin » créée dans App Store Connect avec l'identifiant com.ntemoconsulting.NtemoFin.
+workflows:
+  ios-testflight:
+    name: iOS · TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    working_directory: mobile
+    integrations:
+      app_store_connect: ntemo_asc
+    environment:
+      flutter: 3.47.7
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.ntemoconsulting.NtemoFin
+      vars:
+        BUNDLE_ID: com.ntemoconsulting.NtemoFin
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: 'ios-*'
+    scripts:
+      - name: Vérifier la configuration Firebase iOS
+        script: |
+          # Tant que l'app iOS n'est pas déclarée dans Firebase, la configuration iOS reprend celle du web :
+          # connexion Google et notifications ne marcheraient pas. On s'arrête avec un message clair.
+          if grep -A2 "static const FirebaseOptions ios" lib/firebase_options.dart | grep -q ":web:"; then
+            echo "La configuration iOS de Firebase est celle du web : lancez « flutterfire configure » (voir le journal de bord)."
+            exit 1
+          fi
+          test -f ios/Runner/GoogleService-Info.plist || { echo "ios/Runner/GoogleService-Info.plist manquant."; exit 1; }
+          # Connexion Google : l'adresse de retour (REVERSED_CLIENT_ID) doit être déclarée dans Info.plist.
+          INVERSE=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" ios/Runner/GoogleService-Info.plist)
+          grep -q "$INVERSE" ios/Runner/Info.plist || { echo "Ajoutez $INVERSE dans CFBundleURLSchemes de ios/Runner/Info.plist."; exit 1; }
+      - name: Dépendances
+        script: |
+          flutter pub get
+          cd ios && pod install --repo-update
+      - name: Profils de signature
+        script: xcode-project use-profiles
+      - name: Tests
+        script: flutter test
+      - name: Construire l'IPA
+        script: |
+          # Numéro de build : celui de Codemagic, qui augmente à chaque construction (TestFlight l'exige).
+          flutter build ipa --release \
+            --build-number=$BUILD_NUMBER \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

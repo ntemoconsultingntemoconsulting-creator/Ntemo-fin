@@ -2499,3 +2499,38 @@ firebase deploy --only hosting --project project-11ec6340-9952-4350-aed --accoun
 - **Sécurité** : en-têtes `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, HSTS et `Permissions-Policy`. Une politique de sécurité du contenu (CSP) reste à ajouter.
 - **Retour en arrière** : depuis la console Firebase, rubrique Hosting, puis Historique des versions.
 
+
+### Construire l'IPA avec Codemagic (iPhone)
+
+Une IPA ne peut pas être construite sous Linux. Codemagic la construit sur un Mac dans le cloud, en suivant le fichier `codemagic.yaml` à la racine du dépôt. Elle est ensuite envoyée sur TestFlight, d'où on l'installe sur un iPhone.
+
+**Déjà prêt dans le projet**
+- L'identifiant de l'app iOS est `com.ntemoconsulting.NtemoFin`, le même que sur Android et dans Firebase.
+- Le `Podfile` vise iOS 15. Les autorisations caméra, photos et Face ID sont expliquées au client. Les notifications sont déclarées (droit `aps-environment`, réveil `remote-notification`).
+
+**À faire une fois**
+1. **Apple** : un compte Apple Developer (99 $/an).
+   - Dans « Certificates, Identifiers & Profiles », créer l'identifiant `com.ntemoconsulting.NtemoFin` avec la capacité **Push Notifications**.
+   - Dans App Store Connect, créer l'app « NTÊMO Fin » avec cet identifiant.
+2. **Clé API App Store Connect**.
+   - Dans App Store Connect, aller dans « Utilisateurs et accès », puis « Intégrations », puis « Clés API ». Créer une clé avec le rôle « App Manager ».
+   - Dans Codemagic, la déposer dans « Team settings », puis « Integrations », puis « Developer Portal », sous le nom **`ntemo_asc`**. Le fichier `.p8` ne se télécharge qu'une fois : le garder en lieu sûr, ne jamais le mettre dans le dépôt.
+3. **Notifications** : dans le portail Apple, créer une clé APNs. La déposer dans la console Firebase, rubrique « Paramètres du projet », onglet « Cloud Messaging », section « Application Apple ».
+4. **Firebase iOS** : ajouter une app iOS au projet Firebase, avec l'identifiant `com.ntemoconsulting.NtemoFin`. Puis, dans `mobile/` :
+   ```bash
+   dart pub global activate flutterfire_cli
+   flutterfire configure --project project-11ec6340-9952-4350-aed --platforms=android,ios,web
+   ```
+   - Cette commande remplace la configuration iOS de `lib/firebase_options.dart`, qui reprenait jusqu'ici celle du web. Elle crée aussi `ios/Runner/GoogleService-Info.plist`.
+5. **Connexion Google sur iPhone** : copier la valeur `REVERSED_CLIENT_ID` de `GoogleService-Info.plist` dans `ios/Runner/Info.plist`, comme ceci :
+   ```xml
+   <key>CFBundleURLTypes</key>
+   <array><dict><key>CFBundleURLSchemes</key><array><string>com.googleusercontent.apps.…</string></array></dict></array>
+   ```
+6. **Codemagic** : ajouter le dépôt GitHub, puis choisir la configuration par fichier (`codemagic.yaml`).
+
+**Lancer une construction**
+- Depuis Codemagic : « Start new build », workflow « iOS · TestFlight », en choisissant la branche.
+- Ou en poussant une étiquette qui commence par `ios-` : `git tag ios-1.0.0 && git push origin ios-1.0.0`.
+
+Avant de construire, Codemagic vérifie les points 4 et 5. S'il en manque un, il s'arrête avec un message clair, plutôt que de livrer une app où la connexion Google ou les notifications ne marcheraient pas.
