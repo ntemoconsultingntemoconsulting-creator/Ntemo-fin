@@ -155,7 +155,7 @@ try {
   // du compte. Le parcours lit l'écran en mode accessibilité : dans ce mode, les pages ne défilent pas
   // seules (le défilement est vérifié par les tests Flutter).
   await visible('Épargnez selon vos objectifs');
-  await clic('Commencer');
+  await clic('Passer');
   await visible('Créez votre');
   await pause(1500);
   await accessibilite();

@@ -76,7 +76,7 @@ try {
 
   // ---------- Ben : inviter Dan et Awa, annuler Awa ----------
   const b = await ouvrirApp(ben);
-  await b.clic('Tontines');
+  await b.clic('Tontines', 1, true);
   await b.clic('Tontine du quartier');
   await b.visible('Inviter par numéro');
   await b.capture('01-inviter-par-numero');
@@ -105,7 +105,7 @@ try {
   await d.visible('Invitation à une tontine');
   await d.capture('03-accueil-invitation');
   ok(`Dan, connecté : l’accueil affiche « Invitation à une tontine » (${createur} vous invite dans Tontine du quartier)`);
-  await d.clic('Tontines');
+  await d.clic('Tontines', 1, true);
   await d.visible('Invitations (1)');
   await d.capture('04-liste-invitations');
   await d.clic(`${createur} vous invite dans Tontine du quartier`);
@@ -125,7 +125,7 @@ try {
   // ---------- Clé : refuser ----------
   await reussir(ben, 'clientInviterTontine', { tontine_id: quartier.id, telephone: cle.numero });
   const c = await ouvrirApp(cle);
-  await c.clic('Tontines');
+  await c.clic('Tontines', 1, true);
   await c.visible('Invitations (1)');
   await c.clic(`${createur} vous invite dans Tontine du quartier`);
   await c.clic('Refuser', 1, true);

@@ -140,3 +140,58 @@ class _PressionState extends State<Pression> {
         ),
       );
 }
+
+/// Emplacement d'un contenu qui charge : bloc bleu très clair traversé d'un reflet qui glisse
+/// (immobile si le téléphone demande moins d'animations).
+class Squelette extends StatefulWidget {
+  final double hauteur;
+  final double? largeur;
+  final double rayon;
+  const Squelette({super.key, required this.hauteur, this.largeur, this.rayon = 20});
+
+  @override
+  State<Squelette> createState() => _SqueletteState();
+}
+
+class _SqueletteState extends State<Squelette> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (Mouvement.reduit(context)) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context).colorScheme.surfaceContainerLow;
+    final reflet = Color.lerp(base, Colors.white, Theme.of(context).brightness == Brightness.dark ? .08 : .7)!;
+    return ExcludeSemantics(
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (_, _) => Container(
+          width: widget.largeur ?? double.infinity,
+          height: widget.hauteur,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(widget.rayon),
+            gradient: LinearGradient(
+              begin: Alignment(-1.5 + 3 * _c.value, 0),
+              end: Alignment(-.5 + 3 * _c.value, 0),
+              colors: [base, reflet, base],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

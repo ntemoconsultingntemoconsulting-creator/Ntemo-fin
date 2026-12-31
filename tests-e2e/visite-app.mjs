@@ -35,7 +35,14 @@ for (const [onglet, nom, attendu] of [
   ['Collectes', '04-collectes', 'Aucune collecte'],
   ['Profil', '05-profil', 'Se déconnecter'],
 ]) {
-  await a.clic(onglet);
+  // Le Profil n'est plus dans la barre du bas : il s'ouvre par l'avatar de l'accueil.
+  if (onglet === 'Profil') {
+    await a.clic('Accueil', 1, true);
+    await a.clic('Ouvrir le profil');
+  } else {
+    // Libellé exact : la grille « Mes activités » de l'accueil a aussi une carte « Coffres… ».
+    await a.clic(onglet, 1, true);
+  }
   await a.accessibilite();
   await ecran(nom, attendu);
 }
@@ -49,7 +56,7 @@ for (const [entree, nom] of [
   await ecran(nom);
   await retour();
 }
-await a.clic('Accueil');
+await a.clic('Accueil', 1, true);
 await a.accessibilite();
 for (const [entree, nom] of [['Déposer', '06-deposer'], ['Retirer', '07-retirer']]) {
   await a.clic(entree, 1, true);

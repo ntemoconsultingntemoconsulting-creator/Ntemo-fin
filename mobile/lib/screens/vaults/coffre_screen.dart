@@ -176,65 +176,16 @@ class _CoffreScreenState extends State<CoffreScreen> {
   }
 }
 
-/// En-tête du coffre : dégradé dans la couleur de sa catégorie, montant et progression.
+/// En-tête du coffre : sa carte NTÊMO Fin en grand, état écrit en entier.
 class EnTeteCoffre extends StatelessWidget {
   final CoffreClient coffre;
   const EnTeteCoffre({super.key, required this.coffre});
 
   @override
-  Widget build(BuildContext context) {
-    final k = coffre;
-    final p = k.progression;
-    final c = k.objectifAtteint ? vertReussite : couleurCoffre(k.categorie);
-    return Semantics(
-      container: true,
-      label: [
-        'Coffre ${k.nom}',
-        fcfa(k.solde),
-        if (k.objectif != null) 'objectif ${fcfa(k.objectif!)}, atteint à ${((p ?? 0) * 100).floor()} %',
-        etatCoffre(k),
-      ].join(', '),
-      excludeSemantics: true,
-      child: CarteDegrade(
-        couleurs: degradeDe(c),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(13)),
-              child: Icon(iconeCoffre(k.categorie), color: Colors.white, size: 22),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(categoriesCoffre[k.categorie] ?? k.categorie, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                Text(etatCoffre(k), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
-              ]),
-            ),
-            if (k.bloque && !k.libre) const Icon(AppIcones.cadenasPlein, color: Colors.white, size: 20),
-          ]),
-          vGap(18),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: MontantAnime(valeur: k.solde, style: AppTexte.montant(34, couleur: Colors.white)),
-          ),
-          if (k.objectif != null)
-            Text('épargnés sur ${fcfa(k.objectif!)}', style: const TextStyle(color: Colors.white70, fontSize: 13)),
-          if (p != null) ...[
-            vGap(14),
-            Row(children: [
-              Expanded(child: BarreObjectif(valeur: p, couleur: Colors.white, fond: Colors.white24)),
-              const SizedBox(width: 10),
-              Text(
-                k.objectifAtteint ? 'Objectif atteint' : '${(p * 100).floor()} %',
-                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
-              ),
-            ]),
-          ],
-        ]),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: annonceCoffre(coffre),
+    excludeSemantics: true,
+    child: CarteCoffre(coffre: coffre, grand: true),
+  );
 }

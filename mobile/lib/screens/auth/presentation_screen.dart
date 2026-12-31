@@ -8,6 +8,8 @@ import 'connexion_screen.dart';
 import 'inscription_screen.dart';
 import 'mot_de_passe_oublie_screen.dart';
 import '../../core/app_icones.dart';
+import '../../core/widgets/illustrations.dart';
+import '../../core/widgets/mouvement.dart';
 
 /// Ce que voit un visiteur non connecté : la présentation, puis la création du compte, la
 /// connexion ou le mot de passe oublié.
@@ -58,9 +60,8 @@ class _AccueilVisiteurState extends State<AccueilVisiteur> {
 
 enum _Vue { presentation, inscription, connexion, motDePasseOublie }
 
-/// Les trois pages d'accueil (maquettes du 09/12/2026) : épargne, groupes, opérations.
-/// Elles défilent seules, en boucle ; le visiteur peut aussi les faire glisser. Un seul bouton,
-/// « Commencer », fixe en bas, ouvre l’inscription.
+/// Les trois pages d'accueil : épargne, groupes, opérations. Le visiteur les fait défiler (glisser
+/// ou flèche ronde) ; « Passer » et, sur la dernière page, « Commencer » ouvrent l'inscription.
 class PresentationScreen extends StatefulWidget {
   final VoidCallback onCommencer;
   const PresentationScreen({super.key, required this.onCommencer});
@@ -68,165 +69,126 @@ class PresentationScreen extends StatefulWidget {
   State<PresentationScreen> createState() => _PresentationScreenState();
 }
 
-class _PresentationScreenState extends State<PresentationScreen>
-    with SingleTickerProviderStateMixin {
+class _PresentationScreenState extends State<PresentationScreen> {
   static const _nombre = 3;
-
-  /// Durée d'affichage de chaque page.
-  static const _affichage = Duration(milliseconds: 4500);
-
-  /// Départ au milieu d'une très longue liste : on peut glisser dans les deux sens, sans fin.
-  static const _depart = _nombre * 1000;
-
-  final _pages = PageController(initialPage: _depart);
-  late final _minuteur = AnimationController(vsync: this, duration: _affichage)
-    ..addStatusListener((etat) {
-      if (etat == AnimationStatus.completed && mounted) {
-        _pages.nextPage(
-          duration: const Duration(milliseconds: 650),
-          curve: Curves.easeInOutCubic,
-        );
-      }
-    });
-  var _index = _depart;
-  var _defilementAuto = true;
-
-  int get _page => _index % _nombre;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Avec un lecteur d'écran, les pages ne défilent pas seules : le visiteur garde la main.
-    _defilementAuto = !MediaQuery.of(context).accessibleNavigation;
-    if (_defilementAuto && !_minuteur.isAnimating) _minuteur.forward(from: 0);
-  }
+  final _pages = PageController();
+  var _page = 0;
 
   @override
   void dispose() {
-    _minuteur.dispose();
     _pages.dispose();
     super.dispose();
   }
 
-  void _surPage(int i) {
-    setState(() => _index = i);
-    if (_defilementAuto) _minuteur.forward(from: 0);
-  }
+  void _suivante() => _pages.nextPage(duration: const Duration(milliseconds: 520), curve: Curves.easeInOutCubic);
 
-  /// Le défilement automatique s'arrête pendant que le doigt fait glisser les pages.
-  bool _surDefilement(ScrollNotification n) {
-    if (n is ScrollStartNotification && n.dragDetails != null) _minuteur.stop();
-    if (n is ScrollEndNotification && _defilementAuto && !_minuteur.isAnimating) {
-      _minuteur.forward();
-    }
-    return false;
-  }
-
-  List<({String titre, String motCle, String texte, String photo})> _contenus(BuildContext context) => [
+  List<({String titre, String motCle, String texte, SujetIllustration sujet})> _contenus(BuildContext context) => [
     (
       titre: context.tr('Épargnez selon vos ', 'Save toward your '),
       motCle: context.tr('objectifs', 'goals'),
       texte:
           context.tr('Créez vos coffres d’épargne, suivez votre progression et alimentez-les à votre rythme.', 'Create savings vaults, track your progress and contribute at your own pace.'),
-      photo: 'epargne',
+      sujet: SujetIllustration.epargne,
     ),
     (
       titre: context.tr('Tontines et collectes en toute ', 'Tontines and fundraisers with '),
       motCle: context.tr('transparence', 'transparency'),
       texte:
           context.tr('Créez ou rejoignez des groupes et suivez les contributions de chacun.', 'Create or join groups and track contributions.'),
-      photo: 'groupes',
+      sujet: SujetIllustration.groupes,
     ),
     (
       titre: context.tr('Dépôts et retraits ', 'Secure deposits '),
       motCle: context.tr('sécurisés', 'and withdrawals'),
       texte:
           context.tr('Par MTN Mobile Money ou Airtel Money. Votre argent est détenu par un établissement de microfinance agréé, et chaque opération est protégée par votre code PIN.', 'Use MTN Mobile Money or Airtel Money. Funds are held by a licensed microfinance institution and your PIN protects every transaction.'),
-      photo: 'operations',
+      sujet: SujetIllustration.operations,
     ),
   ];
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    body: Stack(
-      children: [
-        SafeArea(
-          child: LayoutBuilder(
-            builder: (context, cadre) {
-              final compact = cadre.maxHeight < 660;
-              return Column(
-                children: [
-                  // Pas de logo ici : il vient d'être montré par l'écran de lancement.
-                  if (PreferencesPortee.maybeOf(context) != null)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: AppSpace.l),
-                      child: Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: IconButton(
-                          tooltip: context.tr('Préférences', 'Preferences'),
-                          icon: const Icon(Icons.tune_rounded),
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const PreferencesScreen()),
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    final derniere = _page == _nombre - 1;
+    return Scaffold(
+      backgroundColor: palette.surface,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, cadre) {
+            final compact = cadre.maxHeight < 660;
+            final contenus = _contenus(context);
+            return Column(
+              children: [
+                // Pas de logo ici : il vient d'être montré par l'écran de lancement.
+                SizedBox(
+                  height: 48,
+                  child: PreferencesPortee.maybeOf(context) == null
+                      ? null
+                      : Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.only(end: AppSpace.s),
+                            child: IconButton(
+                              tooltip: context.tr('Préférences', 'Preferences'),
+                              icon: const Icon(Icons.tune_rounded),
+                              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PreferencesScreen())),
+                            ),
                           ),
                         ),
+                ),
+                Expanded(
+                  child: PageView.builder(
+                    controller: _pages,
+                    itemCount: _nombre,
+                    onPageChanged: (i) => setState(() => _page = i),
+                    itemBuilder: (context, i) {
+                      final c = contenus[i];
+                      return _Page(
+                        titre: c.titre,
+                        motCle: c.motCle,
+                        texte: c.texte,
+                        compact: compact,
+                        actif: i == _page,
+                        illustration: IllustrationAccueil(sujet: c.sujet),
+                      );
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(AppSpace.xl, compact ? 8 : 16, AppSpace.xl, compact ? 16 : 28),
+                  child: SizedBox(
+                    height: 58,
+                    child: AnimatedSwitcher(
+                      duration: Mouvement.moyen,
+                      switchInCurve: Mouvement.pose,
+                      transitionBuilder: (enfant, animation) => FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(scale: Tween(begin: .96, end: 1.0).animate(animation), child: enfant),
                       ),
-                    ),
-                  Expanded(
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: _surDefilement,
-                      child: PageView.builder(
-                        controller: _pages,
-                        onPageChanged: _surPage,
-                        itemBuilder: (context, i) {
-                          final c = _contenus(context)[i % _nombre];
-                          final actif = i == _index;
-                          return _Page(
-                            titre: c.titre,
-                            motCle: c.motCle,
-                            texte: c.texte,
-                            compact: compact,
-                            actif: actif,
-                            illustration: _Illustration(
-                              photo: c.photo,
-                              icone: switch (i % _nombre) {
-                                0 => AppIcones.coffre,
-                                1 => AppIcones.tontine,
-                                _ => AppIcones.portefeuille,
-                              },
+                      child: derniere
+                          ? _BoutonFleche(context.tr('Commencer', 'Get started'), key: const ValueKey('commencer'), onPressed: widget.onCommencer)
+                          : Row(
+                              key: const ValueKey('suite'),
+                              children: [
+                                TextButton(
+                                  onPressed: widget.onCommencer,
+                                  style: TextButton.styleFrom(foregroundColor: palette.onSurfaceVariant),
+                                  child: Text(context.tr('Passer', 'Skip'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                                ),
+                                Expanded(child: _Points(page: _page, nombre: _nombre)),
+                                _FlecheRonde(onPressed: _suivante),
+                              ],
                             ),
-                          );
-                        },
-                      ),
                     ),
                   ),
-                  SizedBox(height: compact ? 8 : 14),
-                  _Points(
-                    page: _page,
-                    nombre: _nombre,
-                    minuteur: _minuteur,
-                    auto: _defilementAuto,
-                  ),
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      24,
-                      compact ? 14 : 22,
-                      24,
-                      compact ? 14 : 26,
-                    ),
-                    child: _BoutonFleche(
-                      context.tr('Commencer', 'Get started'),
-                      onPressed: widget.onCommencer,
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
+                ),
+              ],
+            );
+          },
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 /// Fait apparaître [child] (fondu et glissement) quand sa page devient visible ; [retard] étage
@@ -285,10 +247,11 @@ class _Page extends StatelessWidget {
     // L'illustration et le texte forment un bloc centré : pas de grand vide entre les deux.
     child: Column(
       mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(height: compact ? 8 : 16),
         // L'illustration prend au plus la place qui reste ; elle se réduit sur un petit écran.
-        Flexible(child: FittedBox(child: illustration)),
+        Flexible(child: _Apparition(actif: actif, child: FittedBox(child: illustration))),
         SizedBox(height: compact ? 10 : 18),
         _Apparition(
           actif: actif,
@@ -303,9 +266,8 @@ class _Page extends StatelessWidget {
                 ),
               ],
             ),
-            textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: compact ? 22 : 27,
+              fontSize: compact ? 24 : 30,
               fontWeight: FontWeight.w800,
               color: Theme.of(context).colorScheme.onSurface,
               height: 1.15,
@@ -319,7 +281,6 @@ class _Page extends StatelessWidget {
           retard: 280,
           child: Text(
             texte,
-            textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: compact ? 14 : 15.5,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -332,18 +293,11 @@ class _Page extends StatelessWidget {
   );
 }
 
-/// Les points de pagination ; celui de la page affichée se remplit jusqu'au passage à la suivante.
+/// Points de pagination : celui de la page affichée s'allonge.
 class _Points extends StatelessWidget {
   final int page;
   final int nombre;
-  final AnimationController minuteur;
-  final bool auto;
-  const _Points({
-    required this.page,
-    required this.nombre,
-    required this.minuteur,
-    required this.auto,
-  });
+  const _Points({required this.page, required this.nombre});
   @override
   Widget build(BuildContext context) => Semantics(
     label: context.tr('Page ${page + 1} sur $nombre', 'Page ${page + 1} of $nombre'),
@@ -353,30 +307,48 @@ class _Points extends StatelessWidget {
         children: [
           for (var i = 0; i < nombre; i++)
             AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOutCubic,
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              width: i == page ? 34 : 9,
-              height: 9,
-              clipBehavior: Clip.antiAlias,
+              duration: const Duration(milliseconds: 350),
+              curve: Mouvement.pose,
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              width: i == page ? 26 : 8,
+              height: 8,
               decoration: BoxDecoration(
-                color: i == page
-                    ? Marque.bleu.withValues(alpha: 0.2)
-                    : const Color(0xFFD9DEE8),
-                borderRadius: BorderRadius.circular(5),
+                color: i == page ? Marque.bleu : const Color(0xFFD5DEEC),
+                borderRadius: BorderRadius.circular(4),
               ),
-              child: i == page
-                  ? AnimatedBuilder(
-                      animation: minuteur,
-                      builder: (_, _) => FractionallySizedBox(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: auto ? minuteur.value : 1,
-                        child: const ColoredBox(color: Marque.bleu),
-                      ),
-                    )
-                  : null,
             ),
         ],
+      ),
+    ),
+  );
+}
+
+/// Bouton rond « page suivante », en dégradé bleu.
+class _FlecheRonde extends StatelessWidget {
+  final VoidCallback onPressed;
+  const _FlecheRonde({required this.onPressed});
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: context.tr('Page suivante', 'Next page'),
+    excludeSemantics: true,
+    onTap: onPressed,
+    child: Pression(
+      onTap: onPressed,
+      child: Material(
+        color: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+          width: 58,
+          height: 58,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF4F86F7), Marque.bleu]),
+            boxShadow: AppOmbres.flottante,
+          ),
+          child: InkWell(onTap: onPressed, child: const Icon(AppIcones.continuer, color: Colors.white, size: 24)),
+        ),
       ),
     ),
   );
@@ -385,7 +357,7 @@ class _Points extends StatelessWidget {
 class _BoutonFleche extends StatelessWidget {
   final String libelle;
   final VoidCallback onPressed;
-  const _BoutonFleche(this.libelle, {required this.onPressed});
+  const _BoutonFleche(this.libelle, {super.key, required this.onPressed});
   @override
   Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
@@ -396,7 +368,7 @@ class _BoutonFleche extends StatelessWidget {
         backgroundColor: Marque.bleu,
         foregroundColor: Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSpace.l),
+          borderRadius: BorderRadius.circular(20),
         ),
       ),
       child: Stack(
@@ -411,47 +383,6 @@ class _BoutonFleche extends StatelessWidget {
             child: Icon(AppIcones.continuer, size: 26),
           ),
         ],
-      ),
-    ),
-  );
-}
-
-class _Illustration extends StatelessWidget {
-  final String photo;
-  final IconData icone;
-  const _Illustration({required this.photo, required this.icone});
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: SizedBox(
-      width: 360,
-      height: 330,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.asset(
-              'assets/marque/photo_$photo.webp',
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
-            ),
-            Positioned(
-              right: 18,
-              bottom: 18,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.navy,
-                  borderRadius: BorderRadius.circular(AppSpace.l),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpace.l),
-                  child: Icon(icone, color: Colors.white, size: 32),
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     ),
   );

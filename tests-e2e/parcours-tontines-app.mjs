@@ -58,7 +58,7 @@ try {
   await b.visible('Tontine des voisines', 30000);
   await b.capture('01-accueil-prochaine-cotisation');
   ok('Ben, connecté : l’accueil affiche sa prochaine cotisation (« 10 000 FCFA · Tontine des voisines »)');
-  await b.clic('Tontines');
+  await b.clic('Tontines', 1, true);
   await b.visible('Tontine du quartier');
   await b.capture('02-liste');
   await b.clic('Tontine des voisines');
@@ -80,7 +80,7 @@ try {
 
   // ---------- Dan : rejoindre avec le code ----------
   const d = await ouvrirApp(dan);
-  await d.clic('Tontines');
+  await d.clic('Tontines', 1, true);
   await d.visible('Aucune tontine pour l’instant');
   await d.clic('Rejoindre avec un code');
   await d.accessibilite();
@@ -101,7 +101,7 @@ try {
   await b.accessibilite();
   await b.deverrouiller();
   await b.visible(`Bonjour ${ben.prenom}`);
-  await b.clic('Tontines');
+  await b.clic('Tontines', 1, true);
   await b.clic('Tontine du quartier');
   await b.visible('Demandes à valider (1)');
   await b.capture('07-demande-a-valider');

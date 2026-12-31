@@ -72,15 +72,14 @@ CompteClient _avecCoffres(List<CoffreClient> coffres, {int? limite = 3}) => Comp
     );
 
 void main() {
-  testWidgets('visiteur : Commencer mène à la création du compte, puis connexion, mot de passe oublié et retours', (tester) async {
+  testWidgets('visiteur : Passer mène à la création du compte, puis connexion, mot de passe oublié et retours', (tester) async {
     AntiRobot.remplacement = (_, surJeton) => const SizedBox();
     addTearDown(() => AntiRobot.remplacement = null);
     await tester.pumpWidget(_app(const AccueilVisiteur()));
     expect(find.text('Épargnez selon vos objectifs'), findsOneWidget);
-    // Un seul bouton sur les pages d'accueil.
     expect(find.text('J’ai déjà un compte'), findsNothing);
-    expect(find.text('Suivant'), findsNothing);
-    await tester.tap(find.text('Commencer'));
+    expect(find.text('Commencer'), findsNothing);
+    await tester.tap(find.text('Passer'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Créez votre', findRichText: true), findsOneWidget);
     final connexion = find.text('Déjà un compte ? Se connecter');
@@ -100,35 +99,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Mot de passe oublié ?'), findsOneWidget);
     await tester.tap(find.byTooltip('Retour'));
-    // Les pages d'accueil défilent sans fin : on avance le temps au lieu d'attendre la fin des animations.
+    // Les illustrations bougent sans fin : on avance le temps au lieu d'attendre la fin des animations.
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Commencer'), findsOneWidget);
+    expect(find.text('Passer'), findsOneWidget);
   });
 
-  testWidgets('pages d’accueil : défilement automatique en boucle, glissement à la main', (tester) async {
+  testWidgets('pages d’accueil : flèche, glissement, puis « Commencer » sur la dernière page', (tester) async {
+    AntiRobot.remplacement = (_, surJeton) => const SizedBox();
+    addTearDown(() => AntiRobot.remplacement = null);
     await tester.pumpWidget(_app(const AccueilVisiteur()));
-    expect(find.bySemanticsLabel('Page 1 sur 3'), findsOneWidget);
-    Future<void> attendrePage() async {
-      for (var i = 0; i < 12; i++) {
-        await tester.pump(const Duration(milliseconds: 500));
+    Future<void> attendre() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
       }
     }
-
-    await attendrePage();
+    expect(find.bySemanticsLabel('Page 1 sur 3'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Page suivante'));
+    await attendre();
     expect(find.text('Tontines et collectes en toute transparence'), findsOneWidget);
     expect(find.bySemanticsLabel('Page 2 sur 3'), findsOneWidget);
-    await attendrePage();
+    await tester.fling(find.text('Tontines et collectes en toute transparence'), const Offset(-400, 0), 1500);
+    await attendre();
     expect(find.text('Dépôts et retraits sécurisés'), findsOneWidget);
     expect(find.textContaining('établissement de microfinance agréé'), findsOneWidget);
-    // Après la dernière page, on revient à la première.
-    await attendrePage();
-    expect(find.text('Épargnez selon vos objectifs'), findsOneWidget);
-    expect(find.bySemanticsLabel('Page 1 sur 3'), findsOneWidget);
-    // On peut aussi revenir en arrière en faisant glisser (la boucle marche dans les deux sens).
-    await tester.fling(find.text('Épargnez selon vos objectifs'), const Offset(400, 0), 1500);
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Dépôts et retraits sécurisés'), findsOneWidget);
-    expect(find.text('Commencer'), findsOneWidget);
+    // Dernière page : plus de « Passer » ni de flèche, le grand bouton « Commencer ».
+    expect(find.text('Passer'), findsNothing);
+    expect(find.bySemanticsLabel('Page suivante'), findsNothing);
+    await tester.tap(find.text('Commencer'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Créez votre', findRichText: true), findsOneWidget);
   });
 
   for (final (largeur, hauteur) in const [(320.0, 568.0), (360.0, 780.0), (412.0, 915.0)]) {
@@ -138,12 +137,16 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(_app(const AccueilVisiteur()));
       for (var i = 0; i < 3; i++) {
-        for (var k = 0; k < 12; k++) {
-          await tester.pump(const Duration(milliseconds: 500));
+        for (var k = 0; k < 4; k++) {
+          await tester.pump(const Duration(milliseconds: 300));
         }
         expect(tester.takeException(), isNull);
-        expect(find.text('Commencer'), findsOneWidget);
+        if (i < 2) await tester.tap(find.bySemanticsLabel('Page suivante'));
       }
+      for (var k = 0; k < 4; k++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(find.text('Commencer'), findsOneWidget);
     });
   }
 
@@ -332,16 +335,26 @@ void main() {
     expect(find.text('15\u202f500\u00a0FCFA'), findsOneWidget);
   });
 
-  testWidgets('navigation : cinq onglets ; Profil regroupe identité, historique, sécurité, textes et déconnexion', (tester) async {
+  testWidgets('navigation : quatre onglets et « + » ; Profil (par l’avatar) regroupe identité, historique, sécurité, textes et déconnexion', (tester) async {
     await tester.binding.setSurfaceSize(const Size(420, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(_app(const MainNavigation(), fiche: _ouvert, compte: _compte));
-    for (final onglet in ['Accueil', 'Coffres', 'Tontines', 'Collectes', 'Profil']) {
+    for (final onglet in ['Accueil', 'Coffres', 'Tontines', 'Collectes']) {
       expect(find.widgetWithText(BarreOnglets, onglet), findsOneWidget, reason: onglet);
     }
+    expect(find.widgetWithText(BarreOnglets, 'Profil'), findsNothing);
     expect(find.byTooltip('Plus d’options'), findsNothing);
-    await tester.tap(find.descendant(of: find.byType(BarreOnglets), matching: find.text('Profil')));
+    // Le « + » ouvre les actions rapides.
+    await tester.tap(find.bySemanticsLabel('Actions rapides'));
     await tester.pumpAndSettle();
+    for (final action in ['Déposer', 'Retirer', 'Nouveau coffre', 'Rejoindre une tontine', 'Créer une collecte']) {
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(action)), findsOneWidget, reason: action);
+    }
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ouvrir le profil'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Retour'), findsOneWidget);
     expect(find.text('Nadia MOBILE'), findsOneWidget);
     expect(find.text('Identité vérifiée'), findsOneWidget);
     expect(find.text('Compte d’épargne'), findsOneWidget);
@@ -488,9 +501,13 @@ void main() {
   });
 
   testWidgets('coffres : liste, total, progression et limite de l’offre', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(_app(const VaultsScreen(), fiche: _ouvert, compte: _avecCoffres([_maison, _voyage])));
     expect(find.text('Maison'), findsOneWidget);
-    expect(find.textContaining('Bloqué jusqu’au 30/06/2027'), findsOneWidget);
+    expect(find.text('NTÊMO Fin', findRichText: true), findsNWidgets(2), reason: 'chaque coffre est une carte NTÊMO Fin');
+    expect(find.text('Bloqué jusqu’au'), findsOneWidget);
+    expect(find.text('30/06/2027'), findsOneWidget);
     expect(find.textContaining('2 coffres sur 3'), findsOneWidget);
     expect(find.text('Nouveau coffre'), findsOneWidget);
 

@@ -38,7 +38,7 @@ try {
   };
 
   await a.visible('Solde total épargné');
-  await a.clic('Tontines');
+  await a.clic('Tontines', 1, true);
   await a.accessibilite();
   await ecran('01-vide', 'Aucune tontine');
 

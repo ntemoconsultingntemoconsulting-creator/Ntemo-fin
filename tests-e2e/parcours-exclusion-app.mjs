@@ -49,7 +49,7 @@ try {
 
   // ---------- Ben active le prélèvement automatique ----------
   const b = await ouvrirApp(ben);
-  await b.clic('Tontines');
+  await b.clic('Tontines', 1, true);
   await b.clic(NOM);
   await b.visible('Prélèvement automatique');
   await b.capture('01-interrupteur');
@@ -72,7 +72,7 @@ try {
 
   // ---------- Awa exclut Dan ----------
   const a = await ouvrirApp(awa);
-  await a.clic('Tontines');
+  await a.clic('Tontines', 1, true);
   await a.clic(NOM);
   await a.visible('Retards répétés');
   await a.visible('Tour 2 sur 4');
@@ -89,7 +89,7 @@ try {
 
   // ---------- Dan voit qu'il est exclu ----------
   const d = await ouvrirApp(dan);
-  await d.clic('Tontines');
+  await d.clic('Tontines', 1, true);
   await d.clic(NOM);
   await d.visible('Tour 2 sur 3');
   await d.visible('Vous êtes exclu de la tontine');

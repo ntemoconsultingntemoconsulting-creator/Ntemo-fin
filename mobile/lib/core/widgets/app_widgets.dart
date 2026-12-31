@@ -97,11 +97,8 @@ Widget appCard(Widget child, {
 }) => Builder(builder: (context) {
   final palette = Theme.of(context).colorScheme;
   return Material(
-    color: color ?? palette.surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-      side: color == null ? BorderSide(color: palette.outlineVariant) : BorderSide.none,
-    ),
+    color: color ?? palette.surfaceContainerLow,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     clipBehavior: Clip.antiAlias,
     child: Container(width: double.infinity, padding: padding, child: child),
   );
@@ -477,7 +474,7 @@ class TuileIcone extends StatelessWidget {
     return Container(
     width: taille,
     height: taille,
-    decoration: BoxDecoration(color: fond ?? active.withValues(alpha: .1), borderRadius: BorderRadius.circular(taille * .32)),
+    decoration: BoxDecoration(color: fond ?? active.withValues(alpha: .1), shape: BoxShape.circle),
     child: Icon(icone, color: active, size: taille * .5),
     );
   }
@@ -509,7 +506,7 @@ class BarreProgression extends StatelessWidget {
   }
 }
 
-/// Carte blanche touchable : s'enfonce légèrement au toucher, annoncée comme un bouton avec
+/// Carte touchable (bleu très clair) : s'enfonce légèrement au toucher, annoncée comme un bouton avec
 /// une phrase complète (les éléments internes sont remplacés par cette annonce).
 class CarteTouchable extends StatefulWidget {
   final Widget child;
@@ -540,14 +537,11 @@ class _CarteTouchableState extends State<CarteTouchable> {
         child: AnimatedScale(
           scale: _appui && !reduit ? .98 : 1,
           duration: const Duration(milliseconds: 160),
-          child: DecoratedBox(
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), boxShadow: AppOmbres.carte),
-            child: Material(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(22),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(onTap: widget.onTap, child: Padding(padding: widget.padding, child: widget.child)),
-            ),
+          child: Material(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(22),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(onTap: widget.onTap, child: Padding(padding: widget.padding, child: widget.child)),
           ),
         ),
       ),
@@ -601,7 +595,9 @@ class PageOnglet extends StatelessWidget {
   final VoidCallback? onAction;
   /// Halo bleu léger en haut de la page (Profil).
   final bool halo;
-  const PageOnglet({super.key, required this.titre, required this.children, this.onRefresh, this.actionIcone, this.actionLibelle, this.onAction, this.halo = false});
+  /// Bouton rond de retour, à gauche du titre (Profil ouvert depuis l'accueil).
+  final VoidCallback? retour;
+  const PageOnglet({super.key, required this.titre, required this.children, this.onRefresh, this.actionIcone, this.actionLibelle, this.onAction, this.halo = false, this.retour});
 
   @override
   Widget build(BuildContext context) {
@@ -611,6 +607,18 @@ class PageOnglet extends StatelessWidget {
       children: [
         Row(
           children: [
+            if (retour != null) ...[
+              IconButton(
+                tooltip: context.tr('Retour', 'Back'),
+                onPressed: retour,
+                style: IconButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+                  fixedSize: const Size(44, 44),
+                ),
+                icon: Icon(AppIcones.retour, size: 20, color: Theme.of(context).colorScheme.onSurface),
+              ),
+              const SizedBox(width: AppSpace.m),
+            ],
             Expanded(child: Text(titre, style: AppTexte.titreEcran)),
             if (actionIcone != null && onAction != null)
               IconButton(
@@ -740,7 +748,12 @@ class LigneMenu extends StatelessWidget {
       child: Row(
         children: [
           if (simple)
-            SizedBox(width: 30, child: Icon(icone, size: 24, color: Theme.of(context).colorScheme.onSurface))
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, shape: BoxShape.circle),
+              child: Icon(icone, size: 21, color: Theme.of(context).colorScheme.primary),
+            )
           else
             TuileIcone(icone: icone, couleur: couleur, taille: 38),
           const SizedBox(width: AppSpace.m),

@@ -41,6 +41,8 @@ class SessionClient extends InheritedWidget {
     return s!;
   }
 
+  static SessionClient? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<SessionClient>();
+
   /// Fiche du client ; n'existe que lorsque l'état est « prêt ».
   FicheClient get fiche => _fiche!;
   DossierKyc? get dernierDossier => dossiers.isEmpty ? null : dossiers.first;

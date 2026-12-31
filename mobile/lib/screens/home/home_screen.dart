@@ -16,6 +16,9 @@ import '../vaults/coffre_carte.dart';
 import '../vaults/coffre_screen.dart';
 import '../vaults/montant_coffre_screen.dart';
 import '../vaults/vaults_screen.dart';
+import '../collectes/collectes_screen.dart';
+import '../tontines/tontine_screen.dart';
+import '../../models/tontine.dart';
 import '../notifications/notifications_screen.dart';
 import '../tontines/invitation_tontine_screen.dart';
 import '../tontines/tontine_detail_screen.dart';
@@ -216,15 +219,31 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
+              vGap(AppSpace.xl),
+              bloc(sectionTitle(context.tr('Mes activités', 'My activity'))),
+              bloc(_Activites(
+                compte: compteOuvert,
+                tontines: TontinesPortee.maybeOf(context)?.donnees?.tontines ?? const [],
+                masque: _masque,
+                ouvrir: (page) => _open(context, page),
+              )),
             ] else if (c == null &&
                 argent.chargement &&
                 argent.erreur == null) ...[
-              vGap(AppSpace.l),
-              LinearProgressIndicator(
-                semanticsLabel: context.tr(
-                  'Chargement de votre compte',
-                  "Loading your account",
-                ),
+              vGap(AppSpace.xl),
+              Semantics(
+                label: context.tr('Chargement de votre compte', "Loading your account"),
+                child: const Column(children: [
+                  Squelette(hauteur: 190, rayon: 26),
+                  SizedBox(height: AppSpace.l),
+                  Squelette(hauteur: 86),
+                  SizedBox(height: AppSpace.l),
+                  Row(children: [
+                    Expanded(child: Squelette(hauteur: 130)),
+                    SizedBox(width: AppSpace.m),
+                    Expanded(child: Squelette(hauteur: 130)),
+                  ]),
+                ]),
               ),
             ] else if (enOuverture) ...[
               vGap(AppSpace.l),
@@ -713,17 +732,20 @@ class _FondAccueil extends StatelessWidget {
   const _FondAccueil({required this.child});
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(24),
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(borderRadius: BorderRadius.circular(26), boxShadow: const [BoxShadow(color: Color(0x402A5FCF), blurRadius: 28, offset: Offset(0, 12))]),
+    child: ClipRRect(
+    borderRadius: BorderRadius.circular(26),
     child: DecoratedBox(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.centerLeft,
           end: Alignment.topRight,
-          colors: [Color(0xFF101F3E), Color(0xFF163A8E), Color(0xFF214DA6)],
+          colors: [Color(0xFF1A3F8F), Color(0xFF2A5FCF), Color(0xFF4F86F7)],
         ),
       ),
       child: CustomPaint(painter: const _LignesAccueil(), child: child),
+    ),
     ),
   );
 }
@@ -733,26 +755,11 @@ class _LignesAccueil extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final trait = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = Colors.white.withValues(alpha: .07);
-    for (var i = 0; i < 17; i++) {
-      final decalage = i * 8.0;
-      canvas.drawPath(
-        Path()
-          ..moveTo(size.width * .68 + decalage, -10)
-          ..cubicTo(
-            size.width * .52 + decalage,
-            size.height * .38,
-            size.width * 1.08 + decalage,
-            size.height * .52,
-            size.width * .66 + decalage,
-            size.height + 10,
-          ),
-        trait,
-      );
-    }
+    // Deux grands cercles translucides, comme sur une carte bancaire.
+    final cercle = Paint()..color = Colors.white.withValues(alpha: .08);
+    canvas.drawCircle(Offset(size.width * .92, size.height * .05), size.height * .62, cercle);
+    canvas.drawCircle(Offset(size.width * .78, size.height * 1.05), size.height * .42, cercle);
+    canvas.drawCircle(Offset(size.width * .08, size.height * 1.1), size.height * .3, Paint()..color = Colors.white.withValues(alpha: .05));
   }
 
   @override
@@ -1079,6 +1086,154 @@ class _CoffreMini extends StatelessWidget {
               ),
             ),
             padding: const EdgeInsets.all(14),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// « Mes activités » : coffres, tontines, collectes et historique en cartes, deux par ligne. La
+/// première est pleine (bleu vif) ; les barres se remplissent à l'affichage.
+class _Activites extends StatelessWidget {
+  final CompteClient compte;
+  final List<Tontine> tontines;
+  final bool masque;
+  final void Function(Widget page) ouvrir;
+  const _Activites({required this.compte, required this.tontines, required this.masque, required this.ouvrir});
+
+  @override
+  Widget build(BuildContext context) {
+    final coffres = compte.listeCoffres;
+    final objectifs = coffres.fold<int>(0, (t, k) => t + (k.objectif ?? 0));
+    final dansObjectifs = coffres.where((k) => k.objectif != null).fold<int>(0, (t, k) => t + k.solde);
+    final enCours = tontines.where((t) => t.enCours).toList();
+    final suivie = enCours.isEmpty ? null : enCours.first;
+    final montant = masque ? '•••••' : fcfa(compte.coffres);
+    final cartes = [
+      _CarteActivite(
+        pleine: true,
+        icone: AppIcones.coffre,
+        titre: context.tr('Coffres', 'Vaults'),
+        sousTitre: coffres.isEmpty ? context.tr('Aucun coffre', 'No vault yet') : '${coffres.length} · $montant',
+        progression: objectifs == 0 ? null : dansObjectifs / objectifs,
+        legende: objectifs == 0 ? context.tr('Fixez un objectif', 'Set a goal') : context.tr('des objectifs', 'of goals'),
+        onTap: () => ouvrir(const VaultsScreen()),
+      ),
+      _CarteActivite(
+        icone: AppIcones.tontine,
+        titre: 'Tontines',
+        sousTitre: tontines.isEmpty
+            ? context.tr('Aucune pour l’instant', 'None yet')
+            : context.tr('${enCours.length} en cours sur ${tontines.length}', '${enCours.length} active of ${tontines.length}'),
+        progression: suivie?.tourCourant == null || suivie!.nbMembres == 0 ? null : suivie.tourCourant! / suivie.nbMembres,
+        legende: suivie == null ? context.tr('Rejoignez un groupe', 'Join a group') : context.tr('tour ${suivie.tourCourant} sur ${suivie.nbMembres}', 'round ${suivie.tourCourant} of ${suivie.nbMembres}'),
+        onTap: () => ouvrir(const TontineScreen()),
+      ),
+      _CarteActivite(
+        icone: AppIcones.collecte,
+        titre: context.tr('Collectes', 'Fundraisers'),
+        sousTitre: context.tr('Mariage, deuil, projet…', 'Wedding, funeral, project…'),
+        legende: context.tr('Ensemble pour un but', 'Together for a goal'),
+        onTap: () => ouvrir(const CollectesScreen()),
+      ),
+      _CarteActivite(
+        icone: AppIcones.historique,
+        titre: context.tr('Historique', 'History'),
+        sousTitre: compte.operations.isEmpty
+            ? context.tr('Aucune opération', 'No transactions')
+            : context.tr('${compte.operations.length} récentes', '${compte.operations.length} recent'),
+        legende: context.tr('Dépôts, retraits, coffres', 'Deposits, withdrawals, vaults'),
+        onTap: () => ouvrir(const HistoriqueScreen()),
+      ),
+    ];
+    return Column(children: [
+      for (var i = 0; i < cartes.length; i += 2) ...[
+        if (i > 0) const SizedBox(height: AppSpace.m),
+        IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(child: cartes[i]),
+            const SizedBox(width: AppSpace.m),
+            Expanded(child: cartes[i + 1]),
+          ]),
+        ),
+      ],
+    ]);
+  }
+}
+
+class _CarteActivite extends StatelessWidget {
+  final IconData icone;
+  final String titre;
+  final String sousTitre;
+  final String legende;
+  final double? progression;
+  final bool pleine;
+  final VoidCallback onTap;
+  const _CarteActivite({
+    required this.icone,
+    required this.titre,
+    required this.sousTitre,
+    required this.legende,
+    required this.onTap,
+    this.progression,
+    this.pleine = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    final encre = pleine ? Colors.white : palette.onSurface;
+    final doux = pleine ? Colors.white.withValues(alpha: .78) : palette.onSurfaceVariant;
+    final p = progression?.clamp(0.0, 1.0);
+    return Semantics(
+      button: true,
+      label: '$titre. $sousTitre. ${p == null ? legende : '${(p * 100).round()} % $legende'}',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Pression(
+        onTap: onTap,
+        child: Material(
+          color: pleine ? null : palette.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(22),
+          clipBehavior: Clip.antiAlias,
+          child: Ink(
+            decoration: pleine
+                ? const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF4F86F7), Color(0xFF1A3F8F)]))
+                : null,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpace.l),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: pleine ? Colors.white.withValues(alpha: .18) : palette.surface),
+                      child: Icon(icone, size: 21, color: pleine ? Colors.white : palette.primary),
+                    ),
+                    const Spacer(),
+                    Icon(AppIcones.suivant, size: 16, color: doux),
+                  ]),
+                  const SizedBox(height: AppSpace.m),
+                  Text(titre, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: encre)),
+                  const SizedBox(height: 2),
+                  Text(sousTitre, maxLines: 2, style: TextStyle(fontSize: 12, color: doux, height: 1.3)),
+                  const Spacer(),
+                  const SizedBox(height: AppSpace.m),
+                  if (p != null) ...[
+                    Row(children: [
+                      Expanded(child: Text(legende, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: doux))),
+                      Text('${(p * 100).round()} %', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: encre)),
+                    ]),
+                    const SizedBox(height: 6),
+                    BarreProgression(valeur: p, couleur: pleine ? Colors.white : palette.primary, fond: pleine ? Colors.white.withValues(alpha: .25) : palette.surface, hauteur: 6),
+                  ] else
+                    Text(legende, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: doux)),
+                ]),
+              ),
+            ),
           ),
         ),
       ),

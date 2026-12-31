@@ -59,4 +59,6 @@ class ArgentPortee extends InheritedNotifier<ArgentClient> {
     assert(p != null, 'ArgentPortee absent : il doit entourer le navigateur.');
     return p!.notifier!;
   }
+
+  static ArgentClient? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<ArgentPortee>()?.notifier;
 }

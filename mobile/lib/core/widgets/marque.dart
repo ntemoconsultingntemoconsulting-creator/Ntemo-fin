@@ -224,7 +224,7 @@ class _LancementState extends State<Lancement> {
     _demarre = true;
     // Le logo doit être là, net, dès que l'écran apparaît : on attend qu'il soit chargé (une fraction
     // de seconde, pendant laquelle Android montre encore son propre écran de démarrage). Les 5 secondes
-    // commencent ensuite. Les photos de l'accueil se chargent pendant ce temps.
+    // commencent ensuite.
     precacheImage(const AssetImage('assets/marque/logo.png'), context).whenComplete(() {
       if (!mounted) return;
       setState(() => _logoPret = true);
@@ -232,9 +232,6 @@ class _LancementState extends State<Lancement> {
         if (mounted) setState(() => _fini = true);
       });
     });
-    for (final photo in const ['photo_epargne.webp', 'photo_groupes.webp', 'photo_operations.webp']) {
-      precacheImage(AssetImage('assets/marque/$photo'), context);
-    }
   }
 
   @override

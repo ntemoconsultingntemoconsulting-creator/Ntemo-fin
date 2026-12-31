@@ -9,7 +9,9 @@ import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../models/client.dart';
 import '../../services/client_service.dart';
+import '../../services/argent_client.dart';
 import '../../services/session.dart';
+import '../../services/tontines_suivi.dart';
 import '../argent/historique_screen.dart';
 import '../identity/identity_screen.dart';
 import '../security/security_screen.dart';
@@ -18,7 +20,9 @@ import '../../core/app_icones.dart';
 /// Onglet « Profil » : qui je suis, mon identité, mon historique, ma sécurité, les textes en
 /// vigueur et la déconnexion. Tout ce qui ne concerne pas l'argent au quotidien est ici.
 class ProfilScreen extends StatelessWidget {
-  const ProfilScreen({super.key});
+  /// Retour à l'accueil (le Profil n'est pas dans la barre du bas).
+  final VoidCallback? retour;
+  const ProfilScreen({super.key, this.retour});
 
   void _ouvrir(BuildContext context, Widget page) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
 
@@ -32,7 +36,7 @@ class ProfilScreen extends StatelessWidget {
     Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
     return PageOnglet(
       titre: context.tr('Profil', "Profile"),
-      halo: true,
+      retour: retour,
       children: [
         bloc(_EnTeteProfil(fiche: f, verifierIdentite: () => _ouvrir(context, const IdentityScreen()))),
         vGap(AppSpace.xl),
@@ -181,21 +185,19 @@ class _Rubrique extends StatelessWidget {
   Widget build(BuildContext context) => Column(children: [
         for (final (i, l) in lignes.indexed) ...[
           if (i > 0) vGap(AppSpace.s),
-          Container(
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), boxShadow: AppOmbres.legere),
-            child: Material(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(18),
-              clipBehavior: Clip.antiAlias,
-              child: l,
-            ),
+          Material(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(18),
+            clipBehavior: Clip.antiAlias,
+            child: l,
           ),
         ],
       ]);
 }
 
-/// Carte d'identité du client : avatar rond, nom, téléphone, profession et ville, état de la
-/// vérification ; puis le numéro de compte (copiable) ou le bouton pour vérifier son identité.
+/// Carte d'identité du client, en bleu nuit : avatar rond, nom, téléphone et ville, trois chiffres
+/// (niveau d'identité, coffres, tontines), puis le numéro de compte copiable ou le bouton pour
+/// vérifier son identité.
 class _EnTeteProfil extends StatelessWidget {
   final FicheClient fiche;
   final VoidCallback verifierIdentite;
@@ -209,120 +211,110 @@ class _EnTeteProfil extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).colorScheme;
     final verifie = fiche.niveauKyc >= 2;
     final nom = [fiche.prenoms, fiche.nom].where((x) => x.trim().isNotEmpty).join(' ');
     final etat = verifie ? context.tr('Identité vérifiée', "Identity verified") : context.tr('Identité à vérifier', "Identity verification needed");
-    final sombre = Theme.of(context).brightness == Brightness.dark;
-    final couleurEtat = verifie ? (sombre ? const Color(0xFF8FE3A8) : AppColors.green) : const Color(0xFFB26A00);
-    final profession = fiche.profession?.trim() ?? '';
     final lieu = [fiche.quartier, fiche.ville].where((x) => x != null && x.trim().isNotEmpty).join(', ');
-    final discret = TextStyle(fontSize: 12.5, color: palette.onSurfaceVariant);
+    final coffres = ArgentPortee.maybeOf(context)?.compte?.listeCoffres.length ?? 0;
+    final tontines = TontinesPortee.maybeOf(context)?.donnees?.tontines.length ?? 0;
+    const blanc = Colors.white;
+    final doux = Colors.white.withValues(alpha: .75);
+    Widget chiffre(String valeur, String libelle) => Expanded(
+          child: Semantics(
+            label: '$libelle : $valeur',
+            excludeSemantics: true,
+            child: Column(children: [
+              Text(valeur, style: AppTexte.montant(22, couleur: blanc)),
+              const SizedBox(height: 2),
+              Text(libelle, style: TextStyle(fontSize: 12, color: doux)),
+            ]),
+          ),
+        );
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(AppSpace.l, AppSpace.xl, AppSpace.l, AppSpace.xl),
-      decoration: BoxDecoration(color: palette.surface, borderRadius: BorderRadius.circular(24), boxShadow: AppOmbres.carte),
+      padding: const EdgeInsets.fromLTRB(AppSpace.l, AppSpace.xl, AppSpace.l, AppSpace.l),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [AppColors.blue, AppColors.navy]),
+        boxShadow: AppOmbres.flottante,
+      ),
       child: Column(
         children: [
           ExcludeSemantics(
             child: Container(
-              width: 84,
-              height: 84,
+              width: 86,
+              height: 86,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: degradeMarque),
-                border: Border.all(color: palette.surface, width: 3),
-                boxShadow: AppOmbres.flottante,
+                color: Colors.white.withValues(alpha: .16),
+                border: Border.all(color: Colors.white.withValues(alpha: .85), width: 3),
               ),
               child: _initiales.isEmpty
-                  ? const Icon(AppIcones.profil, color: Colors.white, size: 34)
-                  : Text(_initiales, style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
+                  ? const Icon(AppIcones.profil, color: blanc, size: 34)
+                  : Text(_initiales, style: const TextStyle(color: blanc, fontSize: 28, fontWeight: FontWeight.w800)),
             ),
           ),
           vGap(AppSpace.m),
           if (nom.isNotEmpty)
-            Text(nom, textAlign: TextAlign.center, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: palette.onSurface)),
-          if (fiche.telephone.isNotEmpty) ...[
+            Text(nom, textAlign: TextAlign.center, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: blanc)),
+          if (fiche.telephone.isNotEmpty || lieu.isNotEmpty) ...[
             vGap(4),
-            Text(fiche.telephone, style: TextStyle(fontSize: 14, color: palette.onSurfaceVariant)),
-          ],
-          if (profession.isNotEmpty || lieu.isNotEmpty) ...[
-            vGap(6),
-            Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
-              children: [
-                if (profession.isNotEmpty) Text(profession, style: discret),
-                if (profession.isNotEmpty && lieu.isNotEmpty) Text('·', style: discret),
-                if (lieu.isNotEmpty) ...[
-                  Icon(Icons.place_outlined, size: 15, color: palette.primary),
-                  Text(lieu, style: discret),
-                ],
-              ],
-            ),
+            Text([fiche.telephone, lieu].where((x) => x.isNotEmpty).join(' · '), textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: doux)),
           ],
           vGap(AppSpace.m),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: verifie ? palette.secondaryContainer : const Color(0xFFFFF4E0),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(verifie ? AppIcones.verifie : AppIcones.info, size: 15, color: couleurEtat),
-                const SizedBox(width: 5),
-                Text(etat, style: TextStyle(color: couleurEtat, fontSize: 12, fontWeight: FontWeight.w700)),
-              ],
-            ),
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), borderRadius: BorderRadius.circular(20)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(verifie ? AppIcones.verifie : AppIcones.info, size: 15, color: verifie ? const Color(0xFF8FE3A8) : const Color(0xFFFFD27A)),
+              const SizedBox(width: 5),
+              Text(etat, style: const TextStyle(color: blanc, fontSize: 12, fontWeight: FontWeight.w700)),
+            ]),
           ),
+          vGap(AppSpace.l),
+          Row(children: [
+            chiffre('${fiche.niveauKyc}', context.tr('Niveau', 'Level')),
+            Container(width: 1, height: 32, color: Colors.white.withValues(alpha: .2)),
+            chiffre('$coffres', context.tr('Coffres', 'Vaults')),
+            Container(width: 1, height: 32, color: Colors.white.withValues(alpha: .2)),
+            chiffre('$tontines', 'Tontines'),
+          ]),
           vGap(AppSpace.l),
           if (fiche.numeroCompte != null)
             Container(
               padding: const EdgeInsets.fromLTRB(18, 4, 4, 4),
-              decoration: BoxDecoration(color: palette.primaryContainer, borderRadius: BorderRadius.circular(30)),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                      Text(context.tr('Compte d’épargne', "Savings account"), style: TextStyle(fontSize: 11.5, color: palette.onSurfaceVariant)),
-                      Text(
-                        fiche.numeroCompte!,
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: palette.primary, fontFeatures: const [FontFeature.tabularFigures()]),
-                      ),
-                    ]),
-                  ),
-                  const SizedBox(width: AppSpace.s),
-                  IconButton.filled(
-                    tooltip: context.tr('Copier le numéro de compte', "Copy account number"),
-                    style: IconButton.styleFrom(backgroundColor: AppColors.blue, foregroundColor: Colors.white),
-                    icon: const Icon(AppIcones.copier, size: 18),
-                    onPressed: () async {
-                      final messager = ScaffoldMessenger.of(context);
-                      final message = context.tr('Numéro de compte copié.', "Account number copied.");
-                      await Clipboard.setData(ClipboardData(text: fiche.numeroCompte!));
-                      if (messager.mounted) messager.showSnackBar(SnackBar(content: Text(message)));
-                    },
-                  ),
-                ],
-              ),
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: .12), borderRadius: BorderRadius.circular(30)),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(context.tr('Compte d’épargne', "Savings account"), style: TextStyle(fontSize: 11.5, color: doux)),
+                    Text(fiche.numeroCompte!, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: blanc, fontFeatures: [FontFeature.tabularFigures()])),
+                  ]),
+                ),
+                IconButton.filled(
+                  tooltip: context.tr('Copier le numéro de compte', "Copy account number"),
+                  style: IconButton.styleFrom(backgroundColor: blanc, foregroundColor: AppColors.navy),
+                  icon: const Icon(AppIcones.copier, size: 18),
+                  onPressed: () async {
+                    final messager = ScaffoldMessenger.of(context);
+                    final message = context.tr('Numéro de compte copié.', "Account number copied.");
+                    await Clipboard.setData(ClipboardData(text: fiche.numeroCompte!));
+                    if (messager.mounted) messager.showSnackBar(SnackBar(content: Text(message)));
+                  },
+                ),
+              ]),
             )
           else
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.blue,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-                shape: const StadiumBorder(),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: blanc, foregroundColor: AppColors.navy, shape: const StadiumBorder()),
+                onPressed: verifierIdentite,
+                icon: const Icon(AppIcones.identite, size: 18),
+                label: Text(verifie ? context.tr('Mon identité', 'My identity') : context.tr('Vérifier mon identité', 'Verify my identity'),
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
               ),
-              onPressed: verifierIdentite,
-              icon: const Icon(AppIcones.identite, size: 18),
-              label: Text(verifie ? context.tr('Mon identité', 'My identity') : context.tr('Vérifier mon identité', 'Verify my identity'),
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
         ],
       ),

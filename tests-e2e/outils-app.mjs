@@ -116,7 +116,7 @@ export async function ouvrirApp(browser, client, { app: APP = process.env.APP_UR
   await pause(2500);
   await accessibilite();
   await visible('Épargnez selon vos objectifs');
-  await clic('Commencer');
+  await clic('Passer');
   // « Commencer » ouvre la création du compte ; le lien vers la connexion est sous le titre.
   await accessibilite();
   await clic('Déjà un compte ? Se connecter');

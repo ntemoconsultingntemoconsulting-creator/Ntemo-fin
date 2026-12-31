@@ -2208,6 +2208,38 @@ Le verrou reste le même ailleurs : 5 minutes sans toucher l'écran. Tests : 5 n
 - **Fichiers** : `web/src/pages/admin/utilisateurs/UtilisateursModule.tsx`, `web/src/services/utilisateurs.ts` et `utilisateursFiltres.ts`. Aucune règle Firestore changée : le personnel NTÊMO lisait déjà les fiches.
 - **Tests** : 4 tests des filtres et chiffres ; parcours `tests-e2e/parcours-utilisateurs-admin.mjs`, qui vérifie la liste, les filtres, la fiche, l'accès du support et le refus pour le commercial.
 
+## Nouveau design : plus clair, plus animé (31/12/2026)
+
+D'après les maquettes fournies : beaucoup de blanc, des cartes en bleu vif ou bleu très clair, des ombres douces. Les couleurs restent celles de NTÊMO.
+
+- **Pages d'accueil** (avant l'inscription) : trois illustrations dessinées dans l'application, sans image (`core/widgets/illustrations.dart`). Elles bougent doucement :
+  - une tirelire où tombe une pièce ;
+  - un groupe autour d'une cagnotte ;
+  - une carte, un billet et le bouclier du code PIN.
+
+  Le titre est aligné à gauche. En bas : « Passer », les points de progression et une flèche ronde ; la dernière page a un grand bouton « Commencer ». Les pages ne défilent plus seules, et les anciennes photos sont retirées (112 Ko de moins).
+- **Socle** : fond blanc, cartes bleu très clair sans bordure, pastilles d'icônes rondes.
+- **Barre du bas** : quatre onglets (Accueil, Coffres, Tontines, Collectes), avec une pastille qui glisse sous l'onglet actif. Le bouton **« + »** central ouvre les actions rapides, adaptées à la situation du client :
+  - déposer, retirer, épargner, nouveau coffre ;
+  - créer ou rejoindre une tontine ;
+  - créer une collecte ou y contribuer avec un code ;
+  - vérifier son identité, tant qu'elle ne l'est pas.
+
+  Le Profil s'ouvre par l'avatar de l'accueil et par le menu ; il a un bouton retour.
+- **Accueil** :
+  - carte du solde en dégradé bleu vif, avec des cercles décoratifs ;
+  - nouvelle grille **« Mes activités »** (coffres, tontines, collectes, historique) avec des barres de progression : objectifs des coffres, tour de la tontine en cours ;
+  - un squelette animé pendant le chargement du compte.
+- **Coffres** : chaque coffre est une carte aux proportions d'une carte bancaire, dans le dégradé de sa catégorie, avec **NTÊMO Fin** à la place du réseau de paiement. On y lit la catégorie, le montant et la progression vers l'objectif. En bas : le nom du coffre et son échéance (« Bloqué jusqu'au », « Échéance » ou « Libre »). Il n'y a pas de faux numéro de carte, pour ne pas faire croire à une carte de paiement. Un reflet traverse la carte à son arrivée. La même carte, en grand, sert d'en-tête à la page du coffre.
+- **Profil** : grand en-tête bleu, avec l'avatar, le nom, l'état de l'identité et trois chiffres (niveau, coffres, tontines), puis le numéro de compte copiable.
+- **Animations** :
+  - fondu et léger glissement au changement d'onglet ;
+  - le « + » pivote en croix et les actions arrivent en cascade ;
+  - les barres se remplissent et les cartes s'enfoncent au toucher.
+
+  Toutes s'arrêtent si le téléphone demande moins d'animations.
+- **Tests** : 119 tests de l’application. Les parcours dans le navigateur cliquent sur « Passer », et ouvrent le Profil par l'avatar.
+
 ---
 
 ## Outils pour l'équipe technique

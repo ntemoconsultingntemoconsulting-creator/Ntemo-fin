@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Couleurs de l'application (charte de la refonte) : bleu principal et bleu foncé, fond très
-/// légèrement bleuté sous des cartes blanches, vert pour l'argent reçu et les succès.
+/// Couleurs de l'application (charte de la refonte) : bleu principal et bleu foncé, fond blanc
+/// sous des cartes bleu très clair, vert pour l'argent reçu et les succès.
 class AppColors {
   /// Bleu foncé : titres de marque, haut des dégradés.
   static const navy = Color(0xFF132D49);
@@ -15,7 +15,10 @@ class AppColors {
   static const muted = Color(0xFF5A6478);
   /// Texte tertiaire (indications, dates) : encore lisible (contraste ≥ 4,5 sur blanc).
   static const discret = Color(0xFF6B7488);
-  static const background = Color(0xFFF4F7FA);
+  static const background = Colors.white;
+
+  /// Fond des cartes : bleu très clair, sans bordure.
+  static const carte = Color(0xFFEEF3FB);
   static const line = Color(0xFFDDE5EF);
 
   /// Fonds teintés des pastilles d'icônes.
@@ -77,6 +80,8 @@ class AppTheme {
       outlineVariant: sombre ? const Color(0xFF34445D) : AppColors.line,
       primaryContainer: sombre ? const Color(0xFF203B66) : AppColors.bleuClair,
       secondaryContainer: sombre ? const Color(0xFF193C31) : AppColors.vertClair,
+      // Fond des cartes (appCard, CarteTouchable…).
+      surfaceContainerLow: sombre ? const Color(0xFF16253B) : AppColors.carte,
       error: sombre ? const Color(0xFFFFB4AB) : AppColors.rouge,
     );
     final formeBouton = RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppSpace.l));
