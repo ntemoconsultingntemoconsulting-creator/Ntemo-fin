@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/argent_widgets.dart';
+import '../../core/widgets/carte_ntemo.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../models/argent.dart';
 import '../../services/argent_client.dart';
@@ -169,28 +170,32 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
   }
 
   Widget _saisie(String titre, CompteClient c) {
-    final numero = SessionClient.of(context).fiche.telephone;
+    final fiche = SessionClient.of(context).fiche;
     var rang = 0;
     Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
     return AppScrollPage(
       title: titre,
       bottom: appButton(_occupe ? 'Calcul des frais…' : 'Continuer', onPressed: _occupe ? null : _continuer),
       children: [
-        if (!_depot)
-          bloc(Center(
-            child: Container(
-              margin: const EdgeInsets.only(bottom: AppSpace.m),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-              decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(20)),
-              child: Text.rich(
-                TextSpan(children: [
-                  const TextSpan(text: 'Disponible : '),
-                  TextSpan(text: fcfa(c.solde), style: const TextStyle(fontWeight: FontWeight.w800, fontFeatures: [FontFeature.tabularFigures()])),
-                ]),
-                style: const TextStyle(fontSize: 13, color: AppColors.navy),
+        bloc(_Etapes(depot: _depot, etape: 0)),
+        vGap(AppSpace.l),
+        bloc(CarteNtemo(
+          couleurs: _depot ? CarteNtemo.depuis(AppColors.green) : CarteNtemo.bleu,
+          proportions: false,
+          entete: EnteteCarte(icone: _depot ? AppIcones.depot : AppIcones.retrait, texte: _depot ? 'Dépôt mobile money' : 'Retrait mobile money'),
+          child: Padding(
+            padding: const EdgeInsets.only(top: AppSpace.l),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_depot ? 'Solde actuel' : 'Disponible', style: const TextStyle(color: blanc85, fontSize: 12.5)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(fcfa(c.solde), style: AppTexte.montant(28, couleur: Colors.white)),
               ),
-            ),
-          )),
+            ]),
+          ),
+        )),
+        vGap(AppSpace.xl),
         bloc(SaisieMontant(
           controller: _montant,
           champ: const Key('champ-montant'),
@@ -199,8 +204,8 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
         )),
         // Juste sous le montant : le message reste visible sans défiler.
         if (_erreur != null) ...[vGap(AppSpace.m), appErreur(_erreur)],
-        bloc(sectionTitle(_depot ? 'Depuis' : 'Vers')),
-        bloc(CarteOperateur(operateur: c.operateur, numero: numero, detail: 'votre numéro confirmé')),
+        vGap(AppSpace.l),
+        bloc(_Trajet(depot: _depot, operateur: c.operateur, numero: fiche.telephone, compte: fiche.numeroCompte ?? c.numero)),
         vGap(AppSpace.l),
         bloc(NoteInfo(
           icone: _depot ? AppIcones.info : AppIcones.cadenas,
@@ -214,7 +219,8 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
 
   Widget _recapitulatif(String titre) {
     final a = _apercu!;
-    final operateur = '${libellesOperateur[a.operateur] ?? a.operateur} · ${a.numero}';
+    final fiche = SessionClient.of(context).fiche;
+    final teinte = _depot ? AppColors.green : AppColors.blue;
     return AppScrollPage(
       title: titre,
       bottom: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -225,27 +231,38 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
         ),
       ]),
       children: [
+        Apparition(child: _Etapes(depot: _depot, etape: 1)),
         Apparition(
+          rang: 1,
           child: Column(children: [
-            vGap(AppSpace.s),
-            Text(_depot ? 'Vous déposez' : 'Vous recevez', style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+            vGap(AppSpace.xl),
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(color: teinte.withValues(alpha: .12), shape: BoxShape.circle),
+              child: Icon(_depot ? AppIcones.depot : AppIcones.retrait, color: teinte, size: 26),
+            ),
+            vGap(AppSpace.m),
+            Text(_depot ? 'Vous déposez' : 'Vous recevez', style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             vGap(AppSpace.xs),
-            Text(fcfa(_valeur!), style: AppTexte.montant(36)),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(fcfa(_valeur!), style: AppTexte.montant(36))),
             vGap(AppSpace.xl),
           ]),
         ),
+        Apparition(rang: 2, child: _Trajet(depot: _depot, operateur: a.operateur, numero: a.numero, compte: fiche.numeroCompte)),
+        vGap(AppSpace.l),
         Apparition(
-          rang: 1,
+          rang: 3,
           child: CarteRecapitulatif(lignes: [
+            ligneRecap('Montant', fcfa(_valeur!)),
             ligneRecap('Frais', a.frais == 0 ? 'Gratuit' : fcfa(a.frais)),
-            ligneRecap(_depot ? 'Depuis' : 'Vers', operateur),
             if (_depot) ligneRecap('Crédité sur votre épargne', fcfa(a.credit ?? _valeur!), total: true),
             if (!_depot) ligneRecap('Débité de votre épargne', fcfa(a.debit ?? _valeur!), total: true),
           ]),
         ),
         vGap(AppSpace.l),
         Apparition(
-          rang: 2,
+          rang: 4,
           child: a.doubleValidation
               ? EncadreInfo(
                   icone: AppIcones.etablissement,
@@ -284,6 +301,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
       title: titre,
       bottom: attente ? null : appButton('Terminé', onPressed: () => Navigator.of(context).pop()),
       children: [
+        _Etapes(depot: _depot, etape: 2, termine: !attente),
         vGap(AppSpace.xl),
         // Changement d'état (en attente → reçu, refusé) : l'icône et le texte se remplacent en fondu.
         AnimatedSwitcher(
@@ -293,11 +311,11 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
             children: [
               PastilleResultat(icone: icone, couleur: couleur),
               vGap(AppSpace.l),
-              Text(texteTitre, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -.3)),
+              Text(texteTitre, textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface, letterSpacing: -.3)),
               vGap(AppSpace.s),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpace.l),
-                child: Text(texte, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: AppColors.muted, height: 1.45)),
+                child: Text(texte, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.45)),
               ),
               if (attente) ...[
                 vGap(AppSpace.l),
@@ -329,6 +347,130 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
         vGap(AppSpace.m),
         appErreur(_erreur),
       ],
+    );
+  }
+}
+
+/// Les trois temps de l'opération : montant, vérification, validation. L'étape en cours est
+/// pleine, celles d'avant cochées.
+class _Etapes extends StatelessWidget {
+  final bool depot;
+  final int etape;
+  final bool termine;
+  const _Etapes({required this.depot, required this.etape, this.termine = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    final teinte = depot ? AppColors.green : AppColors.blue;
+    const libelles = ['Montant', 'Vérification', 'Validation'];
+    return Semantics(
+      label: 'Étape ${etape + 1} sur 3 : ${libelles[etape]}',
+      excludeSemantics: true,
+      child: Row(children: [
+        for (var i = 0; i < 3; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              AnimatedContainer(
+                duration: Mouvement.moyen,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: i < etape || (i == etape && termine) ? teinte : i == etape ? teinte.withValues(alpha: .55) : palette.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(children: [
+                if (i < etape || (i == etape && termine)) ...[Icon(AppIcones.coche, size: 12, color: teinte), const SizedBox(width: 3)],
+                Flexible(
+                  child: Text(
+                    libelles[i],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, fontWeight: i == etape ? FontWeight.w800 : FontWeight.w500, color: i <= etape ? palette.onSurface : palette.onSurfaceVariant),
+                  ),
+                ),
+              ]),
+            ]),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+/// D'où vient l'argent et où il va : le numéro mobile money confirmé et le compte d'épargne,
+/// reliés par une flèche. Il n'y a pas d'autre choix possible.
+class _Trajet extends StatelessWidget {
+  final bool depot;
+  final String? operateur;
+  final String numero;
+  final String? compte;
+  const _Trajet({required this.depot, required this.operateur, required this.numero, required this.compte});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    final (fond, texte, sigle) = couleursOperateur(operateur);
+    final nomOperateur = libellesOperateur[operateur] ?? operateur ?? 'Mobile money';
+    Widget noeud(Widget pastille, String titre, String detail, String role) => Expanded(
+          child: Column(children: [
+            Text(role, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: .5, color: palette.onSurfaceVariant)),
+            vGap(AppSpace.s),
+            pastille,
+            vGap(AppSpace.s),
+            Text(titre, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: palette.onSurface)),
+            vGap(2),
+            Text(detail, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: palette.onSurfaceVariant)),
+          ]),
+        );
+    final mobile = noeud(
+      Container(
+        width: 48,
+        height: 48,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: fond, shape: BoxShape.circle),
+        child: Text(sigle, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: texte)),
+      ),
+      nomOperateur,
+      numero.isEmpty ? 'votre numéro confirmé' : numero,
+      depot ? 'DEPUIS' : 'VERS',
+    );
+    final epargne = noeud(
+      Container(
+        width: 48,
+        height: 48,
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF4F86F7), AppColors.navy]),
+        ),
+        child: const Icon(AppIcones.portefeuille, color: Colors.white, size: 22),
+      ),
+      'Votre épargne',
+      compte ?? 'Compte d’épargne',
+      depot ? 'VERS' : 'DEPUIS',
+    );
+    return Semantics(
+      label: depot ? 'Depuis $nomOperateur, $numero, vers votre épargne' : 'Depuis votre épargne vers $nomOperateur, $numero',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.m, vertical: AppSpace.l),
+        decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          depot ? mobile : epargne,
+          Padding(
+            padding: const EdgeInsets.only(top: 32),
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(color: palette.surface, shape: BoxShape.circle),
+              child: Icon(AppIcones.continuer, size: 17, color: depot ? AppColors.green : AppColors.blue),
+            ),
+          ),
+          depot ? epargne : mobile,
+        ]),
+      ),
     );
   }
 }

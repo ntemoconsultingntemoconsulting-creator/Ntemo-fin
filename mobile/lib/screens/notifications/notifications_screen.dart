@@ -383,9 +383,8 @@ class ClocheNotifications extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final suivi = NotificationsPortee.maybeOf(context);
-    if (suivi == null) return const SizedBox.shrink();
-    final n = suivi.nonLues;
+    // Toujours à sa place à côté du menu, même avant le premier chargement des notifications.
+    final n = NotificationsPortee.maybeOf(context)?.nonLues ?? 0;
     return IconButton(
       tooltip: n == 0 ? context.tr('Notifications', "Notifications") : 'Notifications, $n non lue${n > 1 ? 's' : ''}',
       onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsScreen())),

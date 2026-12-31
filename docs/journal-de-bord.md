@@ -2371,6 +2371,24 @@ Les deux pages suivent maintenant le modèle de la page Coffres.
 - Les jours sont groupés dans des cartes claires. Une notification non lue est teintée de bleu, avec un point. Le fond des notifications lues n'est plus blanc forcé, ce qui corrige l'affichage en mode sombre.
 - Sans notification, une cloche dessinée et une phrase d'explication s'affichent.
 
+### Accueil, dépôt et retrait repensés
+
+**Accueil**
+- Barre du haut : l'avatar à gauche (vers le profil), la cloche des notifications et le menu côte à côte à droite. La cloche est toujours affichée, même avant le premier chargement des notifications.
+- Le bonjour devient le titre de la page, sous la barre : « Bonjour 👋 », le prénom en grand, puis la date du jour.
+- Les quatre gestes (Déposer, Retirer, Épargner, Historique) sont de grandes pastilles rondes, chacune à sa couleur. Déposer est plein, les autres sont teintés.
+- Ce qui demande l'attention (invitation, cotisation à payer) vient juste sous les gestes. Chaque rappel a une bande de couleur et un bouton plein.
+- Les cartes « Mes activités » prennent la couleur de leur module : orange pour les coffres, bleu pour les tontines, rose pour les collectes, violet pour l'historique.
+- Les dernières opérations sont dans un bloc clair, comme sur la page Opérations. Toucher une ligne ouvre l'historique.
+- Avant l'ouverture du compte, le parcours (Inscription, Documents, Validation) est une frise : étapes reliées, étape faite en vert, étape en cours en bleu.
+
+**Dépôt et retrait**
+- En haut, une frise en trois temps : Montant, Vérification, Validation.
+- Une carte NTÊMO Fin montre le solde actuel (dépôt, en vert) ou le disponible (retrait, en bleu).
+- Un trajet visuel indique d'où vient l'argent et où il va : numéro mobile money confirmé, flèche, compte d'épargne (ou l'inverse pour un retrait).
+- Le récapitulatif reprend le montant en grand, le trajet, puis le montant, les frais et ce qui est crédité ou débité.
+- L'écran de suivi suit les couleurs du thème, ce qui le rend lisible en mode sombre.
+
 ---
 
 ## Outils pour l'équipe technique
