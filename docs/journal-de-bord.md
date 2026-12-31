@@ -2167,6 +2167,19 @@ Travail fait hors de cette session, relu avant d'être gardé.
 - **Non gardé dans le dépôt** : le dossier `apercus-ntemo/` (images d'aperçu, 2,9 Mo), laissé sur le poste.
 - **Tests** : 113 tests de l'application ; tous les parcours de l'application dans le navigateur.
 
+## Code PIN redemandé pendant la vérification d'identité (31/12/2026)
+
+Un client qui prenait ses photos ou remplissait son dossier voyait le code PIN réapparaître au milieu. Ce n'était pas une panne, mais un verrou trop strict :
+- **saisie au clavier** : le clavier du téléphone ne touche pas l'écran de l'application, donc taper le numéro de la pièce ne comptait pas comme une activité. Après 5 minutes, le PIN revenait ;
+- **galerie de photos** : le temps passé à choisir une photo dans une autre application comptait comme de l'inactivité.
+
+Correction (`services/verrou.dart`, `screens/identity/identity_screen.dart`) :
+- pendant qu'un champ de texte est actif, le délai passe de 5 à **15 minutes** ;
+- passer d'un champ à l'autre compte comme une activité ;
+- la galerie et la caméra intégrée sont des **sorties voulues** : au retour, pas de PIN si elles ont duré moins de **10 minutes**. Au-delà, le PIN est demandé, car le téléphone a peut-être été laissé sans surveillance.
+
+Le verrou reste le même ailleurs : 5 minutes sans toucher l'écran. Tests : 5 nouveaux tests du verrou (galerie, sortie trop longue, sortie en échec, saisie, cas ordinaire).
+
 ---
 
 ## Outils pour l'équipe technique

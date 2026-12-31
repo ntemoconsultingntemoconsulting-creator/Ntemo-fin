@@ -36,7 +36,32 @@ enum EtatVerrou {
 class Verrou extends ChangeNotifier {
   Verrou({SecuriteLocale? locale, ClientService? service, this.delaiInactivite = const Duration(minutes: 5)})
       : _localeFixe = locale,
-        _serviceFixe = service;
+        _serviceFixe = service {
+    actif = this;
+    // Passer d'un champ à l'autre est une activité, même sans toucher l'écran (touche « Suivant »).
+    FocusManager.instance.addListener(activite);
+  }
+
+  /// Verrou de la session en cours : les écrans y signalent les sorties voulues (galerie de photos).
+  static Verrou? actif;
+
+  /// Durée maximale d'une sortie voulue (galerie, appareil photo du téléphone) : au-delà, code PIN.
+  static const sortieMaximale = Duration(minutes: 10);
+
+  /// Délai quand un champ de texte est en cours de saisie : le clavier du téléphone ne touche pas
+  /// l'écran de l'application, la frappe ne repousse donc pas le verrouillage. Le client qui remplit
+  /// un long formulaire (vérification d'identité) n'est pas interrompu ; au-delà, code PIN.
+  static const delaiSaisie = Duration(minutes: 15);
+
+  /// Heure courante (remplacée dans les tests).
+  static DateTime Function() horloge = DateTime.now;
+
+  /// Un champ de texte a-t-il le focus ? (remplacé dans les tests)
+  static bool Function() saisieEnCours = champDeTexteActif;
+  static bool champDeTexteActif() {
+    final c = FocusManager.instance.primaryFocus?.context;
+    return c != null && c.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
 
   final SecuriteLocale? _localeFixe;
   final ClientService? _serviceFixe;
@@ -56,7 +81,7 @@ class Verrou extends ChangeNotifier {
   /// L'empreinte peut être activée sur cet appareil (capteur présent, pas un navigateur).
   bool biometrieMaterielle = false;
 
-  DateTime _derniereActivite = DateTime.now();
+  DateTime _derniereActivite = horloge();
   Timer? _minuteur;
   bool _ferme = false;
 
@@ -101,19 +126,45 @@ class Verrou extends ChangeNotifier {
   }
 
   void _ouvrir() {
-    _derniereActivite = DateTime.now();
+    _derniereActivite = horloge();
     _minuteur?.cancel();
     _minuteur = Timer.periodic(const Duration(seconds: 15), (_) => verifierInactivite());
     _changer(EtatVerrou.ouvert);
   }
 
   /// Toucher l'écran repousse le verrouillage.
-  void activite() => _derniereActivite = DateTime.now();
+  void activite() => _derniereActivite = horloge();
 
   /// Verrouille si l'application est restée inactive trop longtemps (appelé aussi au retour au premier plan).
+  /// Pas pendant une sortie voulue : son retour est jugé par [pendantSortie].
   void verifierInactivite() {
-    if (ouvert && DateTime.now().difference(_derniereActivite) >= delaiInactivite) verrouiller();
+    if (_sortieLe != null) return;
+    final delai = saisieEnCours() && delaiSaisie > delaiInactivite ? delaiSaisie : delaiInactivite;
+    if (ouvert && horloge().difference(_derniereActivite) >= delai) verrouiller();
   }
+
+  DateTime? _sortieLe;
+
+  /// Le client quitte l'application pour une action qu'il vient de lancer (choisir une photo dans la
+  /// galerie…) : ce temps n'est pas de l'inactivité. Au retour avant [sortieMaximale], il reprend sans
+  /// code PIN ; au-delà, le code PIN est demandé (téléphone peut-être laissé sans surveillance).
+  Future<T> pendantSortie<T>(Future<T> Function() action) async {
+    _sortieLe = horloge();
+    try {
+      return await action();
+    } finally {
+      final duree = horloge().difference(_sortieLe!);
+      _sortieLe = null;
+      if (duree <= sortieMaximale) {
+        activite();
+      } else {
+        verrouiller();
+      }
+    }
+  }
+
+  /// [pendantSortie] du verrou actif, ou l'action seule s'il n'y en a pas (tests, avant la connexion).
+  static Future<T> sortie<T>(Future<T> Function() action) => actif?.pendantSortie(action) ?? action();
 
   void verrouiller() {
     _minuteur?.cancel();
@@ -229,6 +280,8 @@ class Verrou extends ChangeNotifier {
   void dispose() {
     _ferme = true;
     _minuteur?.cancel();
+    FocusManager.instance.removeListener(activite);
+    if (identical(actif, this)) actif = null;
     super.dispose();
   }
 }

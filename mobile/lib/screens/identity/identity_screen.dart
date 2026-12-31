@@ -13,6 +13,7 @@ import '../../models/client.dart';
 import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import '../../services/session.dart';
+import '../../services/verrou.dart';
 import '../../core/app_icones.dart';
 
 /// Vérification d'identité [KYC-02..05] : le client photographie sa pièce et prend un selfie,
@@ -327,11 +328,12 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
     // Sur le téléphone, la caméra intégrée : l'application reste ouverte (l'appareil photo du système
     // peut la fermer et perdre la photo), avec un guide et, pour le selfie, la prise automatique.
     if (source == ImageSource.camera && !kIsWeb) {
-      final photo = await CameraIdentite.ouvrir(
-        context,
-        sujet: selfie ? SujetPhoto.selfie : SujetPhoto.piece,
-        titre: libellesPhoto[type] ?? 'Photo',
-      );
+      // Le client tient son téléphone sans toucher l'écran (prise automatique) : pas d'inactivité.
+      final photo = await Verrou.sortie(() => CameraIdentite.ouvrir(
+            context,
+            sujet: selfie ? SujetPhoto.selfie : SujetPhoto.piece,
+            titre: libellesPhoto[type] ?? 'Photo',
+          ));
       if (photo == null || !mounted) return;
       if (photo.octets.length >= tailleMaxPhoto) {
         setState(() => _erreur = 'Photo trop lourde (5 Mo maximum). Reprenez-la.');
@@ -342,13 +344,15 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
     }
     try {
       // Compression pour rester sous 5 Mo et économiser les données mobiles.
-      final x = await ImagePicker().pickImage(
-        source: source,
-        maxWidth: 1800,
-        maxHeight: 1800,
-        imageQuality: 80,
-        preferredCameraDevice: selfie ? CameraDevice.front : CameraDevice.rear,
-      );
+      // La galerie (ou l'appareil photo du navigateur) est une autre application : le temps passé à
+      // choisir n'est pas de l'inactivité, le code PIN n'est pas redemandé au retour (verrou.dart).
+      final x = await Verrou.sortie(() => ImagePicker().pickImage(
+            source: source,
+            maxWidth: 1800,
+            maxHeight: 1800,
+            imageQuality: 80,
+            preferredCameraDevice: selfie ? CameraDevice.front : CameraDevice.rear,
+          ));
       if (x == null) return;
       final octets = await x.readAsBytes();
       // Sur le web, le chemin n'a pas d'extension : on prend le nom du fichier choisi.

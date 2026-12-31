@@ -146,6 +146,71 @@ void main() {
     expect(v.etat, EtatVerrou.saisirPin);
   });
 
+  group('verrou : pas de code PIN au milieu d’une action du client', () {
+    var maintenant = DateTime(2026, 12, 31, 10);
+    setUp(() {
+      maintenant = DateTime(2026, 12, 31, 10);
+      Verrou.horloge = () => maintenant;
+    });
+    tearDown(() {
+      Verrou.horloge = DateTime.now;
+      Verrou.saisieEnCours = Verrou.champDeTexteActif;
+    });
+
+    Future<Verrou> ouvert() async {
+      final v = await _verrou(const EtatSecurite(pinDefini: true, pinLongueur: 4));
+      expect(await v.saisirPin('2580'), isNull);
+      return v;
+    }
+
+    test('galerie de photos : le temps passé à choisir ne verrouille pas', () async {
+      final v = await ouvert();
+      await v.pendantSortie(() async {
+        maintenant = maintenant.add(const Duration(minutes: 8));
+        v.verifierInactivite(); // retour au premier plan pendant la sortie
+        expect(v.ouvert, isTrue);
+      });
+      expect(v.ouvert, isTrue);
+      // Le retour compte comme une activité : le délai repart de zéro.
+      maintenant = maintenant.add(const Duration(minutes: 4));
+      v.verifierInactivite();
+      expect(v.ouvert, isTrue);
+      v.verrouiller();
+    });
+
+    test('sortie trop longue (téléphone laissé de côté) : code PIN au retour', () async {
+      final v = await ouvert();
+      await v.pendantSortie(() async => maintenant = maintenant.add(Verrou.sortieMaximale + const Duration(seconds: 1)));
+      expect(v.etat, EtatVerrou.saisirPin);
+    });
+
+    test('sortie qui échoue : le verrou reprend quand même son cours', () async {
+      final v = await ouvert();
+      await expectLater(v.pendantSortie<void>(() async => throw StateError('galerie indisponible')), throwsStateError);
+      maintenant = maintenant.add(const Duration(minutes: 6));
+      v.verifierInactivite();
+      expect(v.etat, EtatVerrou.saisirPin);
+    });
+
+    test('saisie au clavier : 15 minutes au lieu de 5 avant le code PIN', () async {
+      final v = await ouvert();
+      Verrou.saisieEnCours = () => true;
+      maintenant = maintenant.add(const Duration(minutes: 6));
+      v.verifierInactivite();
+      expect(v.ouvert, isTrue);
+      maintenant = maintenant.add(const Duration(minutes: 9));
+      v.verifierInactivite();
+      expect(v.etat, EtatVerrou.saisirPin);
+    });
+
+    test('sans saisie ni sortie : 5 minutes, comme avant', () async {
+      final v = await ouvert();
+      maintenant = maintenant.add(const Duration(minutes: 5));
+      v.verifierInactivite();
+      expect(v.etat, EtatVerrou.saisirPin);
+    });
+  });
+
   test('5 codes erronés : écran de blocage', () async {
     final v = await _verrou(const EtatSecurite(pinDefini: true, pinLongueur: 4));
     for (var i = 1; i <= 4; i++) {
