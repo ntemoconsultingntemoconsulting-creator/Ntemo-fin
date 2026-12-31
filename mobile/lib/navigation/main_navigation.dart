@@ -35,11 +35,11 @@ class _MainNavigationState extends State<MainNavigation> with SingleTickerProvid
   late final pages = [
     HomeScreen(
       ouvrirProfil: () => _choisir(4),
-      ouvrirMenu: () => _scaffold.currentState?.openDrawer(),
+      ouvrirMenu: () => _scaffold.currentState?.openEndDrawer(),
     ),
-    const VaultsScreen(),
-    const TontineScreen(),
-    const CollectesScreen(),
+    VaultsScreen(retour: () => _choisir(0)),
+    TontineScreen(retour: () => _choisir(0)),
+    CollectesScreen(retour: () => _choisir(0)),
     ProfilScreen(retour: () => _choisir(0)),
   ];
 
@@ -73,7 +73,7 @@ class _MainNavigationState extends State<MainNavigation> with SingleTickerProvid
 
   void _ouvrirDepuisMenu(Widget page) {
     final navigateur = Navigator.of(context);
-    _scaffold.currentState?.closeDrawer();
+    _scaffold.currentState?.closeEndDrawer();
     navigateur.push(MaterialPageRoute(builder: (_) => page));
   }
 
@@ -89,19 +89,21 @@ class _MainNavigationState extends State<MainNavigation> with SingleTickerProvid
         ? SystemUiOverlayStyle.light
         : SystemUiOverlayStyle.dark,
     child: PopScope(
-      // Retour depuis le Profil : on revient à l'accueil plutôt que de quitter l'application.
-      canPop: selectedIndex != 4,
+      // Retour depuis un autre onglet que l'accueil : on revient à l'accueil plutôt que de quitter
+      // l'application.
+      canPop: selectedIndex == 0,
       onPopInvokedWithResult: (fait, _) {
         if (!fait) _choisir(0);
       },
       child: Scaffold(
         key: _scaffold,
-        drawer: MenuClient(
+        // Le menu s'ouvre à droite, du côté de son bouton dans l'en-tête de l'accueil.
+        endDrawer: MenuClient(
           onglets: _onglets,
           ongletActif: selectedIndex,
-          fermer: () => _scaffold.currentState?.closeDrawer(),
+          fermer: () => _scaffold.currentState?.closeEndDrawer(),
           choisirOnglet: (index) {
-            _scaffold.currentState?.closeDrawer();
+            _scaffold.currentState?.closeEndDrawer();
             _choisir(index);
           },
           ouvrir: _ouvrirDepuisMenu,

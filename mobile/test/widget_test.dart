@@ -376,20 +376,39 @@ void main() {
     expect(find.text('Historique'), findsWidgets);
   });
 
-  testWidgets('accueil : menu de tous les modules et avatar vers le profil', (tester) async {
+  testWidgets('accueil : menu en sections dépliantes, et avatar vers le profil', (tester) async {
     await tester.pumpWidget(_app(const MainNavigation(), fiche: _ouvert, compte: _compte));
 
     await tester.tap(find.byTooltip('Menu client'));
     await tester.pumpAndSettle();
     final tiroir = find.byType(Drawer);
     final liste = find.descendant(of: tiroir, matching: find.byType(Scrollable));
-    for (final module in ['Accueil', 'Coffres', 'Tontines', 'Collectes', 'Profil', 'Déposer', 'Retirer', 'Épargner']) {
-      expect(find.descendant(of: tiroir, matching: find.text(module)), findsOneWidget);
+    Finder dans(String texte) => find.descendant(of: tiroir, matching: find.text(texte));
+    expect(dans('Voir mon profil'), findsOneWidget);
+    for (final module in ['Accueil', 'Mon argent', 'Coffres', 'Tontines', 'Collectes', 'Mon compte']) {
+      expect(dans(module), findsOneWidget);
     }
-    final langue = find.descendant(of: tiroir, matching: find.text('Changer de langue'));
+    // Repliée, une section ne montre pas ses options ; dépliée, si.
+    expect(dans('Déposer'), findsNothing);
+    await tester.tap(dans('Mon argent'));
+    await tester.pumpAndSettle();
+    for (final option in ['Déposer', 'Retirer', 'Épargner', 'Historique des opérations']) {
+      expect(dans(option), findsOneWidget);
+    }
+    // Une seule section ouverte à la fois.
+    await tester.tap(dans('Coffres'));
+    await tester.pumpAndSettle();
+    expect(dans('Mes coffres'), findsOneWidget);
+    expect(dans('Déposer'), findsNothing);
+
+    final preferences = dans('Préférences');
+    await tester.scrollUntilVisible(preferences, 200, scrollable: liste);
+    await tester.tap(preferences);
+    await tester.pumpAndSettle();
+    final langue = dans('Changer de langue');
     await tester.scrollUntilVisible(langue, 200, scrollable: liste);
     await tester.pumpAndSettle();
-    expect(find.descendant(of: tiroir, matching: find.text('Mode clair ou sombre')), findsOneWidget);
+    expect(dans('Mode clair ou sombre'), findsOneWidget);
     await tester.tap(langue);
     await tester.pumpAndSettle();
     expect(find.text('Langue de l’application'), findsOneWidget);
@@ -403,40 +422,44 @@ void main() {
     expect(find.text('Nadia MOBILE'), findsOneWidget);
   });
 
-  testWidgets('menu client : les entrées ouvrent les modules et les opérations associés', (tester) async {
+  testWidgets('menu client : les options des sections ouvrent les modules et les opérations', (tester) async {
     const compteFerme = CompteClient(ouvert: false);
     await tester.pumpWidget(_app(const MainNavigation(), compte: compteFerme));
 
-    Future<void> ouvrirModule(String libelle) async {
+    Future<void> ouvrirOption(String section, String option) async {
       await tester.tap(find.byTooltip('Menu client'));
       await tester.pumpAndSettle();
       final menu = find.byType(Drawer);
-      final entree = find.descendant(of: menu, matching: find.text(libelle));
       final liste = find.descendant(of: menu, matching: find.byType(Scrollable));
+      final titre = find.descendant(of: menu, matching: find.text(section));
+      await tester.scrollUntilVisible(titre, 180, scrollable: liste);
+      await tester.tap(titre);
+      await tester.pumpAndSettle();
+      final entree = find.descendant(of: menu, matching: find.text(option));
       await tester.scrollUntilVisible(entree, 180, scrollable: liste);
       await tester.tap(entree);
       await tester.pumpAndSettle();
       expect(menu, findsNothing);
     }
 
-    for (final (module, titre) in [
-      ('Coffres', 'Mes coffres'),
-      ('Tontines', 'Mes tontines'),
-      ('Collectes', 'Mes collectes'),
+    for (final (section, option, titre) in [
+      ('Coffres', 'Mes coffres', 'Mes coffres'),
+      ('Tontines', 'Mes tontines', 'Mes tontines'),
+      ('Collectes', 'Mes collectes', 'Mes collectes'),
     ]) {
-      await ouvrirModule(module);
+      await ouvrirOption(section, option);
       expect(find.text(titre), findsOneWidget);
       await tester.tap(find.descendant(of: find.byType(BarreOnglets), matching: find.text('Accueil')));
       await tester.pumpAndSettle();
     }
 
-    for (final (module, typeEcran) in [
+    for (final (option, typeEcran) in [
       ('Déposer', OperationArgentScreen),
       ('Retirer', OperationArgentScreen),
       ('Épargner', EpargnerScreen),
       ('Historique des opérations', HistoriqueScreen),
     ]) {
-      await ouvrirModule(module);
+      await ouvrirOption('Mon argent', option);
       expect(find.byType(typeEcran), findsOneWidget);
       await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();
@@ -506,8 +529,9 @@ void main() {
     await tester.pumpWidget(_app(const VaultsScreen(), fiche: _ouvert, compte: _avecCoffres([_maison, _voyage])));
     expect(find.text('Maison'), findsOneWidget);
     expect(find.text('NTÊMO Fin', findRichText: true), findsNWidgets(2), reason: 'chaque coffre est une carte NTÊMO Fin');
-    expect(find.text('Bloqué jusqu’au'), findsOneWidget);
-    expect(find.text('30/06/2027'), findsOneWidget);
+    // Sur la carte, et dans les repères du coffre choisi.
+    expect(find.text('Bloqué jusqu’au'), findsWidgets);
+    expect(find.text('30/06/2027'), findsWidgets);
     expect(find.textContaining('2 coffres sur 3'), findsOneWidget);
     expect(find.text('Nouveau coffre'), findsOneWidget);
 

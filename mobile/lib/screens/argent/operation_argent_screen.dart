@@ -291,12 +291,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
           child: Column(
             key: ValueKey(texteTitre),
             children: [
-              Container(
-                width: 88,
-                height: 88,
-                decoration: BoxDecoration(color: couleur.withValues(alpha: .1), shape: BoxShape.circle),
-                child: Icon(icone, size: 42, color: couleur),
-              ),
+              PastilleResultat(icone: icone, couleur: couleur),
               vGap(AppSpace.l),
               Text(texteTitre, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -.3)),
               vGap(AppSpace.s),

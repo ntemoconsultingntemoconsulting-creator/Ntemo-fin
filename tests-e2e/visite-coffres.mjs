@@ -21,9 +21,9 @@ const ecran = async (nom, attendre) => {
 await a.visible('Solde total épargné');
 await a.clic('Coffres', 1, true);
 await a.accessibilite();
-await ecran('01-vide', 'Aucun coffre');
+await ecran('01-vide', 'Épargnez pour vos projets');
 
-await a.clic('Nouveau coffre', 1, true);
+await a.clic('Créer mon premier coffre', 1, true);
 await a.accessibilite();
 await a.saisir('Nom du coffre', 'Terrain à Kintélé');
 await a.clic('Études', 1, true);

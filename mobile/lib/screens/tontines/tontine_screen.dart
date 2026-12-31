@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/carte_ntemo.dart';
 import '../../core/widgets/argent_widgets.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../core/widgets/module_accueil.dart';
@@ -20,7 +21,9 @@ import '../../core/app_icones.dart';
 /// Tontines du client [TON-01..09] : celles dont il est membre ou qu'il a demandé à rejoindre,
 /// création (selon son offre) et adhésion par code d'invitation.
 class TontineScreen extends StatefulWidget {
-  const TontineScreen({super.key});
+  /// Onglet : retour à l'accueil.
+  final VoidCallback? retour;
+  const TontineScreen({super.key, this.retour});
   @override
   State<TontineScreen> createState() => _TontineScreenState();
 }
@@ -45,7 +48,7 @@ class _TontineScreenState extends State<TontineScreen> {
     void ouvrir(Widget page) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
 
     if (compte != null && !compte.ouvert) {
-      return PageOnglet(titre: context.tr('Mes tontines', "My tontines"), children: [
+      return PageOnglet(titre: context.tr('Mes tontines', "My tontines"), retour: widget.retour, children: [
         ModuleCompteFerme(
           icone: AppIcones.tontine,
           description: context.tr('Vérifiez votre identité pour rejoindre un groupe, créer une tontine et suivre vos cotisations.', 'Verify your identity to join a group, start a tontine and track your contributions.'),
@@ -54,7 +57,7 @@ class _TontineScreenState extends State<TontineScreen> {
       ]);
     }
     if (d == null) {
-      return PageOnglet(titre: context.tr('Mes tontines', "My tontines"), children: [
+      return PageOnglet(titre: context.tr('Mes tontines', "My tontines"), retour: widget.retour, children: [
         Padding(
           padding: const EdgeInsets.only(top: 80),
           child: Center(
@@ -74,6 +77,7 @@ class _TontineScreenState extends State<TontineScreen> {
     var rang = 0;
     Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
     return PageOnglet(
+      retour: widget.retour,
       titre: context.tr('Mes tontines', "My tontines"),
       onRefresh: suivi.rafraichir,
       children: [
@@ -130,20 +134,6 @@ class _Resume extends StatelessWidget {
     final p = prochaine;
     final retard = p?.cotisation.statut == 'EN_RETARD';
     final contenu = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Icon(p == null ? AppIcones.tontine : AppIcones.calendrierOk, color: Colors.white70, size: 18),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(p == null ? context.tr('Mes tontines', "My tontines") : 'Prochaine cotisation', style: const TextStyle(color: Colors.white70, fontSize: 13)),
-        ),
-        if (retard)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(color: AppColors.rouge, borderRadius: BorderRadius.circular(20)),
-            child: const Text('En retard', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
-          ),
-      ]),
-      vGap(AppSpace.s),
       if (p == null) ...[
         Text('$total groupe${total > 1 ? 's' : ''}', style: AppTexte.montant(30, couleur: Colors.white)),
         Text(
@@ -168,8 +158,19 @@ class _Resume extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: CarteDegrade(
-          couleurs: retard ? degradeDe(AppColors.rouge) : degradeMarque,
+        child: CarteNtemo(
+          couleurs: retard ? CarteNtemo.rouge : CarteNtemo.bleu,
+          entete: EnteteCarte(
+            icone: p == null ? AppIcones.tontine : AppIcones.calendrierOk,
+            texte: p == null ? context.tr('Mes tontines', "My tontines") : 'Prochaine cotisation',
+          ),
+          action: retard
+              ? Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                  child: const Text('En retard', style: TextStyle(color: AppColors.rouge, fontSize: 11, fontWeight: FontWeight.w800)),
+                )
+              : null,
           child: contenu,
         ),
       ),

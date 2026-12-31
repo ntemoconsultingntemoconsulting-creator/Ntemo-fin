@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
-import '../../core/widgets/formulaire_marque.dart' show EmblemeAcces;
 import '../../services/client_service.dart';
 import '../../services/session.dart';
 import '../../services/verrou.dart';
@@ -70,6 +69,50 @@ class _Pastille extends StatelessWidget {
       );
 }
 
+/// Initiales du client dans un rond bleu, avec un petit cadenas : on sait tout de suite quel
+/// compte on ouvre.
+class _AvatarVerrou extends StatelessWidget {
+  final String initiales;
+  const _AvatarVerrou({required this.initiales});
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: SizedBox(
+      width: 84,
+      height: 84,
+      child: Stack(clipBehavior: Clip.none, children: [
+        Container(
+          width: 80,
+          height: 80,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF4F86F7), AppColors.blue]),
+            border: Border.all(color: Theme.of(context).colorScheme.surface, width: 3),
+            boxShadow: [BoxShadow(color: AppColors.blue.withValues(alpha: .28), blurRadius: 20, offset: const Offset(0, 8))],
+          ),
+          child: initiales.isEmpty
+              ? const Icon(AppIcones.profil, color: Colors.white, size: 34)
+              : Text(initiales, style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: .5)),
+        ),
+        Positioned(
+          right: 0,
+          bottom: 0,
+          child: Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Theme.of(context).colorScheme.surface,
+              boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 6, offset: Offset(0, 2))],
+            ),
+            child: Icon(AppIcones.cadenasPlein, size: 16, color: Theme.of(context).colorScheme.primary),
+          ),
+        ),
+      ]),
+    ),
+  );
+}
+
 class _Cadre extends StatelessWidget {
   final Widget child;
   const _Cadre({required this.child});
@@ -109,10 +152,13 @@ class _SaisiePinState extends State<_SaisiePin> {
   Widget build(BuildContext context) {
     final v = VerrouPortee.of(context);
     final s = SessionClient.of(context);
-    final prenom = s.etat == EtatSession.pret ? s.fiche.prenoms.split(' ').first : '';
+    final pret = s.etat == EtatSession.pret;
+    final prenom = pret ? s.fiche.prenoms.split(' ').first : '';
+    String initiale(String t) => t.trim().isEmpty ? '' : t.trim()[0].toUpperCase();
+    final initiales = pret ? '${initiale(s.fiche.prenoms)}${initiale(s.fiche.nom)}' : '';
     return _Cadre(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const EmblemeAcces(icone: AppIcones.verrou),
+        _AvatarVerrou(initiales: initiales),
         vGap(AppSpace.l),
         Text(
           prenom.isEmpty ? context.tr('Bonjour', 'Hello') : context.tr('Bonjour $prenom', 'Hello $prenom'),
@@ -134,9 +180,15 @@ class _SaisiePinState extends State<_SaisiePin> {
               ? IconButton(tooltip: 'Utiliser l’empreinte', onPressed: _biometrie, icon: Icon(AppIcones.empreinte, size: 34, color: Theme.of(context).colorScheme.primary))
               : null,
         ),
-        const SizedBox(height: 8),
-        TextButton(onPressed: v.pinOublie, child: const Text('Code PIN oublié ?')),
-        TextButton(onPressed: ClientService.instance.deconnecter, child: const Text('Changer de compte')),
+        const SizedBox(height: AppSpace.m),
+        Wrap(alignment: WrapAlignment.center, spacing: AppSpace.s, children: [
+          TextButton(onPressed: v.pinOublie, child: const Text('Code PIN oublié ?')),
+          TextButton(
+            onPressed: ClientService.instance.deconnecter,
+            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant),
+            child: const Text('Changer de compte'),
+          ),
+        ]),
       ]),
     );
   }

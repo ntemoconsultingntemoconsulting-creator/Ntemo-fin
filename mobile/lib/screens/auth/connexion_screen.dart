@@ -105,6 +105,7 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
           controller: _numero,
           indication: '06 123 45 67',
           icone: AppIcones.telephone,
+          prefixe: '+242',
           type: TextInputType.phone,
           autofillHints: const [AutofillHints.telephoneNumber],
         ),
@@ -126,10 +127,10 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
         BoutonMarque(context.tr('Se connecter', "Sign in"), onPressed: _connecter, occupe: _occupe),
         SeparateurMarque(context.tr('ou', 'or')),
         BoutonGoogle(onPressed: _occupe ? null : _google),
-        const SizedBox(height: 16),
-        if (widget.onCreerCompte != null)
-          LienMarque(question: context.tr('Pas encore de compte ?', "New here?"), action: context.tr('Créer mon compte', "Create an account"), onPressed: _occupe ? null : widget.onCreerCompte),
       ],
+      pied: widget.onCreerCompte == null
+          ? null
+          : LienMarque(question: context.tr('Pas encore de compte ?', "New here?"), action: context.tr('Créer mon compte', "Create an account"), onPressed: _occupe ? null : widget.onCreerCompte),
     ),
   );
 }

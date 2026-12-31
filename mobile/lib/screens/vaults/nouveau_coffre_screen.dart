@@ -15,7 +15,9 @@ import '../../core/app_icones.dart';
 
 /// Création d'un coffre : nom, catégorie, objectif facultatif, date de déblocage et blocage.
 class NouveauCoffreScreen extends StatefulWidget {
-  const NouveauCoffreScreen({super.key});
+  /// Projet choisi d'avance (suggestion de la page Coffres) : catégorie et nom proposés.
+  final String? categorie;
+  const NouveauCoffreScreen({super.key, this.categorie});
   @override
   State<NouveauCoffreScreen> createState() => _NouveauCoffreScreenState();
 }
@@ -31,6 +33,27 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
   String? _erreur;
   // Gardée si l'envoi échoue puis est réessayé : pas de coffre en double.
   final _reference = ClientService.instance.nouvelleReference();
+
+  /// Nom proposé pour chaque projet ; le client peut le changer.
+  static const _nomsProposes = {
+    'MAISON': 'Ma maison',
+    'ETUDES': 'Études des enfants',
+    'VEHICULE': 'Ma voiture',
+    'VOYAGE': 'Voyage',
+    'URGENCE': 'Fonds d’urgence',
+    'COMMERCE': 'Mon commerce',
+    'FETE': 'Mariage',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    final cat = widget.categorie;
+    if (cat != null && categoriesCoffre.containsKey(cat)) {
+      _categorie = cat;
+      _nom.text = _nomsProposes[cat] ?? '';
+    }
+  }
 
   @override
   void dispose() {

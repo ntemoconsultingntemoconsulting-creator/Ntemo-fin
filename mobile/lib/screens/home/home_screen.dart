@@ -13,6 +13,7 @@ import '../../models/argent.dart';
 import '../../services/argent_client.dart';
 import '../../services/regles.dart';
 import '../vaults/coffre_carte.dart';
+import '../../core/widgets/carte_ntemo.dart';
 import '../vaults/coffre_screen.dart';
 import '../vaults/montant_coffre_screen.dart';
 import '../vaults/vaults_screen.dart';
@@ -98,17 +99,28 @@ class _HomeScreenState extends State<HomeScreen> {
             AppSpace.xxl,
           ),
           children: [
+            // En-tête des grandes applications : l'avatar à gauche (vers le profil), le bonjour et
+            // le prénom à côté, la cloche et le menu à droite dans des boutons ronds.
             bloc(
               Row(
                 children: [
-                  if (widget.ouvrirMenu case final ouvrir?) ...[
-                    IconButton(
-                      tooltip: context.tr('Menu client', 'Client menu'),
-                      onPressed: ouvrir,
-                      icon: const Icon(AppIcones.menu),
-                    ),
-                    const SizedBox(width: AppSpace.m),
-                  ],
+                  if (widget.ouvrirProfil case final ouvrir?)
+                    Tooltip(
+                      message: context.tr('Ouvrir le profil', 'Open profile'),
+                      child: Semantics(
+                        button: true,
+                        label: context.tr('Ouvrir le profil', 'Open profile'),
+                        excludeSemantics: true,
+                        onTap: ouvrir,
+                        child: Pression(
+                          onTap: ouvrir,
+                          child: GestureDetector(onTap: ouvrir, child: _Initiales(prenoms: f.prenoms, nom: f.nom)),
+                        ),
+                      ),
+                    )
+                  else
+                    _Initiales(prenoms: f.prenoms, nom: f.nom),
+                  const SizedBox(width: AppSpace.m),
                   Expanded(
                     child: Semantics(
                       label: prenom.isEmpty
@@ -118,44 +130,47 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (prenom.isNotEmpty)
+                          Row(children: [
                             Text(
                               context.tr('Bonjour', "Hello"),
+                              style: TextStyle(fontSize: 13.5, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w500),
+                            ),
+                            const Text(' 👋', style: TextStyle(fontSize: 13)),
+                          ]),
+                          if (prenom.isNotEmpty) ...[
+                            const SizedBox(height: 1),
+                            Text(
+                              prenom,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 13,
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
+                                fontSize: 19,
+                                color: Theme.of(context).colorScheme.onSurface,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -.4,
+                                height: 1.15,
                               ),
                             ),
-                          Text(
-                            prenom.isEmpty
-                                ? context.tr('Bonjour', "Hello")
-                                : prenom,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 21,
-                              color: Theme.of(context).colorScheme.onSurface,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -.4,
-                            ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
                   ),
                   const ClocheNotifications(),
-                  const SizedBox(width: AppSpace.s),
-                  if (widget.ouvrirProfil case final ouvrir?)
+                  if (widget.ouvrirMenu case final ouvrir?) ...[
+                    const SizedBox(width: AppSpace.s),
                     IconButton(
-                      tooltip: context.tr('Ouvrir le profil', 'Open profile'),
+                      tooltip: context.tr('Menu client', 'Client menu'),
                       onPressed: ouvrir,
-                      padding: EdgeInsets.zero,
-                      icon: _Initiales(prenoms: f.prenoms, nom: f.nom),
-                    )
-                  else
-                    _Initiales(prenoms: f.prenoms, nom: f.nom),
+                      style: IconButton.styleFrom(
+                        backgroundColor: Theme.of(context).colorScheme.surface,
+                        fixedSize: const Size(46, 46),
+                        shadowColor: const Color(0x33003DA5),
+                        elevation: 3,
+                      ),
+                      icon: Icon(AppIcones.menu, color: Theme.of(context).colorScheme.onSurface),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -592,25 +607,20 @@ class _Initiales extends StatelessWidget {
     final texte = '${premiere(prenoms)}${premiere(nom)}';
     return ExcludeSemantics(
       child: Container(
-        width: 46,
-        height: 46,
+        width: 48,
+        height: 48,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.primaryContainer,
           shape: BoxShape.circle,
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF4F86F7), AppColors.blue]),
+          border: Border.all(color: Colors.white, width: 2.5),
+          boxShadow: const [BoxShadow(color: Color(0x332A5FCF), blurRadius: 12, offset: Offset(0, 4))],
         ),
         child: texte.isEmpty
-            ? Icon(
-                AppIcones.profil,
-                color: Theme.of(context).colorScheme.primary,
-              )
+            ? const Icon(AppIcones.profil, color: Colors.white)
             : Text(
                 texte,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: .5),
               ),
       ),
     );
@@ -635,91 +645,66 @@ class _CarteSolde extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => _FondAccueil(
+  Widget build(BuildContext context) => CarteNtemo(
+    couleurs: CarteNtemo.bleu,
+    entete: Text(
+      context.tr('Solde total épargné', "Total savings"),
+      style: const TextStyle(color: blanc85, fontSize: 13, fontWeight: FontWeight.w500),
+    ),
+    action: IconButton(
+      tooltip: masque
+          ? context.tr('Afficher les montants', "Show balances")
+          : context.tr('Masquer les montants', "Hide balances"),
+      onPressed: onMasquer,
+      color: blanc85,
+      iconSize: 20,
+      visualDensity: VisualDensity.compact,
+      icon: Icon(masque ? AppIcones.masquer : AppIcones.voir),
+    ),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 14, 10, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: MontantAnime(
+            valeur: total,
+            masque: masque,
+            style: AppTexte.montant(34, couleur: Colors.white),
+          ),
+        ),
+        vGap(AppSpace.l),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: .13),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      context.tr('Solde total épargné', "Total savings"),
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: masque
-                        ? context.tr('Afficher les montants', "Show balances")
-                        : context.tr('Masquer les montants', "Hide balances"),
-                    onPressed: onMasquer,
-                    color: Colors.white70,
-                    iconSize: 20,
-                    icon: Icon(masque ? AppIcones.masquer : AppIcones.voir),
-                  ),
-                ],
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: MontantAnime(
-                  valeur: total,
+              Expanded(
+                child: _Detail(
+                  libelle: context.tr('Disponible', "Available"),
+                  valeur: disponible,
                   masque: masque,
-                  style: AppTexte.montant(36, couleur: Colors.white),
                 ),
               ),
-              vGap(AppSpace.l),
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .12),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _Detail(
-                          libelle: context.tr('Disponible', "Available"),
-                          valeur: disponible,
-                          masque: masque,
-                        ),
-                      ),
-                      Container(width: 1, height: 30, color: Colors.white24),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: _Detail(
-                          libelle: context.tr('Dans les coffres', "In vaults"),
-                          valeur: coffres,
-                          masque: masque,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              vGap(AppSpace.m),
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: Text(
-                  mention,
-                  style: const TextStyle(color: Colors.white70, fontSize: 11),
+              Container(width: 1, height: 30, color: Colors.white24),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _Detail(
+                  libelle: context.tr('Dans les coffres', "In vaults"),
+                  valeur: coffres,
+                  masque: masque,
                 ),
               ),
             ],
           ),
+        ),
+        vGap(AppSpace.m),
+        Text(
+          mention,
+          style: const TextStyle(color: blanc85, fontSize: 11),
         ),
       ],
     ),
@@ -1094,7 +1079,8 @@ class _CoffreMini extends StatelessWidget {
 }
 
 /// « Mes activités » : coffres, tontines, collectes et historique en cartes, deux par ligne. La
-/// première est pleine (bleu vif) ; les barres se remplissent à l'affichage.
+/// toutes claires (la seule carte bleue de l'accueil est celle du solde) ; les barres se remplissent
+/// à l'affichage.
 class _Activites extends StatelessWidget {
   final CompteClient compte;
   final List<Tontine> tontines;
@@ -1112,7 +1098,6 @@ class _Activites extends StatelessWidget {
     final montant = masque ? '•••••' : fcfa(compte.coffres);
     final cartes = [
       _CarteActivite(
-        pleine: true,
         icone: AppIcones.coffre,
         titre: context.tr('Coffres', 'Vaults'),
         sousTitre: coffres.isEmpty ? context.tr('Aucun coffre', 'No vault yet') : '${coffres.length} · $montant',
@@ -1168,7 +1153,6 @@ class _CarteActivite extends StatelessWidget {
   final String sousTitre;
   final String legende;
   final double? progression;
-  final bool pleine;
   final VoidCallback onTap;
   const _CarteActivite({
     required this.icone,
@@ -1177,14 +1161,13 @@ class _CarteActivite extends StatelessWidget {
     required this.legende,
     required this.onTap,
     this.progression,
-    this.pleine = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).colorScheme;
-    final encre = pleine ? Colors.white : palette.onSurface;
-    final doux = pleine ? Colors.white.withValues(alpha: .78) : palette.onSurfaceVariant;
+    final encre = palette.onSurface;
+    final doux = palette.onSurfaceVariant;
     final p = progression?.clamp(0.0, 1.0);
     return Semantics(
       button: true,
@@ -1194,13 +1177,10 @@ class _CarteActivite extends StatelessWidget {
       child: Pression(
         onTap: onTap,
         child: Material(
-          color: pleine ? null : palette.surfaceContainerLow,
+          color: palette.surfaceContainerLow,
           borderRadius: BorderRadius.circular(22),
           clipBehavior: Clip.antiAlias,
           child: Ink(
-            decoration: pleine
-                ? const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF4F86F7), Color(0xFF1A3F8F)]))
-                : null,
             child: InkWell(
               onTap: onTap,
               child: Padding(
@@ -1210,8 +1190,8 @@ class _CarteActivite extends StatelessWidget {
                     Container(
                       width: 40,
                       height: 40,
-                      decoration: BoxDecoration(shape: BoxShape.circle, color: pleine ? Colors.white.withValues(alpha: .18) : palette.surface),
-                      child: Icon(icone, size: 21, color: pleine ? Colors.white : palette.primary),
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: palette.surface),
+                      child: Icon(icone, size: 21, color: palette.primary),
                     ),
                     const Spacer(),
                     Icon(AppIcones.suivant, size: 16, color: doux),
@@ -1228,7 +1208,7 @@ class _CarteActivite extends StatelessWidget {
                       Text('${(p * 100).round()} %', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: encre)),
                     ]),
                     const SizedBox(height: 6),
-                    BarreProgression(valeur: p, couleur: pleine ? Colors.white : palette.primary, fond: pleine ? Colors.white.withValues(alpha: .25) : palette.surface, hauteur: 6),
+                    BarreProgression(valeur: p, couleur: palette.primary, fond: palette.surface, hauteur: 6),
                   ] else
                     Text(legende, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: doux)),
                 ]),

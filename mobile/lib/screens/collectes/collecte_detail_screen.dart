@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/carte_ntemo.dart';
 import '../../core/widgets/argent_widgets.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../models/collecte.dart';
@@ -179,21 +180,16 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
     final c = _c;
     final role = switch (c.role) { 'TRESORIER' => 'Vous êtes le trésorier', 'VALIDATEUR' => 'Vous êtes le validateur', _ => 'Vous avez contribué' };
     final teinte = c.ouverte ? couleurCollecte(c.categorie) : const Color(0xFF5A6478);
-    return CarteDegrade(
-      couleurs: degradeDe(teinte),
+    return CarteNtemo(
+      couleurs: c.ouverte ? CarteNtemo.depuis(teinte) : CarteNtemo.ardoise,
+      entete: EnteteCarte(icone: iconeCollecte(c.categorie), texte: categoriesCollecte[c.categorie] ?? c.categorie),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          TuileIcone(icone: iconeCollecte(c.categorie), couleur: Colors.white, fond: Colors.white.withValues(alpha: .18), taille: 42),
-          const SizedBox(width: AppSpace.m),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(categoriesCollecte[c.categorie] ?? c.categorie, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
-              Text(c.titre, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
-            ]),
-          ),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Text(c.titre, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700))),
+          const SizedBox(width: AppSpace.s),
           appPill(statutsCollecte[c.statut] ?? c.statut, color: Colors.white, background: Colors.white24),
         ]),
-        vGap(AppSpace.xl),
+        vGap(AppSpace.l),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,

@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import '../../core/app_theme.dart';
 import '../../core/preferences_app.dart';
 import '../../core/widgets/app_widgets.dart';
-import '../../core/widgets/formulaire_marque.dart' show EmblemeAcces;
 import '../../core/widgets/mouvement.dart';
 import '../../models/securite.dart';
 import '../../services/securite_locale.dart';
@@ -79,14 +78,14 @@ class _ClavierPinState extends State<ClavierPin> {
   }
 
   /// Touches un peu plus petites sur un écran bas : le pavé tient sans défiler.
-  double get _taille => MediaQuery.sizeOf(context).height < 720 ? 52 : 60;
+  double get _taille => MediaQuery.sizeOf(context).height < 720 ? 62 : 72;
 
   Widget _touche(String c) => _Touche(
         taille: _taille,
         semantique: c,
         onTap: () => _taper(c),
         chiffre: true,
-        child: Text(c, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+        child: Text(c, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w500, color: Theme.of(context).colorScheme.onSurface, fontFeatures: const [FontFeature.tabularFigures()])),
       );
 
   Widget ligne(List<String> l) => Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: l.map(_touche).toList());
@@ -106,34 +105,31 @@ class _ClavierPinState extends State<ClavierPin> {
         ),
         child: _Secousse(
           declencheur: _secousses,
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: AppSpace.s,
-            runSpacing: AppSpace.s,
-            children: List.generate(points, (i) {
-              final plein = i < chiffresSaisis;
-              final courant = i == chiffresSaisis;
-              final bord = erreur != null && chiffresSaisis == 0
-                  ? palette.error
-                  : courant ? palette.primary : palette.outlineVariant;
-              return AnimatedContainer(
-                duration: Mouvement.reduit(context) ? Duration.zero : Mouvement.court,
-                width: 34,
-                height: 42,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: courant || plein ? palette.primaryContainer : palette.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: bord, width: courant ? 1.5 : 1),
-                ),
-                child: plein
-                    ? DecoratedBox(
-                        decoration: BoxDecoration(color: palette.primary, shape: BoxShape.circle),
-                        child: const SizedBox.square(dimension: 9),
-                      )
-                    : null,
-              );
-            }),
+          // Des points ronds, comme sur les grandes applications bancaires : vides (anneau), pleins
+          // (bleu, avec un petit rebond), rouges après un code erroné.
+          child: SizedBox(
+            height: 24,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: List.generate(points, (i) {
+                final plein = i < chiffresSaisis;
+                final rouge = erreur != null && chiffresSaisis == 0;
+                final couleur = rouge ? palette.error : palette.primary;
+                return AnimatedContainer(
+                  duration: Mouvement.reduit(context) ? Duration.zero : Mouvement.court,
+                  curve: Curves.easeOutBack,
+                  margin: const EdgeInsets.symmetric(horizontal: 9),
+                  width: plein ? 18 : 14,
+                  height: plein ? 18 : 14,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: plein ? couleur : Colors.transparent,
+                    border: Border.all(color: rouge ? palette.error : plein ? couleur : palette.onSurfaceVariant.withValues(alpha: .45), width: 2),
+                    boxShadow: plein ? [BoxShadow(color: couleur.withValues(alpha: .3), blurRadius: 8, offset: const Offset(0, 2))] : null,
+                  ),
+                );
+              }),
+            ),
           ),
         ),
       ),
@@ -161,17 +157,22 @@ class _ClavierPinState extends State<ClavierPin> {
                     ),
                   ),
       ),
-      ligne(['1', '2', '3']),
-      const SizedBox(height: AppSpace.s),
-      ligne(['4', '5', '6']),
-      const SizedBox(height: AppSpace.s),
-      ligne(['7', '8', '9']),
-      const SizedBox(height: AppSpace.s),
-      Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-        SizedBox(width: _taille, height: _taille, child: widget.toucheSupplementaire),
-        _touche('0'),
-        _Touche(taille: _taille, semantique: context.tr('Effacer', 'Delete digit'), onTap: _effacer, child: Icon(AppIcones.effacer, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-      ]),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 300),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ligne(['1', '2', '3']),
+          const SizedBox(height: AppSpace.m),
+          ligne(['4', '5', '6']),
+          const SizedBox(height: AppSpace.m),
+          ligne(['7', '8', '9']),
+          const SizedBox(height: AppSpace.m),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+            SizedBox(width: _taille, height: _taille, child: widget.toucheSupplementaire),
+            _touche('0'),
+            _Touche(taille: _taille, semantique: context.tr('Effacer', 'Delete digit'), onTap: _effacer, child: Icon(AppIcones.effacer, size: 26, color: Theme.of(context).colorScheme.onSurface)),
+          ]),
+        ]),
+      ),
       if (widget.longueur == null) ...[
         const SizedBox(height: AppSpace.l),
         appButton(context.tr('Valider', 'Confirm'), onPressed: !_occupe && (_saisie.length == 4 || _saisie.length == 6) ? _valider : null),
@@ -191,7 +192,6 @@ class _Touche extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).colorScheme;
-    final coins = BorderRadius.circular(16);
     return Semantics(
       button: true,
       label: semantique,
@@ -201,19 +201,38 @@ class _Touche extends StatelessWidget {
         onTap: onTap,
         child: Material(
           color: chiffre ? palette.surfaceContainerLow : Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: coins,
-            side: chiffre ? BorderSide(color: palette.outlineVariant) : BorderSide.none,
-          ),
+          shape: const CircleBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
+            splashColor: palette.primary.withValues(alpha: .18),
+            highlightColor: palette.primary.withValues(alpha: .08),
             child: SizedBox.square(dimension: taille, child: Center(child: child)),
           ),
         ),
       ),
     );
   }
+}
+
+/// Pastille ronde en dégradé bleu, avec l'icône du cadenas (écrans du code PIN).
+class PastilleVerrou extends StatelessWidget {
+  final IconData icone;
+  final double taille;
+  const PastilleVerrou({super.key, this.icone = AppIcones.verrou, this.taille = 56});
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Container(
+      width: taille,
+      height: taille,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF4F86F7), AppColors.blue]),
+        boxShadow: [BoxShadow(color: AppColors.blue.withValues(alpha: .28), blurRadius: 16, offset: const Offset(0, 6))],
+      ),
+      child: Icon(icone, color: Colors.white, size: taille * .46),
+    ),
+  );
 }
 
 /// Fait trembler [child] de gauche à droite à chaque changement de [declencheur] (code erroné).
@@ -255,7 +274,7 @@ class _ChoixPinState extends State<ChoixPin> {
   Widget build(BuildContext context) {
     final confirmation = _premier != null;
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      EmblemeAcces(icone: confirmation ? AppIcones.identite : AppIcones.verrou),
+      PastilleVerrou(icone: confirmation ? AppIcones.identite : AppIcones.verrou),
       const SizedBox(height: AppSpace.l),
       Text(confirmation ? context.tr('Confirmez votre code PIN', 'Confirm your PIN') : widget.titre,
           textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 20, fontWeight: FontWeight.w800)),
@@ -329,7 +348,7 @@ Future<PreuvePin?> demanderPin(BuildContext context, {required String titre, Str
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const EmblemeAcces(icone: AppIcones.verrou),
+          const PastilleVerrou(),
           const SizedBox(height: AppSpace.m),
           Text(titre, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 18, fontWeight: FontWeight.w800)),
           if (detail != null) ...[

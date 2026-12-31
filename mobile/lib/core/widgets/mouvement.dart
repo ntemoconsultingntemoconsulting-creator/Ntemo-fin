@@ -58,8 +58,10 @@ class _ApparitionState extends State<Apparition> with SingleTickerProviderStateM
   }
 
   @override
+  // Toujours annoncé au lecteur d'écran, même pendant le fondu.
   Widget build(BuildContext context) => FadeTransition(
         opacity: _t,
+        alwaysIncludeSemantics: true,
         child: AnimatedBuilder(
           animation: _t,
           builder: (_, enfant) => Transform.translate(offset: Offset(0, 14 * (1 - _t.value)), child: enfant),
@@ -191,6 +193,81 @@ class _SqueletteState extends State<Squelette> with SingleTickerProviderStateMix
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Passage d'un écran à l'autre : le nouvel écran arrive de la droite en fondu et se pose ; celui
+/// qu'il recouvre recule un peu vers la gauche en s'assombrissant légèrement. Coupé si le téléphone
+/// demande moins d'animations.
+class TransitionNtemo extends PageTransitionsBuilder {
+  const TransitionNtemo();
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 380);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 300);
+
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
+    if (Mouvement.reduit(context)) return child;
+    final entree = CurvedAnimation(parent: animation, curve: Mouvement.pose, reverseCurve: Curves.easeInCubic);
+    final recul = CurvedAnimation(parent: secondaryAnimation, curve: Mouvement.pose, reverseCurve: Curves.easeInCubic);
+    return SlideTransition(
+      position: Tween(begin: Offset.zero, end: const Offset(-.08, 0)).animate(recul),
+      child: AnimatedBuilder(
+        animation: recul,
+        builder: (_, enfant) => recul.value == 0
+            ? enfant!
+            : ColorFiltered(
+                colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: .08 * recul.value), BlendMode.srcATop),
+                child: enfant,
+              ),
+        child: SlideTransition(
+          position: Tween(begin: const Offset(.18, 0), end: Offset.zero).animate(entree),
+          child: FadeTransition(opacity: Tween(begin: 0.0, end: 1.0).animate(CurvedAnimation(parent: animation, curve: const Interval(0, .7))), child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pastille d'un résultat (opération réussie, refusée, en attente) : elle arrive avec un rebond et
+/// un halo qui s'étend une fois autour d'elle.
+class PastilleResultat extends StatelessWidget {
+  final IconData icone;
+  final Color couleur;
+  const PastilleResultat({super.key, required this.icone, required this.couleur});
+
+  @override
+  Widget build(BuildContext context) {
+    final pastille = Container(
+      width: 88,
+      height: 88,
+      decoration: BoxDecoration(color: couleur.withValues(alpha: .12), shape: BoxShape.circle),
+      child: Icon(icone, size: 44, color: couleur),
+    );
+    if (Mouvement.reduit(context)) return pastille;
+    return SizedBox.square(
+      dimension: 120,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 900),
+        builder: (_, t, enfant) {
+          final rebond = Curves.elasticOut.transform((t / .75).clamp(0.0, 1.0));
+          final halo = Curves.easeOut.transform(((t - .15) / .85).clamp(0.0, 1.0));
+          return Stack(alignment: Alignment.center, children: [
+            Container(
+              width: 88 + 32 * halo,
+              height: 88 + 32 * halo,
+              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: couleur.withValues(alpha: .35 * (1 - halo)), width: 3)),
+            ),
+            Transform.scale(scale: .4 + .6 * rebond, child: enfant),
+          ]);
+        },
+        child: pastille,
       ),
     );
   }

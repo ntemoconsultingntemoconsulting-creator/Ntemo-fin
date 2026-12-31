@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/carte_ntemo.dart';
 import '../../core/widgets/argent_widgets.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../core/widgets/module_accueil.dart';
@@ -20,7 +21,9 @@ import '../../core/app_icones.dart';
 /// Collectes du client [COT-01..06] : celles qu'il gère (trésorier, validateur) ou auxquelles il a
 /// contribué ; création, et contribution avec un code d'invitation.
 class CollectesScreen extends StatefulWidget {
-  const CollectesScreen({super.key});
+  /// Onglet : retour à l'accueil.
+  final VoidCallback? retour;
+  const CollectesScreen({super.key, this.retour});
   @override
   State<CollectesScreen> createState() => _CollectesScreenState();
 }
@@ -82,7 +85,7 @@ class _CollectesScreenState extends State<CollectesScreen> {
     final compte = ArgentPortee.of(context).compte;
     final titre = context.tr('Mes collectes', "My fundraisers");
     if (compte != null && !compte.ouvert) {
-      return PageOnglet(titre: titre, children: [
+      return PageOnglet(titre: titre, retour: widget.retour, children: [
         ModuleCompteFerme(
           icone: AppIcones.collecte,
           description: context.tr('Vérifiez votre identité pour lancer une collecte ou contribuer au projet d’un proche.', 'Verify your identity to start a fundraiser or contribute to someone’s project.'),
@@ -92,7 +95,7 @@ class _CollectesScreenState extends State<CollectesScreen> {
     }
     final l = _collectes;
     if (l == null) {
-      return PageOnglet(titre: titre, children: [
+      return PageOnglet(titre: titre, retour: widget.retour, children: [
         Padding(
           padding: const EdgeInsets.only(top: 80),
           child: Center(
@@ -112,19 +115,15 @@ class _CollectesScreenState extends State<CollectesScreen> {
     var rang = 0;
     Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
     return PageOnglet(
+      retour: widget.retour,
       titre: titre,
       onRefresh: _charger,
       children: [
         if (l.isNotEmpty) ...[
-          bloc(CarteDegrade(
-            couleurs: degradeDe(teinteCollectes),
+          bloc(CarteNtemo(
+            couleurs: CarteNtemo.depuis(teinteCollectes),
+            entete: const EnteteCarte(icone: AppIcones.collecte, texte: 'Mes dons'),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Row(children: [
-                Icon(AppIcones.collecte, color: Colors.white70, size: 18),
-                SizedBox(width: 6),
-                Text('Mes dons', style: TextStyle(color: Colors.white70, fontSize: 13)),
-              ]),
-              vGap(AppSpace.s),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,

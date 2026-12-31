@@ -2231,6 +2231,7 @@ D'après les maquettes fournies : beaucoup de blanc, des cartes en bleu vif ou b
   - nouvelle grille **« Mes activités »** (coffres, tontines, collectes, historique) avec des barres de progression : objectifs des coffres, tour de la tontine en cours ;
   - un squelette animé pendant le chargement du compte.
 - **Coffres** : chaque coffre est une carte aux proportions d'une carte bancaire, dans le dégradé de sa catégorie, avec **NTÊMO Fin** à la place du réseau de paiement. On y lit la catégorie, le montant et la progression vers l'objectif. En bas : le nom du coffre et son échéance (« Bloqué jusqu'au », « Échéance » ou « Libre »). Il n'y a pas de faux numéro de carte, pour ne pas faire croire à une carte de paiement. Un reflet traverse la carte à son arrivée. La même carte, en grand, sert d'en-tête à la page du coffre.
+  En haut de l'écran Coffres, le total épargné n'est plus une grande carte bleue : avec un seul coffre, on voyait deux cartes bleues presque pareilles l'une sur l'autre. Le total est maintenant écrit en grand, sans carte, avec des puces claires (nombre de coffres, coffres bloqués). Les seules cartes de l'écran sont celles des coffres.
 - **Profil** : grand en-tête bleu, avec l'avatar, le nom, l'état de l'identité et trois chiffres (niveau, coffres, tontines), puis le numéro de compte copiable.
 - **Animations** :
   - fondu et léger glissement au changement d'onglet ;
@@ -2239,6 +2240,92 @@ D'après les maquettes fournies : beaucoup de blanc, des cartes en bleu vif ou b
 
   Toutes s'arrêtent si le téléphone demande moins d'animations.
 - **Tests** : 119 tests de l’application. Les parcours dans le navigateur cliquent sur « Passer », et ouvrent le Profil par l'avatar.
+
+### Inscription et connexion retouchées
+
+Constat sur l'inscription en mode sombre : le bouton « Continuer » se voyait à peine, le champ de la date ne ressemblait pas aux autres, et le lien « Se connecter » coupait le formulaire. Corrections, communes à l'inscription, à la connexion et au mot de passe oublié :
+
+- **Bouton principal** : dégradé bleu vif avec une ombre, texte blanc lisible (contraste d'au moins 5:1), dans les deux modes. Pendant l'envoi, il garde sa couleur.
+- **Champs** : la date de naissance a le même fond et le même contour que les autres champs.
+- **Téléphone** : l'indicatif **+242** est écrit au début du champ.
+- **En-tête** : petite pastille bleue, titre et sous-titre alignés à gauche, comme les pages d'accueil ; l'en-tête prend moins de place.
+- **Liens** : « Déjà un compte ? Se connecter » et « Pas encore de compte ? » sont tout en bas. Les liens (parrainage, « Lire le texte ») utilisent le bleu du thème, lisible sur fond sombre.
+- **Mode sombre** : le trait « ou », le bandeau d'erreur, l'encadré « Connecté avec Google » et la fenêtre « Vérifiez votre numéro » suivent les couleurs du thème au lieu de couleurs claires fixes.
+
+### Une seule carte pour l'argent : la carte NTÊMO Fin
+
+Toutes les cartes qui montrent de l'argent ont maintenant le même style, celui des coffres. C'est le composant commun `CarteNtemo` (`core/widgets/carte_ntemo.dart`) :
+- proportions d'une carte bancaire et dégradé ;
+- marque **NTÊMO Fin** en haut à droite ;
+- motif discret et reflet à l'arrivée.
+
+Il est utilisé pour :
+- **Accueil** : le solde total épargné, avec le bouton pour masquer les montants ;
+- **Coffres** : chaque coffre, dans la couleur de sa catégorie, et l'en-tête de la page d'un coffre ;
+- **Tontines** : la prochaine cotisation (en rouge si elle est en retard) et l'en-tête d'une tontine (bleu, ou ardoise une fois terminée) ;
+- **Collectes** : « Mes dons » et l'en-tête d'une collecte (couleur de la catégorie, ou ardoise une fois close).
+
+Les cartes qui ne montrent pas d'argent gardent leur style : identité, sécurité, invitation, et les tuiles « Mes activités » qui servent à naviguer.
+
+### Page Coffres repensée, en-tête de l'accueil et code PIN
+
+La page Coffres répétait le même chiffre : « Épargné dans vos coffres : 0 FCFA », puis une carte à 0 FCFA, sans dire quoi faire. Elle est repensée.
+
+- **Sans coffre** : plus de « 0 FCFA ». La tirelire animée en francs CFA, « Épargnez pour vos projets », puis des projets à choisir d'un geste : Maison, Études, Voyage, Urgence, Commerce, Fête, Véhicule. Le formulaire s'ouvre avec la catégorie et un nom proposé (« Ma maison », « Fonds d'urgence »…). Un grand bouton « Créer mon premier coffre » complète l'écran.
+- **Avec des coffres** : les cartes NTÊMO Fin défilent de gauche à droite comme dans un portefeuille ; la suivante dépasse et des points indiquent la position. Sous la carte choisie, une phrase dit où en est le projet : coffre vide, conseil par mois, reste à épargner, objectif atteint ou déblocage en cours. Trois gestes ronds suivent : **Ajouter**, **Retirer** (grisé si le coffre est vide) et **Détails**.
+- Le **total** n'apparaît qu'à partir de deux coffres ; avec un seul, il répéterait la carte.
+- **Accueil** :
+  - l'en-tête est réorganisé comme sur les grandes applications : les initiales du client dans un rond bleu à liseré blanc, à gauche (elles ouvrent le profil), « Bonjour 👋 » et le prénom à côté, la cloche et le menu dans des boutons ronds à droite ;
+  - la tuile « Coffres » de « Mes activités » devient claire comme les autres : la seule carte bleue de l'accueil est celle du solde.
+- **Code PIN** :
+  - des points ronds au lieu de cases : vides, pleins avec un petit rebond, rouges après une erreur ;
+  - de grandes touches rondes et douces, sans bordure, sur un pavé resserré au centre ;
+  - une pastille ronde en dégradé pour les opérations ;
+  - sur l'écran de déverrouillage, les initiales du client avec un petit cadenas, et les liens « Code PIN oublié ? » et « Changer de compte » côte à côte.
+
+### Flèches de retour, menu en sections et animations
+
+- **Flèches de retour partout** :
+  - les onglets Coffres, Tontines et Collectes ont une flèche ronde à gauche du titre, comme le Profil, qui ramène à l'accueil ;
+  - le bouton retour du téléphone ramène aussi à l'accueil depuis n'importe quel onglet ;
+  - un de ces écrans ouvert par-dessus un autre (depuis l'accueil, une notification…) a sa flèche automatiquement ;
+  - les autres écrans l'avaient déjà.
+
+  Seuls l'accueil, l'écran de verrouillage et les pages de présentation n'en ont pas : il n'y a rien derrière.
+- **Page Coffres** :
+  - sous le titre, le nombre de coffres permis par l'offre ;
+  - à partir de deux coffres, trois chiffres d'ensemble : épargné, objectifs atteints en %, prochaine échéance ;
+  - le panneau du coffre choisi a un anneau de progression qui se remplit, un titre (« Coffre vide », « Sur la bonne voie », « Objectif atteint, bravo ! »…) et trois repères côte à côte (objectif, reste, échéance) avant les gestes.
+- **Menu (bouton hamburger)** :
+  - il s'ouvre **à droite**, du côté de son bouton ;
+  - en haut, une carte bleue avec les initiales, le nom, le numéro de compte et « Voir mon profil » ;
+  - puis Accueil et des **sections qui se déplient** (une seule ouverte à la fois, celle de l'onglet actif ouverte d'office), chacune avec sa pastille de couleur et un résumé :
+    - Mon argent : déposer, retirer, épargner, historique ;
+    - Coffres : mes coffres, nouveau coffre ;
+    - Tontines : mes tontines, créer, rejoindre avec un code ;
+    - Collectes : mes collectes, créer, contribuer avec un code ;
+    - Mon compte : profil, notifications, identité, sécurité ;
+    - Préférences : apparence et langue.
+
+    Les options apparaissent en glissant, sous un trait.
+- **Animations** :
+  - entre deux écrans, le nouveau arrive de la droite en fondu et se pose, l'ancien recule un peu en s'assombrissant ;
+  - les boutons s'enfoncent sous le doigt, et les boutons principaux vibrent légèrement ;
+  - sur tous les écrans ouverts par-dessus un autre, les blocs arrivent en cascade ;
+  - la pastille du résultat d'une opération (« Dépôt reçu »…) arrive avec un rebond et un halo.
+
+  Le contenu qui apparaît en fondu reste annoncé au lecteur d'écran, et tout est coupé si le téléphone demande moins d'animations.
+
+### L'argent en francs CFA sur les pages d'accueil
+
+La première page d'accueil montre maintenant de l'argent que les clients reconnaissent :
+- la tirelire est redessinée (oreilles arrondies, queue en tire-bouchon, groin, joue rosée) ;
+- elle est entourée d'un éventail de billets de 2 000 et 5 000 FCFA et d'une pile de pièces dorées, avec une pièce argentée de 500 F ;
+- en boucle, une pièce de 100 F puis un billet de 10 000 F entrent dans la fente.
+
+Sur la troisième page, le billet qui arrive est un billet de 10 000 FCFA.
+
+Les billets et les pièces sont dessinés dans l'application : couleur de la coupure, cadre, médaillon avec un portrait stylisé, valeur, « FRANCS CFA », lignes ondulées. Ils s'inspirent des billets d'Afrique centrale sans reproduire aucun billet réel.
 
 ---
 

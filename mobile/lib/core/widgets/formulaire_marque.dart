@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'marque.dart';
+import 'mouvement.dart';
 import 'app_widgets.dart' show vGap;
 import '../app_icones.dart';
 import '../app_theme.dart';
@@ -27,8 +28,11 @@ class PageMarque extends StatelessWidget {
   /// Défilement de la page (remis en haut à chaque étape).
   final ScrollController? defilement;
 
-  /// Icône du formulaire, affichée au-dessus du titre.
+  /// Icône du formulaire, en petite pastille au-dessus du titre.
   final IconData? icone;
+
+  /// Tout en bas, après le formulaire (« Déjà un compte ? Se connecter »).
+  final Widget? pied;
   const PageMarque({
     super.key,
     required this.titre,
@@ -39,6 +43,7 @@ class PageMarque extends StatelessWidget {
     required this.enfants,
     this.defilement,
     this.icone,
+    this.pied,
   });
 
   List<Widget> _suite(BuildContext context) {
@@ -46,20 +51,19 @@ class PageMarque extends StatelessWidget {
     return [
       Text(
         titre,
-        textAlign: TextAlign.center,
         style: AppTexte.titreEcran.copyWith(fontSize: 28, color: palette.onSurface),
       ),
       if (sousTitre != null) ...[
         vGap(AppSpace.s),
         Text(
           sousTitre!,
-          textAlign: TextAlign.center,
           style: TextStyle(fontSize: 14, height: 1.45, color: palette.onSurfaceVariant),
         ),
       ],
-      if (entete != null) ...[vGap(AppSpace.m), entete!],
+      if (entete != null) ...[vGap(AppSpace.l), entete!],
       vGap(AppSpace.xl),
       ...enfants,
+      if (pied != null) ...[vGap(AppSpace.m), pied!],
     ];
   }
 
@@ -84,17 +88,38 @@ class PageMarque extends StatelessWidget {
                       ?action,
                     ],
                   ),
+                vGap(AppSpace.l),
                 if (icone != null) ...[
+                  _PastilleTitre(icone: icone!),
                   vGap(AppSpace.l),
-                  Center(child: EmblemeAcces(icone: icone!)),
-                  vGap(AppSpace.l),
-                ] else
-                  vGap(AppSpace.l),
+                ],
                 ..._suite(context),
               ],
             ),
           ),
         ),
+      ),
+    ),
+  );
+}
+
+/// Petite pastille bleu vif au-dessus du titre d'un formulaire.
+class _PastilleTitre extends StatelessWidget {
+  final IconData icone;
+  const _PastilleTitre({required this.icone});
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: ExcludeSemantics(
+      child: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF4F86F7), AppColors.blue]),
+          boxShadow: [BoxShadow(color: AppColors.blue.withValues(alpha: .25), blurRadius: 14, offset: const Offset(0, 6))],
+        ),
+        child: Icon(icone, color: Colors.white, size: 24),
       ),
     ),
   );
@@ -151,7 +176,7 @@ class BoutonRetour extends StatelessWidget {
 }
 
 /// Apparence des champs : fond gris très clair, coins arrondis, bord bleu quand le champ est actif.
-InputDecoration decorationMarque(BuildContext context, {String? indication, IconData? icone, Widget? suffixe}) {
+InputDecoration decorationMarque(BuildContext context, {String? indication, IconData? icone, Widget? suffixe, String? prefixe}) {
   OutlineInputBorder bord(Color couleur, [double epaisseur = 1.6]) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(16),
     borderSide: couleur == Colors.transparent ? BorderSide.none : BorderSide(color: couleur, width: epaisseur),
@@ -163,7 +188,22 @@ InputDecoration decorationMarque(BuildContext context, {String? indication, Icon
     counterText: '',
     filled: true,
     fillColor: palette.surfaceContainerLow,
-    prefixIcon: icone == null ? null : Icon(icone, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 21),
+    prefixIcon: prefixe != null
+        // Visuel seulement : le libellé et l'exemple suffisent au lecteur d'écran.
+        ? ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 14, end: 10),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (icone != null) ...[Icon(icone, color: palette.onSurfaceVariant, size: 21), const SizedBox(width: 10)],
+                Text(prefixe, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: palette.onSurface)),
+                const SizedBox(width: 10),
+                Container(width: 1, height: 22, color: palette.outlineVariant),
+              ]),
+            ),
+          )
+        : icone == null
+            ? null
+            : Icon(icone, color: palette.onSurfaceVariant, size: 21),
     suffixIcon: suffixe,
     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
     border: bord(palette.outlineVariant, 1),
@@ -186,19 +226,22 @@ class ChampTouche extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     button: true,
     child: Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(16),
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 17, 14, 17),
           child: Row(
             children: [
               Icon(icone, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 21),
-              const SizedBox(width: 12),
+              const SizedBox(width: 13),
               Expanded(
-                child: Text(texte, style: TextStyle(fontSize: 16, color: vide ? const Color(0xFF9AA3B2) : Theme.of(context).colorScheme.onSurface)),
+                child: Text(texte, style: TextStyle(fontSize: 16, color: vide ? Theme.of(context).colorScheme.onSurfaceVariant : Theme.of(context).colorScheme.onSurface)),
               ),
               Icon(AppIcones.calendrier, color: Theme.of(context).colorScheme.primary, size: 21),
             ],
@@ -236,6 +279,9 @@ class ChampMarque extends StatelessWidget {
   final int? longueurMax;
   final Iterable<String>? autofillHints;
   final String? aide;
+
+  /// Écrit au début du champ, avant la saisie (indicatif du pays : « +242 »).
+  final String? prefixe;
   const ChampMarque(
     this.libelle, {
     super.key,
@@ -248,6 +294,7 @@ class ChampMarque extends StatelessWidget {
     this.longueurMax,
     this.autofillHints,
     this.aide,
+    this.prefixe,
   });
 
   @override
@@ -269,7 +316,7 @@ class ChampMarque extends StatelessWidget {
                 maxLength: longueurMax,
                 autofillHints: autofillHints,
                 style: TextStyle(fontSize: 16, color: Theme.of(context).colorScheme.onSurface),
-                decoration: decorationMarque(context, indication: indication, icone: icone),
+                decoration: decorationMarque(context, indication: indication, icone: icone, prefixe: prefixe),
               ),
             ],
           ),
@@ -307,7 +354,7 @@ class InfoMarque extends StatelessWidget {
     decoration: BoxDecoration(
       color: Theme.of(context).colorScheme.primaryContainer,
       borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: const Color(0xFFDCE5F7)),
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
     ),
     child: Column(
       children: [
@@ -342,28 +389,57 @@ class InfoMarque extends StatelessWidget {
   );
 }
 
-/// Bouton principal : bleu, en pilule, avec une flèche. Pendant l'envoi, il affiche [enCours].
+/// Bouton principal : dégradé bleu vif, l'élément le plus visible de l'écran, en clair comme en
+/// sombre. Pendant l'envoi ([occupe]), il garde sa couleur et affiche une roue.
 class BoutonMarque extends StatelessWidget {
   final String libelle;
   final VoidCallback? onPressed;
   final bool occupe;
   const BoutonMarque(this.libelle, {super.key, required this.onPressed, this.occupe = false});
 
+  /// Blanc sur ces deux bleus : contraste de 5:1 au moins.
+  static const degrade = [Color(0xFF2F66D6), AppColors.blue];
+
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    child: FilledButton(
-      onPressed: occupe ? null : onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: AppColors.navy,
-        foregroundColor: Colors.white,
-        minimumSize: const Size(0, 52),
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    final colore = onPressed != null || occupe;
+    final rayon = BorderRadius.circular(16);
+    return Pression(
+      onTap: occupe ? null : onPressed,
+      child: AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        borderRadius: rayon,
+        gradient: colore ? const LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: degrade) : null,
+        color: colore ? null : palette.surfaceContainerHighest,
+        boxShadow: colore ? [BoxShadow(color: AppColors.blue.withValues(alpha: .28), blurRadius: 16, offset: const Offset(0, 6))] : null,
       ),
-      child: occupe
-          ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-          : Text(libelle, textAlign: TextAlign.center),
-    ),
-  );
+      child: FilledButton(
+        onPressed: occupe || onPressed == null
+            ? null
+            : () {
+                HapticFeedback.lightImpact();
+                onPressed!();
+              },
+        style: FilledButton.styleFrom(
+          backgroundColor: Colors.transparent,
+          disabledBackgroundColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          disabledForegroundColor: occupe ? Colors.white : palette.onSurfaceVariant,
+          minimumSize: const Size(0, 54),
+          shape: RoundedRectangleBorder(borderRadius: rayon),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+        child: occupe
+            ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+            : Text(libelle, textAlign: TextAlign.center),
+      ),
+      ),
+    );
+  }
 }
 
 /// « Continuer avec Google », en pilule blanche.
@@ -459,12 +535,12 @@ class SeparateurMarque extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 20),
     child: Row(
       children: [
-        const Expanded(child: Divider(color: Color(0xFFE3E7EF))),
+        Expanded(child: Divider(color: Theme.of(context).colorScheme.outlineVariant)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Text(texte, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
         ),
-        const Expanded(child: Divider(color: Color(0xFFE3E7EF))),
+        Expanded(child: Divider(color: Theme.of(context).colorScheme.outlineVariant)),
       ],
     ),
   );
@@ -555,14 +631,14 @@ class ErreurMarque extends StatelessWidget {
           width: double.infinity,
           margin: const EdgeInsets.only(bottom: 14),
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: const Color(0xFFFDECEC), borderRadius: BorderRadius.circular(16)),
+          decoration: BoxDecoration(color: Theme.of(context).colorScheme.errorContainer, borderRadius: BorderRadius.circular(16)),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(AppIcones.erreur, color: _rouge, size: 20),
+              Icon(AppIcones.erreur, color: Theme.of(context).brightness == Brightness.dark ? Theme.of(context).colorScheme.onErrorContainer : _rouge, size: 20),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(message!, style: const TextStyle(color: Color(0xFF8C1D18), fontSize: 13.5, height: 1.35)),
+                child: Text(message!, style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer, fontSize: 13.5, height: 1.35)),
               ),
             ],
           ),

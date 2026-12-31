@@ -6,7 +6,6 @@ import '../../core/widgets/anti_robot.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/champ_mot_de_passe.dart';
 import '../../core/widgets/formulaire_marque.dart';
-import '../../core/widgets/marque.dart';
 import '../../models/client.dart';
 import '../../services/client_service.dart';
 import '../../services/environnement.dart';
@@ -125,13 +124,12 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
     final r = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text(
+        title: Text(
           'Vérifiez votre numéro',
           style: TextStyle(
             fontWeight: FontWeight.w800,
-            color: Marque.bleuTitre,
+            color: Theme.of(c).colorScheme.onSurface,
           ),
         ),
         content: Column(
@@ -140,17 +138,17 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
           children: [
             Text(
               telephoneLisible(e164),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.w800,
-                color: Marque.bleu,
+                color: Theme.of(c).colorScheme.primary,
                 letterSpacing: 0.5,
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'C’est avec ce numéro que vous vous connecterez, et que votre établissement vous contactera. Est-il exact ?',
-              style: TextStyle(color: Marque.texte, height: 1.4),
+              style: TextStyle(color: Theme.of(c).colorScheme.onSurfaceVariant, height: 1.4),
             ),
           ],
         ),
@@ -160,7 +158,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
             child: const Text('Modifier'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Marque.bleu),
+            style: FilledButton.styleFrom(backgroundColor: BoutonMarque.degrade.first, foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(c, true),
             child: const Text('Oui, c’est mon numéro'),
           ),
@@ -338,14 +336,9 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
                       child: const Text('Annuler'),
                     )
                   : null,
-              entete: afficherEtapes
-                  ? Column(
-                      children: [
-                        EtapesMarque(etape: _etape, noms: noms),
-                        if (_etape == 0) ?_lienConnexion(),
-                      ],
-                    )
-                  : _lienConnexion(),
+              entete: afficherEtapes ? EtapesMarque(etape: _etape, noms: noms) : null,
+              // En bas de l'écran, après le formulaire : ne coupe pas le passage des étapes au premier champ.
+              pied: !afficherEtapes || _etape == 0 ? _lienConnexion() : null,
               enfants: enfants,
             );
         if (s.connectionState != ConnectionState.done) {
@@ -426,7 +419,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
   Widget? _lienConnexion() => widget.onConnexion == null
       ? null
       : Padding(
-          padding: const EdgeInsets.only(top: AppSpace.m),
+          padding: const EdgeInsets.only(top: AppSpace.s),
           child: LienMarque(
             question: context.tr(
               'Déjà un compte ?',
@@ -461,6 +454,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
       controller: _numero,
       indication: '06 123 45 67',
       icone: AppIcones.telephone,
+      prefixe: '+242',
       type: TextInputType.phone,
       autofillHints: const [AutofillHints.telephoneNumber],
       validator: (v) => normaliserMobile(v ?? '') == null
@@ -518,7 +512,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
             style: TextStyle(fontWeight: FontWeight.w600),
           ),
           style: TextButton.styleFrom(
-            foregroundColor: Marque.bleu,
+            foregroundColor: Theme.of(context).colorScheme.primary,
             padding: EdgeInsets.zero,
           ),
         ),
@@ -566,7 +560,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
               key: Key('accepter-$type'),
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              activeColor: Marque.bleu,
+              activeColor: Theme.of(context).colorScheme.primary,
               value: _acceptes.contains(type),
               onChanged: (v) => setState(
                 () => v == true ? _acceptes.add(type) : _acceptes.remove(type),
@@ -586,10 +580,10 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
                     minimumSize: const Size(0, 40),
                   ),
                   onPressed: () => _lire(documents[type]!),
-                  child: const Text(
+                  child: Text(
                     'Lire le texte',
                     style: TextStyle(
-                      color: Marque.bleu,
+                      color: Theme.of(context).colorScheme.primary,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -618,19 +612,19 @@ class _Encadre extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: const Color(0xFFEAF7E6),
+      color: Theme.of(context).colorScheme.secondaryContainer,
       borderRadius: BorderRadius.circular(16),
     ),
     child: Row(
       children: [
-        Icon(icone, color: Marque.vertTexte),
+        Icon(icone, color: Theme.of(context).colorScheme.secondary),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
             texte,
             style: TextStyle(
               fontWeight: FontWeight.w600,
-              color: Theme.of(context).colorScheme.primary,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
         ),

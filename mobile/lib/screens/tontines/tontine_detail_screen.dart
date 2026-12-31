@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/carte_ntemo.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../models/tontine.dart';
 import '../../services/argent_client.dart';
@@ -316,25 +317,17 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
         : t.enRecrutement
             ? '${t.membres.length} membre${t.membres.length > 1 ? 's' : ''} sur ${t.nbMembres}'
             : null;
-    return CarteDegrade(
-      couleurs: t.enCours || t.enRecrutement ? degradeMarque : degradeDe(const Color(0xFF5A6478)),
+    return CarteNtemo(
+      couleurs: t.enCours || t.enRecrutement ? CarteNtemo.bleu : CarteNtemo.ardoise,
+      entete: EnteteCarte(icone: AppIcones.tontine, texte: statutsTontine[t.statut] ?? t.statut),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          TuileIcone(icone: AppIcones.tontine, taille: 40, couleur: Colors.white, fond: Colors.white.withValues(alpha: .18)),
-          const SizedBox(width: AppSpace.m),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Organisée par ${t.createurNom}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-              vGap(2),
-              Text(
-                '${fcfa(t.cotisation)} · ${frequencesTontine[t.frequence]?.toLowerCase() ?? ''}',
-                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-            ]),
-          ),
-          appPill(statutsTontine[t.statut] ?? t.statut, color: Colors.white, background: Colors.white24),
-        ]),
-        if (t.description != null) ...[vGap(AppSpace.s), Text(t.description!, style: const TextStyle(color: Colors.white70, fontSize: 12))],
+        Text('Organisée par ${t.createurNom}', style: const TextStyle(color: blanc85, fontSize: 12)),
+        vGap(2),
+        Text(
+          '${fcfa(t.cotisation)} · ${frequencesTontine[t.frequence]?.toLowerCase() ?? ''}',
+          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+        if (t.description != null) ...[vGap(AppSpace.s), Text(t.description!, style: const TextStyle(color: blanc85, fontSize: 12))],
         vGap(AppSpace.l + 2),
         const Text('Reçu à chaque tour par le bénéficiaire', style: TextStyle(color: Colors.white70, fontSize: 12.5)),
         vGap(4),

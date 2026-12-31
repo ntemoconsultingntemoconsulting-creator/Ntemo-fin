@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'widgets/mouvement.dart';
+
 /// Couleurs de l'application (charte de la refonte) : bleu principal et bleu foncé, fond blanc
 /// sous des cartes bleu très clair, vert pour l'argent reçu et les succès.
 class AppColors {
@@ -90,14 +92,14 @@ class AppTheme {
       colorScheme: schema,
       scaffoldBackgroundColor: fond,
       fontFamily: AppTheme.police,
-      // Transition entre écrans : l'écran suivant glisse et apparaît en fondu, l'ancien s'efface.
+      // Transition entre écrans : l'écran suivant arrive de la droite en fondu, l'ancien recule.
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.android: TransitionNtemo(),
+          TargetPlatform.iOS: TransitionNtemo(),
+          TargetPlatform.linux: TransitionNtemo(),
+          TargetPlatform.macOS: TransitionNtemo(),
+          TargetPlatform.windows: TransitionNtemo(),
         },
       ),
       appBarTheme: AppBarTheme(

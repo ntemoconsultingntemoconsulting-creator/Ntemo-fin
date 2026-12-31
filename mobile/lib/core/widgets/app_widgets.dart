@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'mouvement.dart';
 import '../app_theme.dart';
 import '../app_icones.dart';
 import '../preferences_app.dart';
@@ -62,10 +64,13 @@ class AppScrollPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Les blocs de l'écran arrivent en cascade (fondu et légère montée).
     final liste = ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: children,
+      children: [
+        for (final (i, enfant) in children.indexed) enfant is Apparition || i > 8 ? enfant : Apparition(rang: i, child: enfant),
+      ],
     );
     return AppPage(
       title: title,
@@ -112,7 +117,9 @@ Widget appLabel(String text) => Padding(
 );
 
 /// Bouton principal : bleu, en pilule (comme sur les écrans de connexion).
-Widget appButton(String text, {VoidCallback? onPressed}) => SizedBox(
+Widget appButton(String text, {VoidCallback? onPressed}) => Pression(
+  onTap: onPressed,
+  child: SizedBox(
   width: double.infinity,
   height: 54,
   child: FilledButton(
@@ -122,24 +129,32 @@ Widget appButton(String text, {VoidCallback? onPressed}) => SizedBox(
       disabledForegroundColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppSpace.l)),
     ),
-    onPressed: onPressed,
+    // Petite vibration : le bouton principal « répond » au doigt.
+    onPressed: onPressed == null ? null : () {
+      HapticFeedback.lightImpact();
+      onPressed();
+    },
     child: Text(text, style: const TextStyle(
       fontSize: 16, fontWeight: FontWeight.w700,
     )),
   ),
+  ),
 );
 
 /// Bouton secondaire : contour en pilule, même hauteur que [appButton].
-Widget appButtonContour(String text, {VoidCallback? onPressed, IconData? icone}) => SizedBox(
-  width: double.infinity,
-  height: 54,
-  child: icone == null
-      ? OutlinedButton(onPressed: onPressed, child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)))
-      : OutlinedButton.icon(
-          onPressed: onPressed,
-          icon: Icon(icone, size: 20),
-          label: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        ),
+Widget appButtonContour(String text, {VoidCallback? onPressed, IconData? icone}) => Pression(
+  onTap: onPressed,
+  child: SizedBox(
+    width: double.infinity,
+    height: 54,
+    child: icone == null
+        ? OutlinedButton(onPressed: onPressed, child: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)))
+        : OutlinedButton.icon(
+            onPressed: onPressed,
+            icon: Icon(icone, size: 20),
+            label: Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          ),
+  ),
 );
 
 /// Dégradé de la marque (bleu foncé → bleu principal → bleu lumineux), pour les cartes d'en-tête.
@@ -595,12 +610,16 @@ class PageOnglet extends StatelessWidget {
   final VoidCallback? onAction;
   /// Halo bleu léger en haut de la page (Profil).
   final bool halo;
-  /// Bouton rond de retour, à gauche du titre (Profil ouvert depuis l'accueil).
+  /// Bouton rond de retour, à gauche du titre (onglet : retour à l'accueil). Absent, il apparaît
+  /// seul si l'écran a été ouvert par-dessus un autre.
   final VoidCallback? retour;
-  const PageOnglet({super.key, required this.titre, required this.children, this.onRefresh, this.actionIcone, this.actionLibelle, this.onAction, this.halo = false, this.retour});
+  /// Petite ligne sous le titre (« 2 coffres sur 3 permis par votre offre »).
+  final String? sousTitre;
+  const PageOnglet({super.key, required this.titre, required this.children, this.onRefresh, this.actionIcone, this.actionLibelle, this.onAction, this.halo = false, this.retour, this.sousTitre});
 
   @override
   Widget build(BuildContext context) {
+    final retour = this.retour ?? (ModalRoute.of(context)?.isFirst == false ? () => Navigator.of(context).maybePop() : null);
     final liste = ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(AppSpace.page, AppSpace.l, AppSpace.page, AppSpace.xxl),
@@ -619,7 +638,16 @@ class PageOnglet extends StatelessWidget {
               ),
               const SizedBox(width: AppSpace.m),
             ],
-            Expanded(child: Text(titre, style: AppTexte.titreEcran)),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(titre, style: AppTexte.titreEcran),
+                if (sousTitre != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(sousTitre!, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w500)),
+                  ),
+              ]),
+            ),
             if (actionIcone != null && onAction != null)
               IconButton(
                 tooltip: actionLibelle,

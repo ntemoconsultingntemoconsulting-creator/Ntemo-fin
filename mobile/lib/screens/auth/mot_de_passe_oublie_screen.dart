@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../core/widgets/anti_robot.dart';
 import '../../core/widgets/champ_mot_de_passe.dart';
 import '../../core/widgets/formulaire_marque.dart';
-import '../../core/widgets/marque.dart';
 import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import '../../core/app_icones.dart';
@@ -104,6 +103,7 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
               controller: _numero,
               indication: '06 123 45 67',
               icone: AppIcones.telephone,
+              prefixe: '+242',
               type: TextInputType.phone,
               validator: (v) => normaliserMobile(v ?? '') == null ? 'Numéro MTN ou Airtel à 9 chiffres (06…, 05…, 04…).' : null,
             ),
@@ -144,10 +144,10 @@ class _MotDePasseOublieScreenState extends State<MotDePasseOublieScreen> {
             ErreurMarque(_erreur),
             BoutonMarque(context.tr('Changer mon mot de passe', "Change my password"), onPressed: _envoyer, occupe: _occupe),
             const SizedBox(height: 14),
-            const Text(
+            Text(
               'Après 5 erreurs, rendez-vous dans votre agence avec votre pièce d’identité.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Marque.texte, fontSize: 12.5),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12.5),
             ),
           ],
         ),
