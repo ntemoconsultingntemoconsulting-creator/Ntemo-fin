@@ -15,6 +15,7 @@ import '../models/securite.dart';
 import '../models/tontine.dart';
 import 'environnement.dart';
 import 'regles.dart';
+import 'securite_locale.dart';
 
 /// Erreur à montrer telle quelle au client.
 class ErreurApp implements Exception {
@@ -22,7 +23,10 @@ class ErreurApp implements Exception {
 
   /// Raison donnée par le serveur (ex. PIN_ERRONE, PIN_BLOQUE, APPAREIL_DECONNECTE).
   final String? raison;
-  const ErreurApp(this.message, {this.raison});
+
+  /// Tout ce qui empêche l'action, quand le serveur en donne la liste (suppression du compte).
+  final List<String> obstacles;
+  const ErreurApp(this.message, {this.raison, this.obstacles = const []});
   @override
   String toString() => message;
 }
@@ -56,7 +60,8 @@ class ClientService {
         // Déconnecté à distance depuis un autre appareil : retour à l'écran de connexion.
         await FirebaseAuth.instance.signOut();
       }
-      throw ErreurApp(_messageServeur(e), raison: raison);
+      final obstacles = details is Map && details['obstacles'] is List ? [for (final o in details['obstacles'] as List) '$o'] : const <String>[];
+      throw ErreurApp(_messageServeur(e), raison: raison, obstacles: obstacles);
     }
   }
 
@@ -432,6 +437,17 @@ class ClientService {
 
   Future<void> deconnecterAppareil({required String appareilId, required String cible}) =>
       _appeler('clientDeconnecterAppareil', {'appareil_id': appareilId, 'cible': cible});
+
+  /// Suppression du compte par le client (code PIN et mot « SUPPRIMER »). Le serveur refuse tant
+  /// qu'il reste de l'argent ou un engagement (tontine, collecte) : [ErreurApp.obstacles] les liste.
+  /// Une fois supprimé, plus rien n'est à retirer côté serveur : on oublie l'appareil et on sort.
+  Future<void> supprimerCompte({required PreuvePin preuve, required String confirmation}) async {
+    await _appeler('clientSupprimerCompte', {...preuve.donnees, 'confirmation': confirmation});
+    avantDeconnexion = null;
+    await SecuriteLocale.instance.garderCleBiometrie(null).catchError((_) {});
+    await SecuriteLocale.instance.marquerPinOublie(false).catchError((_) {});
+    await deconnecter();
+  }
 
   /// Appelé avant la déconnexion (retrait du jeton de notification de cet appareil).
   Future<void> Function()? avantDeconnexion;

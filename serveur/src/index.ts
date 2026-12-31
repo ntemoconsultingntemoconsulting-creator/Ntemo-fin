@@ -63,6 +63,7 @@ import {
 } from './rapprochement.ts';
 import { scellerEntree, scellerManquantes, verifierJournal } from './journal.ts';
 import { executerParEmf } from './taches.ts';
+import { cloturerCompteEpargne, confirmationValide, etatRegistre, MOT_CONFIRMATION, obstaclesSuppression } from './suppressionCompte.ts';
 import {
   annulerFacture,
   detailAvoir,
@@ -1014,8 +1015,10 @@ async function controlerInscription(v: InscriptionValidee, e164: string, uid: st
     if (!amb.exists || amb.data()?.statut !== 'ACTIF') throw new HttpsError('invalid-argument', 'Code de parrainage inconnu.');
   }
   const pris = (await telephoneRef(e164).get()).exists;
-  const memeNumero = await db.collection('utilisateurs').where('telephone', '==', telephoneLisible(e164)).limit(1).get();
-  if (pris || (!memeNumero.empty && memeNumero.docs[0].id !== uid)) throw new HttpsError('already-exists', 'Un compte existe déjà pour ce numéro. Connectez-vous, ou utilisez « Mot de passe oublié ».');
+  const memeNumero = await db.collection('utilisateurs').where('telephone', '==', telephoneLisible(e164)).limit(10).get();
+  // Une fiche supprimée par son client (statut CLOTURE) reste chez l'EMF mais libère le numéro.
+  const autre = memeNumero.docs.find((d) => d.id !== uid && d.data().statut !== 'CLOTURE');
+  if (pris || autre) throw new HttpsError('already-exists', 'Un compte existe déjà pour ce numéro. Connectez-vous, ou utilisez « Mot de passe oublié ».');
 }
 
 /**
@@ -2052,6 +2055,84 @@ export const clientDeconnecterAppareil = appel(async (req) => {
   return { ok: true };
 });
 
+/**
+ * Suppression du compte par le client [Profil] : code PIN et mot « SUPPRIMER » exigés. Refusée tant
+ * qu'il reste de l'argent ou un engagement envers d'autres personnes (suppressionCompte.ts). Le
+ * client perd l'accès (connexion, PIN, appareils, numéro réservé) ; sa fiche reste chez son
+ * établissement, marquée « Clôturé », avec ses dossiers et son historique.
+ */
+export const clientSupprimerCompte = appel(async (req) => {
+  const a = await lireClientActif(req);
+  const id = validerAppareilId(req.data?.appareil_id);
+  if (!confirmationValide(req.data?.confirmation)) throw new HttpsError('invalid-argument', `Tapez ${MOT_CONFIRMATION} pour confirmer.`);
+  const emfId = a.emfId || null;
+  await verifierPin(a.c.uid, emfId, id, { pin: lirePinSaisi(req.data?.pin) });
+  const db = getFirestore();
+  const uid = a.c.uid;
+  const [tontinesMembre, tontinesDemande, collectesMembre, collectesCreees, retraits] = await Promise.all([
+    db.collection('tontines').where('membres_uids', 'array-contains', uid).get(),
+    db.collection('tontines').where('demandes_uids', 'array-contains', uid).get(),
+    db.collection('collectes').where('membres_uids', 'array-contains', uid).get(),
+    db.collection('collectes').where('createur_uid', '==', uid).get(),
+    emfId
+      ? db.collection('validations').where('emf_id', '==', emfId).where('objet.client_uid', '==', uid).where('statut', '==', 'EN_ATTENTE').get()
+      : null,
+  ]);
+  const tontines = new Map<string, string>();
+  for (const d of [...tontinesMembre.docs, ...tontinesDemande.docs]) {
+    const t = d.data() as TontineDoc;
+    if (t.statut === 'RECRUTEMENT' || t.statut === 'EN_COURS') tontines.set(d.id, t.nom);
+  }
+  const collectes = new Map<string, string>();
+  for (const d of [...collectesMembre.docs, ...collectesCreees.docs]) {
+    const k = d.data() as CollecteDoc;
+    const responsable = k.createur_uid === uid || k.tresorier?.uid === uid || k.validateur?.uid === uid;
+    if (responsable && (k.statut === 'OUVERTE' || k.statut === 'CLOTUREE')) collectes.set(d.id, k.titre);
+  }
+  const pool = a.compte ? await registre() : null;
+  const reg = pool && emfId ? await etatRegistre(pool, emfId, uid) : { coffresActifs: 0, operationsEnCours: 0 };
+  const compte = pool && a.compte ? await lireCompte(pool, a.compte.id) : null;
+  const obstacles = obstaclesSuppression({
+    statut: String(a.fiche.statut ?? 'EN_INSCRIPTION'),
+    compte: compte ? { solde: Number(compte.solde), statut: compte.statut } : null,
+    ...reg,
+    retraitsEnValidation: retraits?.size ?? 0,
+    tontines: [...tontines.values()],
+    collectes: [...collectes.values()],
+  });
+  if (obstacles.length) throw new HttpsError('failed-precondition', obstacles[0], { raison: 'OBSTACLES', obstacles });
+
+  if (pool && compte) await cloturerCompteEpargne(pool, compte.id);
+  const fiche = db.doc(`utilisateurs/${uid}`);
+  const journal = db.collection('journal_audit').doc();
+  const enAttente = await db.collection('dossiers_kyc').where('utilisateur_id', '==', uid).where('statut', '==', 'SOUMIS').get();
+  await db.runTransaction(async (t) => {
+    t.update(fiche, {
+      statut: 'CLOTURE',
+      suppression: { le: FieldValue.serverTimestamp(), par: 'CLIENT' },
+      updated_at: FieldValue.serverTimestamp(),
+      updated_by: uid,
+      audit_id: journal.id,
+    });
+    if (a.c.telephone) t.delete(telephoneRef(a.c.telephone));
+    // Un dossier en attente ne reste pas dans la file de l'établissement.
+    for (const d of enAttente.docs) {
+      t.update(d.ref, { statut: 'REFUSE', motif: 'Compte supprimé par le client', revu_par: uid, revu_le: FieldValue.serverTimestamp() });
+    }
+    journalClient(t, journal, { uid }, emfId, 'CLIENT_COMPTE_SUPPRIME', 'CLIENT', uid, {
+      statut_avant: a.fiche.statut ?? null,
+      compte_epargne_cloture: compte?.id ?? null,
+      dossiers_retires: enAttente.size,
+    });
+  });
+  // PIN, mot de passe, appareils (et leurs jetons de notification), historique de connexion.
+  await db.recursiveDelete(securiteRef(uid));
+  await getAuth().deleteUser(uid).catch((e: { code?: string }) => {
+    if (e.code !== 'auth/user-not-found') throw e;
+  });
+  return { ok: true };
+});
+
 // ---------------------------------------------------------------- Tontines du client
 // Création, invitation par code, validation des membres par le créateur, garanties, démarrage (ordre
 // fixe ou tiré au sort), cotisations [TON-01..09]. La tontine (membres, ordre, règles) est dans
@@ -3074,7 +3155,7 @@ export const clientCreerCollecte = appel(async (req) => {
   if ((await ref.get()).exists) return vueCollectePour(id, a.c.uid);
   if (v.validateur_telephone === a.c.telephone) throw new ErreurCollecte('Le validateur doit être une autre personne que vous : chaque retrait est approuvé par deux personnes.');
   const trouve = await db.collection('utilisateurs').where('telephone', '==', telephoneLisible(v.validateur_telephone)).limit(5).get();
-  const val = trouve.docs.find((d) => d.data().emf_id === a.emfId);
+  const val = trouve.docs.find((d) => d.data().emf_id === a.emfId && d.data().statut !== 'CLOTURE');
   if (!val) throw new ErreurCollecte('Aucun client de votre établissement avec ce numéro. Le validateur doit avoir un compte NTÊMO Fin.');
   const fv = val.data();
   if (Number(fv.niveau_kyc ?? 0) < 2 || ['BLOQUE', 'SUSPENDU', 'CLOTURE'].includes(fv.statut)) {

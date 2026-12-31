@@ -2180,6 +2180,25 @@ Correction (`services/verrou.dart`, `screens/identity/identity_screen.dart`) :
 
 Le verrou reste le même ailleurs : 5 minutes sans toucher l'écran. Tests : 5 nouveaux tests du verrou (galerie, sortie trop longue, sortie en échec, saisie, cas ordinaire).
 
+## Supprimer mon compte, et Profil refait (31/12/2026)
+
+- **« Supprimer mon compte »** en bas du Profil (`screens/profil/supprimer_compte_screen.dart`). Le client lit ce qu'il perd et ce qui est gardé, tape « SUPPRIMER », puis son code PIN.
+- **Refusée tant qu'il reste quelque chose à régler**, avec la liste de ce qu'il faut faire (`serveur/src/suppressionCompte.ts`) :
+  - argent sur l'épargne, coffre ouvert, opération mobile money en cours, retrait en validation ;
+  - tontine en recrutement ou en cours, collecte non soldée dont il est responsable ;
+  - compte bloqué, suspendu ou gelé : il faut contacter l'établissement.
+- **Effets** (fonction `clientSupprimerCompte`) :
+  - connexion, mot de passe, PIN, appareils et jetons de notification sont effacés ;
+  - le compte d'épargne est clôturé au registre (solde nul) ;
+  - le numéro est libéré : une nouvelle inscription avec ce numéro est possible ;
+  - un dossier d'identité en attente sort de la file de l'établissement ;
+  - l'action est inscrite au journal d'audit.
+- **Ce qui est gardé** : la fiche, les pièces et l'historique restent chez l'établissement, marqués « Clôturé », pour ses obligations de vigilance. Une fiche clôturée n'est plus retenue comme validateur de collecte et ne bloque plus l'inscription d'un même numéro.
+- **Profil refait** d'après la maquette fournie, aux couleurs de l'application :
+  - carte centrée : avatar rond, nom, téléphone, profession et ville, état de l'identité, numéro de compte copiable ou bouton « Vérifier mon identité » ;
+  - lignes séparées : identité et historique ; langue et apparence ; sécurité ; textes légaux.
+- **Tests** : 119 tests de l’application, 166 du serveur, et le parcours `tests-e2e/parcours-suppression-compte.mjs`. Ce parcours couvre le refus avec de l'argent, le mot de confirmation et le PIN, les effets de la suppression, la connexion refusée ensuite et la nouvelle inscription avec le même numéro.
+
 ---
 
 ## Outils pour l'équipe technique

@@ -599,7 +599,9 @@ class PageOnglet extends StatelessWidget {
   final IconData? actionIcone;
   final String? actionLibelle;
   final VoidCallback? onAction;
-  const PageOnglet({super.key, required this.titre, required this.children, this.onRefresh, this.actionIcone, this.actionLibelle, this.onAction});
+  /// Halo bleu léger en haut de la page (Profil).
+  final bool halo;
+  const PageOnglet({super.key, required this.titre, required this.children, this.onRefresh, this.actionIcone, this.actionLibelle, this.onAction, this.halo = false});
 
   @override
   Widget build(BuildContext context) {
@@ -629,7 +631,22 @@ class PageOnglet extends StatelessWidget {
         ...children,
       ],
     );
-    return Scaffold(body: onRefresh == null ? liste : RefreshIndicator(onRefresh: onRefresh!, child: liste));
+    final corps = onRefresh == null ? liste : RefreshIndicator(onRefresh: onRefresh!, child: liste);
+    if (!halo) return Scaffold(body: corps);
+    final palette = Theme.of(context).colorScheme;
+    final sombre = Theme.of(context).brightness == Brightness.dark;
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topRight,
+            end: const Alignment(-.4, .2),
+            colors: [palette.primary.withValues(alpha: sombre ? .18 : .12), palette.surface.withValues(alpha: 0)],
+          ),
+        ),
+        child: corps,
+      ),
+    );
   }
 }
 
@@ -702,6 +719,8 @@ class LigneMenu extends StatelessWidget {
   final Color couleur;
   final VoidCallback? onTap;
   final Widget? droite;
+  /// Icône seule, sans tuile de couleur (lignes du Profil).
+  final bool simple;
   const LigneMenu({
     super.key,
     required this.icone,
@@ -711,6 +730,7 @@ class LigneMenu extends StatelessWidget {
     this.couleur = AppColors.blue,
     this.onTap,
     this.droite,
+    this.simple = false,
   });
 
   @override
@@ -719,7 +739,10 @@ class LigneMenu extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: 13),
       child: Row(
         children: [
-          TuileIcone(icone: icone, couleur: couleur, taille: 38),
+          if (simple)
+            SizedBox(width: 30, child: Icon(icone, size: 24, color: Theme.of(context).colorScheme.onSurface))
+          else
+            TuileIcone(icone: icone, couleur: couleur, taille: 38),
           const SizedBox(width: AppSpace.m),
           Expanded(
             child: Column(

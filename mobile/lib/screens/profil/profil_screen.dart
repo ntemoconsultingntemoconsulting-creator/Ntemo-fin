@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../core/app_theme.dart';
 import '../../core/preferences_app.dart';
 import 'preferences_screen.dart';
+import 'supprimer_compte_screen.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../models/client.dart';
@@ -26,15 +27,18 @@ class ProfilScreen extends StatelessWidget {
     final session = SessionClient.of(context);
     final f = session.fiche;
     final verifie = f.niveauKyc >= 2;
+    final preferences = PreferencesPortee.maybeOf(context) != null;
     var rang = 0;
     Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
     return PageOnglet(
       titre: context.tr('Profil', "Profile"),
+      halo: true,
       children: [
-        bloc(_EnTeteProfil(fiche: f)),
-        bloc(sectionTitle(context.tr('Mon compte', "My account"))),
-        bloc(GroupeMenu(lignes: [
+        bloc(_EnTeteProfil(fiche: f, verifierIdentite: () => _ouvrir(context, const IdentityScreen()))),
+        vGap(AppSpace.xl),
+        bloc(_Rubrique(lignes: [
           LigneMenu(
+            simple: true,
             icone: AppIcones.identite,
             titre: context.tr('Vérification d’identité', "Identity verification"),
             detail: verifie
@@ -46,36 +50,43 @@ class ProfilScreen extends StatelessWidget {
             onTap: () => _ouvrir(context, const IdentityScreen()),
           ),
           LigneMenu(
+            simple: true,
             icone: AppIcones.releve,
             titre: context.tr('Historique des opérations', "Transaction history"),
-            detail: context.tr('Dépôts, retraits, coffres, tontines et collectes', "Deposits, withdrawals, vaults, tontines and fundraisers"),
             onTap: () => _ouvrir(context, const HistoriqueScreen()),
           ),
         ])),
-        bloc(sectionTitle(context.tr('Sécurité', "Security"))),
-        bloc(GroupeMenu(lignes: [
+        if (preferences) ...[
+          vGap(AppSpace.xl),
+          bloc(_Rubrique(lignes: [
+            LigneMenu(
+              simple: true,
+              icone: AppIcones.langue,
+              titre: context.tr('Langue', 'Language'),
+              onTap: () => _ouvrir(context, const PreferencesScreen(section: SectionPreferences.langue)),
+            ),
+            LigneMenu(
+              simple: true,
+              icone: AppIcones.lune,
+              titre: context.tr('Apparence', 'Appearance'),
+              onTap: () => _ouvrir(context, const PreferencesScreen(section: SectionPreferences.apparence)),
+            ),
+          ])),
+        ],
+        vGap(AppSpace.xl),
+        bloc(_Rubrique(lignes: [
           LigneMenu(
+            simple: true,
             icone: AppIcones.securite,
             titre: context.tr('Sécurité du compte', "Account security"),
             detail: context.tr('Code PIN, empreinte, appareils et connexions', "PIN, fingerprint, devices and sign-ins"),
             onTap: () => _ouvrir(context, const SecurityScreen()),
           ),
         ])),
-        if (PreferencesPortee.maybeOf(context) != null) ...[
-          bloc(sectionTitle(context.tr('Application', 'App'))),
-          bloc(GroupeMenu(lignes: [
-            LigneMenu(
-              icone: Icons.tune_rounded,
-              titre: context.tr('Préférences', 'Preferences'),
-              detail: context.tr('Apparence et langue', 'Appearance and language'),
-              onTap: () => _ouvrir(context, const PreferencesScreen()),
-            ),
-          ])),
-        ],
-        bloc(sectionTitle(context.tr('Informations', "Information"))),
-        bloc(GroupeMenu(lignes: [
-          LigneMenu(icone: AppIcones.document, titre: context.tr('Conditions générales d’utilisation', "Terms and conditions"), onTap: () => _lireDocument(context, 'CGU')),
-          LigneMenu(icone: AppIcones.confidentialite, titre: context.tr('Politique de confidentialité', "Privacy policy"), onTap: () => _lireDocument(context, 'CONFIDENTIALITE')),
+        vGap(AppSpace.xl),
+        bloc(_Rubrique(lignes: [
+          LigneMenu(simple: true, icone: AppIcones.document, titre: context.tr('Conditions générales d’utilisation', "Terms and conditions"), onTap: () => _lireDocument(context, 'CGU')),
+          LigneMenu(simple: true, icone: AppIcones.confidentialite, titre: context.tr('Politique de confidentialité', "Privacy policy"), onTap: () => _lireDocument(context, 'CONFIDENTIALITE')),
         ])),
         vGap(AppSpace.xl),
         bloc(SizedBox(
@@ -90,6 +101,15 @@ class ProfilScreen extends StatelessWidget {
             onPressed: () => _deconnecter(context),
             icon: const Icon(AppIcones.deconnexion),
             label: Text(context.tr('Se déconnecter', "Sign out")),
+          ),
+        )),
+        vGap(AppSpace.s),
+        bloc(Center(
+          child: TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+            onPressed: () => _ouvrir(context, const SupprimerCompteScreen()),
+            icon: const Icon(AppIcones.supprimer, size: 18),
+            label: Text(context.tr('Supprimer mon compte', 'Delete my account')),
           ),
         )),
       ],
@@ -152,11 +172,34 @@ class ProfilScreen extends StatelessWidget {
   }
 }
 
-/// Carte d'identité du client : initiales, nom, téléphone, état de la vérification et numéro de
-/// compte (copiable).
+/// Lignes du Profil : une carte par ligne, à la manière d'une liste de réglages.
+class _Rubrique extends StatelessWidget {
+  final List<Widget> lignes;
+  const _Rubrique({required this.lignes});
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        for (final (i, l) in lignes.indexed) ...[
+          if (i > 0) vGap(AppSpace.s),
+          Container(
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), boxShadow: AppOmbres.legere),
+            child: Material(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(18),
+              clipBehavior: Clip.antiAlias,
+              child: l,
+            ),
+          ),
+        ],
+      ]);
+}
+
+/// Carte d'identité du client : avatar rond, nom, téléphone, profession et ville, état de la
+/// vérification ; puis le numéro de compte (copiable) ou le bouton pour vérifier son identité.
 class _EnTeteProfil extends StatelessWidget {
   final FicheClient fiche;
-  const _EnTeteProfil({required this.fiche});
+  final VoidCallback verifierIdentite;
+  const _EnTeteProfil({required this.fiche, required this.verifierIdentite});
 
   String get _initiales {
     final p = fiche.prenoms.trim();
@@ -166,39 +209,65 @@ class _EnTeteProfil extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
     final verifie = fiche.niveauKyc >= 2;
     final nom = [fiche.prenoms, fiche.nom].where((x) => x.trim().isNotEmpty).join(' ');
     final etat = verifie ? context.tr('Identité vérifiée', "Identity verified") : context.tr('Identité à vérifier', "Identity verification needed");
-    final couleurEtat = verifie ? AppColors.green : const Color(0xFFB26A00);
-    return appCard(
-      Column(
+    final sombre = Theme.of(context).brightness == Brightness.dark;
+    final couleurEtat = verifie ? (sombre ? const Color(0xFF8FE3A8) : AppColors.green) : const Color(0xFFB26A00);
+    final profession = fiche.profession?.trim() ?? '';
+    final lieu = [fiche.quartier, fiche.ville].where((x) => x != null && x.trim().isNotEmpty).join(', ');
+    final discret = TextStyle(fontSize: 12.5, color: palette.onSurfaceVariant);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(AppSpace.l, AppSpace.xl, AppSpace.l, AppSpace.xl),
+      decoration: BoxDecoration(color: palette.surface, borderRadius: BorderRadius.circular(24), boxShadow: AppOmbres.carte),
+      child: Column(
         children: [
           ExcludeSemantics(
             child: Container(
-              width: 56,
-              height: 56,
+              width: 84,
+              height: 84,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.all(Radius.circular(AppSpace.l)),
-                color: Theme.of(context).colorScheme.primaryContainer,
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: degradeMarque),
+                border: Border.all(color: palette.surface, width: 3),
+                boxShadow: AppOmbres.flottante,
               ),
               child: _initiales.isEmpty
-                  ? Icon(AppIcones.profil, color: Theme.of(context).colorScheme.primary)
-                  : Text(_initiales, style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 22, fontWeight: FontWeight.w800)),
+                  ? const Icon(AppIcones.profil, color: Colors.white, size: 34)
+                  : Text(_initiales, style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
             ),
           ),
           vGap(AppSpace.m),
           if (nom.isNotEmpty)
-            Text(nom, textAlign: TextAlign.center, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
+            Text(nom, textAlign: TextAlign.center, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: palette.onSurface)),
           if (fiche.telephone.isNotEmpty) ...[
-            vGap(2),
-            Text(fiche.telephone, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            vGap(4),
+            Text(fiche.telephone, style: TextStyle(fontSize: 14, color: palette.onSurfaceVariant)),
+          ],
+          if (profession.isNotEmpty || lieu.isNotEmpty) ...[
+            vGap(6),
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              children: [
+                if (profession.isNotEmpty) Text(profession, style: discret),
+                if (profession.isNotEmpty && lieu.isNotEmpty) Text('·', style: discret),
+                if (lieu.isNotEmpty) ...[
+                  Icon(Icons.place_outlined, size: 15, color: palette.primary),
+                  Text(lieu, style: discret),
+                ],
+              ],
+            ),
           ],
           vGap(AppSpace.m),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: verifie ? Theme.of(context).colorScheme.secondaryContainer : const Color(0xFFFFF4E0),
+              color: verifie ? palette.secondaryContainer : const Color(0xFFFFF4E0),
               borderRadius: BorderRadius.circular(20),
             ),
             child: Row(
@@ -210,39 +279,53 @@ class _EnTeteProfil extends StatelessWidget {
               ],
             ),
           ),
-          if (fiche.numeroCompte != null) ...[
-            vGap(AppSpace.l),
-            Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
-            vGap(AppSpace.s),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Flexible(child: Text(context.tr('Compte d’épargne', "Savings account"), style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant))),
-                const SizedBox(width: AppSpace.s),
-                Flexible(
-                  child: Text(
-                    fiche.numeroCompte!,
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface, fontFeatures: [FontFeature.tabularFigures()]),
+          vGap(AppSpace.l),
+          if (fiche.numeroCompte != null)
+            Container(
+              padding: const EdgeInsets.fromLTRB(18, 4, 4, 4),
+              decoration: BoxDecoration(color: palette.primaryContainer, borderRadius: BorderRadius.circular(30)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                      Text(context.tr('Compte d’épargne', "Savings account"), style: TextStyle(fontSize: 11.5, color: palette.onSurfaceVariant)),
+                      Text(
+                        fiche.numeroCompte!,
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: palette.primary, fontFeatures: const [FontFeature.tabularFigures()]),
+                      ),
+                    ]),
                   ),
-                ),
-                IconButton(
-                  tooltip: context.tr('Copier le numéro de compte', "Copy account number"),
-                  visualDensity: VisualDensity.compact,
-                  color: Theme.of(context).colorScheme.primary,
-                  icon: const Icon(AppIcones.copier, size: 18),
-                  onPressed: () async {
-                    final messager = ScaffoldMessenger.of(context);
-                    final message = context.tr('Numéro de compte copié.', "Account number copied.");
-                    await Clipboard.setData(ClipboardData(text: fiche.numeroCompte!));
-                    if (messager.mounted) messager.showSnackBar(SnackBar(content: Text(message)));
-                  },
-                ),
-              ],
+                  const SizedBox(width: AppSpace.s),
+                  IconButton.filled(
+                    tooltip: context.tr('Copier le numéro de compte', "Copy account number"),
+                    style: IconButton.styleFrom(backgroundColor: AppColors.blue, foregroundColor: Colors.white),
+                    icon: const Icon(AppIcones.copier, size: 18),
+                    onPressed: () async {
+                      final messager = ScaffoldMessenger.of(context);
+                      final message = context.tr('Numéro de compte copié.', "Account number copied.");
+                      await Clipboard.setData(ClipboardData(text: fiche.numeroCompte!));
+                      if (messager.mounted) messager.showSnackBar(SnackBar(content: Text(message)));
+                    },
+                  ),
+                ],
+              ),
+            )
+          else
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.blue,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: verifierIdentite,
+              icon: const Icon(AppIcones.identite, size: 18),
+              label: Text(verifie ? context.tr('Mon identité', 'My identity') : context.tr('Vérifier mon identité', 'Verify my identity'),
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
-          ],
         ],
       ),
-      padding: EdgeInsets.fromLTRB(AppSpace.l, AppSpace.xl, AppSpace.l, fiche.numeroCompte != null ? AppSpace.s : AppSpace.xl),
     );
   }
 }

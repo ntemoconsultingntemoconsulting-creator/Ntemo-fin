@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ntemo_mobile/app.dart';
 import 'package:ntemo_mobile/models/client.dart';
 import 'package:ntemo_mobile/models/securite.dart';
+import 'package:ntemo_mobile/screens/profil/supprimer_compte_screen.dart';
 import 'package:ntemo_mobile/screens/security/clavier_pin.dart';
 import 'package:ntemo_mobile/screens/security/ecran_verrou.dart';
 import 'package:ntemo_mobile/services/client_service.dart';
@@ -363,5 +364,35 @@ void main() {
     expect(fini, isTrue);
     expect(preuve!.pin, '2580');
     expect(preuve!.donnees['appareil_id'], await SecuriteLocale.instance.appareilId());
+  });
+
+  testWidgets('supprimer mon compte : mot de confirmation, code PIN, puis obstacles expliqués', (tester) async {
+    SecuriteLocale.instance = SecuriteLocaleMemoire();
+    await tester.binding.setSurfaceSize(const Size(420, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final appels = <(String, String)>[];
+    await tester.pumpWidget(MaterialApp(
+      home: SupprimerCompteScreen(supprimer: (preuve, mot) async {
+        appels.add((preuve.pin, mot));
+        throw const ErreurApp('Votre compte d’épargne contient encore de l’argent : retirez-le d’abord.', raison: 'OBSTACLES', obstacles: [
+          'Votre compte d’épargne contient encore de l’argent : retirez-le d’abord.',
+          'Vous participez à la tontine « Famille » : quittez-la, ou attendez qu’elle soit terminée.',
+        ]);
+      }),
+    ));
+    final bouton = find.widgetWithText(FilledButton, 'Supprimer définitivement');
+    expect(tester.widget<FilledButton>(bouton).onPressed, isNull);
+    await tester.enterText(find.byType(TextFormField), 'supprimer');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(bouton).onPressed, isNotNull);
+    await tester.tap(bouton);
+    await tester.pumpAndSettle();
+    await _taper(tester, '2580');
+    await tester.tap(find.text('Valider'));
+    await tester.pumpAndSettle();
+    expect(appels, [('2580', 'supprimer')]);
+    expect(find.text('Votre compte ne peut pas encore être supprimé :'), findsOneWidget);
+    expect(find.textContaining('tontine « Famille »'), findsOneWidget);
+    expect(find.textContaining('retirez-le d’abord'), findsOneWidget);
   });
 }
