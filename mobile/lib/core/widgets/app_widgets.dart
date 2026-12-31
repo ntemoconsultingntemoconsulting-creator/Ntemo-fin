@@ -929,3 +929,159 @@ class CarteSection extends StatelessWidget {
     ),
   );
 }
+
+/// Étape d'un formulaire de création : numéro dans une pastille, titre, aide, puis ses champs,
+/// dans un bloc clair.
+class SectionNumerotee extends StatelessWidget {
+  final int numero;
+  final String titre;
+  final String? aide;
+  final Color couleur;
+  final List<Widget> children;
+  const SectionNumerotee({super.key, required this.numero, required this.titre, this.aide, this.couleur = AppColors.blue, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(AppSpace.l, AppSpace.l, AppSpace.l, AppSpace.l),
+      decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(22)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          AnimatedContainer(
+            duration: Mouvement.moyen,
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: couleur, shape: BoxShape.circle),
+            child: ExcludeSemantics(child: Text('$numero', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800))),
+          ),
+          const SizedBox(width: AppSpace.m),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(titre, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: palette.onSurface)),
+            ),
+          ),
+        ]),
+        if (aide != null) ...[
+          vGap(AppSpace.xs),
+          Padding(
+            padding: const EdgeInsets.only(left: 40),
+            child: Text(aide!, style: TextStyle(fontSize: 12.5, color: palette.onSurfaceVariant, height: 1.4)),
+          ),
+        ],
+        vGap(AppSpace.l),
+        ...children,
+      ]),
+    );
+  }
+}
+
+/// Grille de choix (catégories) : une tuile par choix, icône dans une pastille et libellé ;
+/// la tuile choisie prend sa couleur.
+class GrilleChoix extends StatelessWidget {
+  /// (code, libellé, icône, couleur).
+  final List<(String, String, IconData, Color)> choix;
+  final String choisi;
+  final ValueChanged<String> onChoix;
+  final int colonnes;
+  const GrilleChoix({super.key, required this.choix, required this.choisi, required this.onChoix, this.colonnes = 4});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    return LayoutBuilder(builder: (context, contraintes) {
+      const ecart = 8.0;
+      final largeur = (contraintes.maxWidth - ecart * (colonnes - 1)) / colonnes;
+      return Wrap(spacing: ecart, runSpacing: ecart, children: [
+        for (final (code, libelle, icone, couleur) in choix)
+          SizedBox(
+            width: largeur,
+            child: Semantics(
+              inMutuallyExclusiveGroup: true,
+              checked: code == choisi,
+              button: true,
+              label: libelle,
+              excludeSemantics: true,
+              onTap: () => onChoix(code),
+              child: Pression(
+                onTap: () => onChoix(code),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChoix(code),
+                  child: AnimatedContainer(
+                    duration: Mouvement.court,
+                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+                    constraints: const BoxConstraints(minHeight: 92),
+                    decoration: BoxDecoration(
+                      color: code == choisi ? couleur.withValues(alpha: .1) : palette.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: code == choisi ? couleur : Colors.transparent, width: 1.6),
+                    ),
+                    child: Column(children: [
+                      AnimatedContainer(
+                        duration: Mouvement.court,
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(color: code == choisi ? couleur : couleur.withValues(alpha: .12), shape: BoxShape.circle),
+                        child: Icon(icone, size: 19, color: code == choisi ? Colors.white : couleur),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        libelle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.15,
+                          fontWeight: code == choisi ? FontWeight.w800 : FontWeight.w600,
+                          color: code == choisi ? palette.onSurface : palette.onSurfaceVariant,
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ]);
+    });
+  }
+}
+
+/// Raccourcis de date ou de montant : petites puces à toucher.
+class PucesRaccourcis<T> extends StatelessWidget {
+  final List<(String, T)> raccourcis;
+  final T? choisi;
+  final ValueChanged<T> onChoix;
+  final Color couleur;
+  const PucesRaccourcis({super.key, required this.raccourcis, required this.choisi, required this.onChoix, this.couleur = AppColors.blue});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      for (final (libelle, valeur) in raccourcis)
+        Semantics(
+          button: true,
+          selected: valeur == choisi,
+          child: Material(
+            color: valeur == choisi ? couleur : palette.surface,
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => onChoix(valeur),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                child: Text(libelle,
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: valeur == choisi ? Colors.white : palette.onSurface)),
+              ),
+            ),
+          ),
+        ),
+    ]);
+  }
+}

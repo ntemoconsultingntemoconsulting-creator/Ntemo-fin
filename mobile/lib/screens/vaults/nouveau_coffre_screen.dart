@@ -104,9 +104,24 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
     }
   }
 
+  /// Choisir une catégorie : le nom proposé remplace le nom tant que le client ne l'a pas changé.
+  void _choisirCategorie(String cat) => setState(() {
+        final nom = _nom.text.trim();
+        if (nom.isEmpty || _nomsProposes.containsValue(nom)) _nom.text = _nomsProposes[cat] ?? '';
+        _categorie = cat;
+      });
+
+  /// Date dans [mois] mois, à la même date.
+  DateTime _dansMois(int mois) {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month + mois, n.day);
+  }
+
   @override
   Widget build(BuildContext context) {
     final cond = ArgentPortee.of(context).compte?.conditionsCoffres ?? const ConditionsCoffres();
+    final palette = Theme.of(context).colorScheme;
+    final teinte = couleurCoffre(_categorie);
     return AppScrollPage(
       title: context.tr('Nouveau coffre', "New vault"),
       // L'erreur juste au-dessus du bouton : toujours visible, même en bas d'un long formulaire.
@@ -115,10 +130,41 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
         appButton(_occupe ? 'Création…' : 'Créer le coffre', onPressed: _occupe ? null : _creer),
       ]),
       children: [
+        // Aperçu en direct : la carte du coffre telle qu'elle apparaîtra.
+        ExcludeSemantics(
+          child: ListenableBuilder(
+            listenable: Listenable.merge([_nom, _objectif]),
+            builder: (context, _) {
+              final objectif = montantSaisi(_objectif.text);
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('APERÇU', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: .8, color: palette.onSurfaceVariant)),
+                vGap(AppSpace.s),
+                CarteCoffre(
+                  coffre: CoffreClient(
+                    id: 'apercu',
+                    nom: _nom.text.trim().isEmpty ? 'Mon coffre' : _nom.text.trim(),
+                    categorie: _categorie,
+                    objectif: objectif != null && objectif >= 1000 ? objectif : null,
+                    dateCible: _date,
+                    bloque: _bloque,
+                    libre: !_bloque,
+                  ),
+                ),
+              ]);
+            },
+          ),
+        ),
+        vGap(AppSpace.xl),
         Form(
           key: _form,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            CarteSection(icone: AppIcones.coffre, titre: 'Votre projet', champs: [
+            SectionNumerotee(numero: 1, titre: 'Votre projet', couleur: teinte, children: [
+              GrilleChoix(
+                choix: [for (final e in categoriesCoffre.entries) (e.key, e.value, iconeCoffre(e.key), couleurCoffre(e.key))],
+                choisi: _categorie,
+                onChoix: _choisirCategorie,
+              ),
+              vGap(AppSpace.l),
               appTextField(
                 'Nom du coffre',
                 key: const Key('champ-nom-coffre'),
@@ -128,20 +174,9 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
                 maxLength: 40,
                 validator: (v) => (v ?? '').trim().length < 2 ? 'Donnez un nom au coffre (2 caractères au moins).' : null,
               ),
-              appLabel('Catégorie'),
-              Wrap(spacing: AppSpace.s, runSpacing: AppSpace.s, children: [
-                for (final e in categoriesCoffre.entries)
-                  PuceIcone(
-                    texte: e.value,
-                    icone: iconeCoffre(e.key),
-                    couleur: couleurCoffre(e.key),
-                    choisi: _categorie == e.key,
-                    onTap: () => setState(() => _categorie = e.key),
-                  ),
-              ]),
             ]),
-            vGap(AppSpace.l),
-            CarteSection(icone: AppIcones.calendrierOk, titre: 'Objectif et date', champs: [
+            vGap(AppSpace.m),
+            SectionNumerotee(numero: 2, titre: 'Objectif et date', aide: 'Facultatifs : ils vous aident à suivre votre progression.', couleur: teinte, children: [
               // Pas de MergeSemantics : le suffixe « FCFA » a son propre nœud, qui ne se fusionne pas
               // (assertion de Flutter à la saisie, arbre d'accessibilité figé sur le web). Le libellé
               // est donc porté par le champ lui-même.
@@ -161,22 +196,29 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
                   },
                 ),
               ),
+              vGap(AppSpace.s),
+              ListenableBuilder(
+                listenable: _objectif,
+                builder: (context, _) => PucesRaccourcis<int>(
+                  couleur: teinte,
+                  raccourcis: const [('100 000', 100000), ('500 000', 500000), ('1 million', 1000000), ('5 millions', 5000000)],
+                  choisi: montantSaisi(_objectif.text),
+                  onChoix: (m) => _objectif.text = '$m',
+                ),
+              ),
               vGap(AppSpace.l),
               appLabel(_bloque ? 'Date de déblocage' : 'Date visée (facultative)'),
-              Container(
-                padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
-                decoration: BoxDecoration(color: Theme.of(context).scaffoldBackgroundColor, borderRadius: BorderRadius.circular(16)),
-                child: Row(children: [
-                  Icon(AppIcones.calendrier, color: Theme.of(context).colorScheme.onSurfaceVariant, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(_date == null ? 'Aucune date' : jourLisible(_date!),
-                        style: TextStyle(fontSize: 14.5, fontWeight: _date == null ? FontWeight.w400 : FontWeight.w600, color: _date == null ? Theme.of(context).colorScheme.onSurfaceVariant : Theme.of(context).colorScheme.onSurface)),
-                  ),
-                  if (_date != null && !_bloque)
-                    IconButton(tooltip: 'Retirer la date', onPressed: () => setState(() => _date = null), icon: const Icon(AppIcones.fermer, size: 18)),
-                  TextButton(onPressed: _choisirDate, child: Text(_date == null ? context.tr('Choisir', "Choose") : 'Changer')),
-                ]),
+              ChampDateFormulaire(
+                date: _date,
+                onChoisir: _choisirDate,
+                onRetirer: _bloque ? null : () => setState(() => _date = null),
+              ),
+              vGap(AppSpace.s),
+              PucesRaccourcis<int>(
+                couleur: teinte,
+                raccourcis: const [('Dans 6 mois', 6), ('1 an', 12), ('2 ans', 24), ('5 ans', 60)],
+                choisi: _date == null ? null : [6, 12, 24, 60].where((m) => DateUtils.isSameDay(_dansMois(m), _date)).firstOrNull,
+                onChoix: (m) => setState(() => _date = _dansMois(m)),
               ),
               // Seul l'encadré du conseil suit la saisie de l'objectif (pas tout le formulaire).
               ListenableBuilder(
@@ -191,15 +233,15 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
                     padding: const EdgeInsets.only(top: AppSpace.m),
                     child: Container(
                       padding: const EdgeInsets.all(AppSpace.m),
-                      decoration: BoxDecoration(color: Theme.of(context).colorScheme.primaryContainer, borderRadius: BorderRadius.circular(16)),
+                      decoration: BoxDecoration(color: teinte.withValues(alpha: .1), borderRadius: BorderRadius.circular(16)),
                       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Icon(AppIcones.conseil, color: Theme.of(context).colorScheme.primary, size: 20),
+                        Icon(AppIcones.conseil, color: teinte, size: 20),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text.rich(
-                            TextSpan(style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurface, height: 1.4), children: [
+                            TextSpan(style: TextStyle(fontSize: 13, color: palette.onSurface, height: 1.4), children: [
                               const TextSpan(text: 'Soit environ '),
-                              TextSpan(text: '${fcfa(conseil)} par mois', style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary)),
+                              TextSpan(text: '${fcfa(conseil)} par mois', style: TextStyle(fontWeight: FontWeight.w800, color: teinte)),
                               TextSpan(text: ' à mettre de côté d’ici le ${jourLisible(_date!)}.'),
                             ]),
                           ),
@@ -210,29 +252,24 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
                 },
               ),
             ]),
-            vGap(AppSpace.l),
-            appCard(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              MergeSemantics(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => _bloque = !_bloque),
-                  child: Row(children: [
-                    TuileIcone(icone: _bloque ? AppIcones.cadenas : AppIcones.debloque, couleur: _bloque ? AppColors.navy : AppColors.blue, taille: 36),
-                    const SizedBox(width: AppSpace.m),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Bloquer jusqu’à la date', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface)),
-                        Text('Pour ne pas être tenté d’y toucher.', style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                      ]),
-                    ),
-                    Switch(
-                      value: _bloque,
-                      activeThumbColor: Colors.white,
-                      activeTrackColor: AppColors.blue,
-                      onChanged: (v) => setState(() => _bloque = v),
-                    ),
-                  ]),
-                ),
+            vGap(AppSpace.m),
+            SectionNumerotee(numero: 3, titre: 'Retrait de l’argent', couleur: teinte, children: [
+              _OptionRetrait(
+                icone: AppIcones.debloque,
+                titre: 'Retrait libre',
+                detail: 'À tout moment, sans frais.',
+                choisi: !_bloque,
+                couleur: teinte,
+                onTap: () => setState(() => _bloque = false),
+              ),
+              vGap(AppSpace.s),
+              _OptionRetrait(
+                icone: AppIcones.cadenas,
+                titre: 'Bloquer jusqu’à la date',
+                detail: 'Pour ne pas être tenté d’y toucher.',
+                choisi: _bloque,
+                couleur: teinte,
+                onTap: () => setState(() => _bloque = true),
               ),
               vGap(AppSpace.m),
               NoteInfo(
@@ -243,10 +280,66 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
                         'Le blocage et la date ne pourront plus être changés.'
                     : 'Sans blocage, vous pouvez retirer l’argent du coffre à tout moment, sans frais.',
               ),
-            ])),
+            ]),
           ]),
         ),
       ],
+    );
+  }
+}
+
+/// Une façon de retirer l'argent (libre ou bloqué), choisie comme un bouton radio.
+class _OptionRetrait extends StatelessWidget {
+  final IconData icone;
+  final String titre;
+  final String detail;
+  final bool choisi;
+  final Color couleur;
+  final VoidCallback onTap;
+  const _OptionRetrait({required this.icone, required this.titre, required this.detail, required this.choisi, required this.couleur, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: choisi,
+      button: true,
+      child: Material(
+        color: choisi ? couleur.withValues(alpha: .1) : palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: choisi ? couleur : Colors.transparent, width: 1.6),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(children: [
+              TuileIcone(icone: icone, couleur: couleur, taille: 38),
+              const SizedBox(width: AppSpace.m),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(titre, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: palette.onSurface)),
+                  Text(detail, style: TextStyle(fontSize: 12.5, color: palette.onSurfaceVariant)),
+                ]),
+              ),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: choisi ? couleur : Colors.transparent,
+                  border: Border.all(color: choisi ? couleur : palette.outlineVariant, width: 2),
+                ),
+                child: choisi ? const Icon(AppIcones.coche, size: 13, color: Colors.white) : null,
+              ),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }

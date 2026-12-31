@@ -653,6 +653,28 @@ void main() {
     expect(find.textContaining('Choisissez la date'), findsOneWidget);
   });
 
+  testWidgets('nouveau coffre : aperçu en direct, nom proposé par la catégorie, raccourcis de date', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_app(const NouveauCoffreScreen(), fiche: _ouvert, compte: _avecCoffres([])));
+    await tester.pumpAndSettle();
+    expect(find.text('Mon coffre'), findsOneWidget, reason: 'aperçu avant saisie');
+    await tester.tap(find.text('Voyage'));
+    await tester.pump();
+    expect(find.text('Voyage'), findsWidgets);
+    expect(find.widgetWithText(TextFormField, 'Voyage'), findsOneWidget, reason: 'nom proposé');
+    await tester.enterText(find.byKey(const Key('champ-nom-coffre')), 'Dakar 2027');
+    await tester.pump();
+    expect(find.text('Dakar 2027'), findsNWidgets(2), reason: 'champ et aperçu');
+    await tester.tap(find.text('Maison'));
+    await tester.pump();
+    expect(find.widgetWithText(TextFormField, 'Dakar 2027'), findsOneWidget, reason: 'un nom saisi est gardé');
+    await tester.tap(find.text('1 an'));
+    await tester.pump();
+    final n = DateTime.now();
+    expect(find.text(jourLisible(DateTime(n.year + 1, n.month, n.day))), findsWidgets);
+  });
+
   test('suivi automatique tant qu’une opération est en cours, arrêt ensuite', () async {
     var appels = 0;
     final enCours = OperationClient(id: 'o', libelle: 'Dépôt', type: 'DEPOT_MM', statut: 'EN_COURS', montant: 1000, frais: 0, effet: 1000, date: DateTime(2026));

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../services/regles.dart';
 import '../app_icones.dart';
 import '../app_theme.dart';
+import '../preferences_app.dart';
 import 'app_widgets.dart';
 
 /// Composants des écrans d'argent (déposer, retirer, mettre dans un coffre) : un montant saisi en
@@ -270,4 +271,37 @@ class EncadreInfo extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Date choisie (ou « Aucune date »), avec Choisir / Changer et, si permis, Retirer.
+class ChampDateFormulaire extends StatelessWidget {
+  final DateTime? date;
+  final VoidCallback onChoisir;
+  final VoidCallback? onRetirer;
+  final String vide;
+  const ChampDateFormulaire({super.key, required this.date, required this.onChoisir, this.onRetirer, this.vide = 'Aucune date'});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+      decoration: BoxDecoration(color: palette.surface, borderRadius: BorderRadius.circular(16)),
+      child: Row(children: [
+        Icon(AppIcones.calendrier, color: palette.onSurfaceVariant, size: 20),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(date == null ? vide : jourLisible(date!),
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: date == null ? FontWeight.w400 : FontWeight.w600,
+                color: date == null ? palette.onSurfaceVariant : palette.onSurface,
+              )),
+        ),
+        if (date != null && onRetirer != null)
+          IconButton(tooltip: 'Retirer la date', onPressed: onRetirer, icon: const Icon(AppIcones.fermer, size: 18)),
+        TextButton(onPressed: onChoisir, child: Text(date == null ? context.tr('Choisir', "Choose") : 'Changer')),
+      ]),
+    );
+  }
 }

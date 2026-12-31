@@ -2428,6 +2428,21 @@ Les deux pages suivent maintenant le modèle de la page Coffres.
 - Les numéros de version des CGU et de la politique de confidentialité ne s'affichent plus dans l'app, ni à l'inscription, ni dans le Profil. La version acceptée reste enregistrée.
 - Le module Contenus du portail les garde : c'est un outil d'administration.
 
+### Nouveau coffre et Nouvelle collecte repensés
+
+**Commun aux deux**
+- En haut, un aperçu en direct : la carte NTÊMO Fin se remplit pendant la saisie (nom ou titre, catégorie, objectif, date).
+- Le formulaire est découpé en trois étapes numérotées, dans des blocs clairs à la couleur de la catégorie.
+- Les catégories sont une grille de tuiles avec icône. Celle qui est choisie prend sa couleur.
+- Des raccourcis d'objectif (100 000, 500 000, 1 million…) et de date (« Dans 6 mois », « 1 an »… pour un coffre ; « Dans 1 semaine », « 1 mois »… pour une collecte) évitent de tout taper.
+
+**Nouveau coffre**
+- Choisir une catégorie propose son nom (« Voyage », « Mariage »…), sauf si le client a déjà saisi le sien.
+- Le retrait se choisit entre deux options : « Retrait libre » ou « Bloquer jusqu'à la date ». Les conditions de déblocage sont rappelées en dessous.
+
+**Nouvelle collecte**
+- Les trois étapes sont L'occasion, Objectif et clôture, puis Sécurité des retraits (le validateur et l'affichage du total).
+
 ---
 
 ## Outils pour l'équipe technique
