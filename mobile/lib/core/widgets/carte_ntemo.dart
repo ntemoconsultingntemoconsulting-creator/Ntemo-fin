@@ -101,9 +101,10 @@ class _CarteNtemoState extends State<CarteNtemo> with SingleTickerProviderStateM
                   children: [
                     Row(children: [
                       Expanded(child: widget.entete ?? const SizedBox.shrink()),
-                      ?widget.action,
+                      if (widget.action != null) Flexible(child: widget.action!),
                       const SizedBox(width: 6),
-                      const MarqueCarte(),
+                      // La marque rétrécit plutôt que de déborder (petit écran, grand texte).
+                      const Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: MarqueCarte())),
                     ]),
                     Padding(padding: const EdgeInsets.only(top: 14), child: widget.child),
                   ],
@@ -138,7 +139,20 @@ class EnteteCarte extends StatelessWidget {
   final String texte;
   const EnteteCarte({super.key, this.icone, required this.texte});
   @override
-  Widget build(BuildContext context) => Row(children: [
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, contraintes) {
+    // Place trop étroite : l'icône seule, puis rien, plutôt qu'un débordement.
+    final large = contraintes.maxWidth >= 80;
+    if (!large) {
+      return icone != null && contraintes.maxWidth >= 34
+          ? Align(alignment: Alignment.centerLeft, child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), shape: BoxShape.circle),
+              child: Icon(icone, color: Colors.white, size: 18),
+            ))
+          : const SizedBox.shrink();
+    }
+    return Row(children: [
     if (icone != null) ...[
       Container(
         width: 34,
@@ -152,6 +166,7 @@ class EnteteCarte extends StatelessWidget {
       child: Text(texte, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: blanc85, fontSize: 12.5, fontWeight: FontWeight.w600)),
     ),
   ]);
+  });
 }
 
 /// Blanc à 85 % : texte secondaire lisible sur toutes les cartes.

@@ -259,7 +259,8 @@ class _CarteTontine extends StatelessWidget {
                     style: TextStyle(fontSize: 12, color: retard ? Theme.of(context).colorScheme.error : Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: retard ? FontWeight.w700 : FontWeight.w400)),
               ]),
             ),
-            appPill(etiquette, color: couleur),
+            const SizedBox(width: AppSpace.s),
+            Flexible(child: appPill(etiquette, color: couleur)),
           ]),
           vGap(AppSpace.l),
           _Membres(tontine: t),
@@ -274,8 +275,11 @@ class _CarteTontine extends StatelessWidget {
             ),
             // Pendant le cycle, la ligne du haut donne la prochaine cotisation : on rappelle ici le rythme.
             if (t.enCours)
-              Text('${fcfa(t.cotisation)} · ${frequencesTontine[t.frequence]?.toLowerCase() ?? ''}',
+              Flexible(
+                child: Text('${fcfa(t.cotisation)} · ${frequencesTontine[t.frequence]?.toLowerCase() ?? ''}',
+                  textAlign: TextAlign.right,
                   style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
+              ),
           ]),
           if (avancement != null) ...[vGap(AppSpace.m), BarreProgression(valeur: avancement, couleur: couleur, hauteur: 6)],
         ]),

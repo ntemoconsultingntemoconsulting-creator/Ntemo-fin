@@ -343,7 +343,8 @@ class _Recu extends StatelessWidget {
           ]),
         );
     return SafeArea(
-      child: Padding(
+      // Défilable : le reçu reste entier sur un petit écran.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(AppSpace.xl, 0, AppSpace.xl, AppSpace.xl),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(

@@ -174,7 +174,7 @@ class _Suggestions extends StatelessWidget {
                     child: Icon(iconeCoffre(cat), size: 16, color: Colors.white),
                   ),
                   const SizedBox(width: 8),
-                  Text(categoriesCoffre[cat]!, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface)),
+                  Flexible(child: Text(categoriesCoffre[cat]!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface))),
                 ]),
               ),
             ),

@@ -370,7 +370,7 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(child: Text(r.motif, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _palette.onSurface))),
                 const SizedBox(width: AppSpace.s),
-                Text(fcfa(r.montant), style: AppTexte.montant(14)),
+                Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.topRight, child: Text(fcfa(r.montant), style: AppTexte.montant(14)))),
               ]),
               vGap(2),
               Text(
@@ -417,7 +417,8 @@ class _CollecteDetailScreenState extends State<CollecteDetailScreen> {
             if (x.date != null) Text(_date(x.date), style: TextStyle(fontSize: 12, color: _palette.onSurfaceVariant)),
           ]),
         ),
-        Text('+ ${fcfa(x.montant)}', style: AppTexte.montant(14, couleur: AppColors.green)),
+        const SizedBox(width: AppSpace.s),
+        Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text('+ ${fcfa(x.montant)}', style: AppTexte.montant(14, couleur: AppColors.green)))),
       ]),
     );
   }

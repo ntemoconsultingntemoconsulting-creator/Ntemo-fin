@@ -233,10 +233,10 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
         children: [
           Text(
             d.titre,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,
-              color: AppColors.navy,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
           vGap(14),

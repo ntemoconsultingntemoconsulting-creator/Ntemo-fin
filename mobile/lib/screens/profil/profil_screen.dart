@@ -427,7 +427,7 @@ class _EnTeteProfil extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(verifie ? AppIcones.verifie : AppIcones.info, size: 15, color: teinteEtat),
           const SizedBox(width: 5),
-          Text(etat, style: TextStyle(color: teinteEtat, fontSize: 12, fontWeight: FontWeight.w700)),
+          Flexible(child: Text(etat, textAlign: TextAlign.center, style: TextStyle(color: teinteEtat, fontSize: 12, fontWeight: FontWeight.w700))),
         ]),
       ),
       if (fiche.numeroCompte == null) ...[

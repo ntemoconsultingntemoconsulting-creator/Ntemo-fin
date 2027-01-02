@@ -44,7 +44,7 @@ class IdentityScreen extends StatelessWidget {
             ),
           )
         else if (s.dossierEnExamen)
-          _etatDossier(s.dossiers.firstWhere((d) => d.enExamen))
+          _etatDossier(context, s.dossiers.firstWhere((d) => d.enExamen))
         else if (f.niveauKyc >= 3)
           appCard(
             EmptyState(
@@ -54,7 +54,7 @@ class IdentityScreen extends StatelessWidget {
             ),
           )
         else ...[
-          if (dernier != null && dernier.statut != 'VALIDE') ...[_etatDossier(dernier), vGap(AppSpace.m)],
+          if (dernier != null && dernier.statut != 'VALIDE') ...[_etatDossier(context, dernier), vGap(AppSpace.m)],
           _FormulaireDossier(fiche: f, niveau: f.niveauKyc >= 2 ? 3 : 2),
         ],
         vGap(AppSpace.l),
@@ -123,7 +123,14 @@ class IdentityScreen extends StatelessWidget {
                             : Text('$n', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white)),
                       ),
                       vGap(AppSpace.xs),
-                      Text(t.split(' ').first, style: TextStyle(fontSize: 11, color: niveau >= n ? Colors.white : Colors.white70, fontWeight: FontWeight.w600)),
+                      // Largeur fixe : les trois niveaux tiennent même sur un petit écran, texte agrandi.
+                      SizedBox(
+                        width: 66,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(t.split(' ').first, style: TextStyle(fontSize: 11, color: niveau >= n ? Colors.white : Colors.white70, fontWeight: FontWeight.w600)),
+                        ),
+                      ),
                     ],
                   ),
                 ],
@@ -142,7 +149,7 @@ class IdentityScreen extends StatelessWidget {
     );
   }
 
-  Widget _etatDossier(DossierKyc d) {
+  Widget _etatDossier(BuildContext context, DossierKyc d) {
     final (icone, couleur, titre, texte) = switch (d.statut) {
       'SOUMIS' => (
         AppIcones.enAttente,
@@ -171,10 +178,10 @@ class IdentityScreen extends StatelessWidget {
               children: [
                 Text(titre, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: couleur)),
                 vGap(AppSpace.xs),
-                Text(texte, style: const TextStyle(fontSize: 13.5, color: AppColors.ink, height: 1.4)),
+                Text(texte, style: TextStyle(fontSize: 13.5, color: Theme.of(context).colorScheme.onSurface, height: 1.4)),
                 if (d.statut != 'SOUMIS' && d.statut != 'VALIDE') ...[
                   vGap(AppSpace.xs),
-                  const Text('Vous pouvez envoyer un nouveau dossier ci-dessous.', style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                  Text('Vous pouvez envoyer un nouveau dossier ci-dessous.', style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 ],
               ],
             ),
@@ -503,7 +510,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
         ),
       ),
       vGap(AppSpace.s),
-      Text(texte, style: const TextStyle(color: AppColors.ink, fontSize: 13.5, fontWeight: FontWeight.w600)),
+      Text(texte, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13.5, fontWeight: FontWeight.w600)),
     ],
   );
 
@@ -516,7 +523,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
         Expanded(
           child: Text(
             '${_prenoms.text.trim()} ${_nom.text.trim().toUpperCase()}\nNé(e) le ${jourLisible(_naissance!)} · ${_ville.text.trim()}',
-            style: const TextStyle(fontSize: 13.5, color: AppColors.ink, height: 1.4),
+            style: TextStyle(fontSize: 13.5, color: Theme.of(context).colorScheme.onSurface, height: 1.4),
           ),
         ),
         TextButton(onPressed: _occupe ? null : () => setState(() => _identiteSaisie = false), child: const Text('Modifier')),
@@ -560,7 +567,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
       titre: 'Photos',
       champs: [
         for (final (i, type) in _requises.indexed) ...[
-          if (i > 0) const Divider(height: 20, color: AppColors.line),
+          if (i > 0) Divider(height: 20, color: Theme.of(context).colorScheme.outlineVariant),
           _photo(type),
         ],
       ],
@@ -734,11 +741,11 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(libellesPhoto[type]!, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: AppColors.ink)),
+              Text(libellesPhoto[type]!, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: Theme.of(context).colorScheme.onSurface)),
               vGap(AppSpace.xs),
               f != null
                   ? appPill('Photo ajoutée', color: AppColors.green)
-                  : Text(type == 'SELFIE' ? 'Visage découvert' : 'À photographier', style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                  : Text(type == 'SELFIE' ? 'Visage découvert' : 'À photographier', style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ],
           ),
         ),

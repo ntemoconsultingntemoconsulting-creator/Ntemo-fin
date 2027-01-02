@@ -2462,6 +2462,35 @@ Les deux pages suivent maintenant le modèle de la page Coffres.
 - Depuis une collecte, un bandeau « Pour la collecte » rappelle son titre et sa progression.
 - Le choix « Contribuer anonymement » se teinte quand il est activé.
 
+### Défauts d'affichage corrigés
+
+**Méthode**
+- Un banc d'essai temporaire a affiché une cinquantaine d'écrans et de fenêtres dans plusieurs conditions :
+  - téléphone de 320 px et de 360 px de large ;
+  - texte normal et texte agrandi à 130 % ;
+  - avec une barre d'état simulée.
+- Il a relevé chaque débordement, puis a été relancé jusqu'à ce qu'il n'en trouve plus aucun.
+
+**Flèches de retour et titres sous la barre d'état**
+- Sur l'accueil et les pages-onglets (Coffres, Tontines, Collectes, Profil, Opérations…), l'en-tête ne réservait pas la place de la barre d'état du téléphone : la flèche de retour et le titre passaient sous l'heure et la batterie. Ces pages la réservent maintenant.
+- Le titre de ces pages tient sur une ligne : il rétrécit au lieu de se couper. Le sous-titre est limité à deux lignes.
+
+**Textes qui débordaient, corrigés**
+- Cartes NTÊMO Fin : la marque et les pastilles (« En retard ») rétrécissent ; l'en-tête ne garde que son icône si la place manque.
+- Carte d'un coffre : l'échéance rétrécit au lieu de pousser le nom hors de la carte.
+- Montants en fin de ligne (opérations, contributions, retraits d'une collecte) : ils rétrécissent au lieu de déborder.
+- Tontines : les étiquettes d'état, le rythme de cotisation et le suivi des tours cèdent la place. Les boutons Refuser / Accepter d'une demande d'adhésion passent sur leur propre ligne, en deux moitiés.
+- Autres endroits :
+  - la frise des niveaux de la page Identité ;
+  - les pastilles de projets de la page Coffres ;
+  - la progression d'un coffre ;
+  - l'état d'identité du Profil ;
+  - « Votre offre actuelle ».
+- Le reçu d'une opération défile s'il est plus haut que l'écran.
+
+**Mode sombre**
+- Quelques textes de couleur fixe foncée suivent maintenant le thème : page Identité, titre des documents à l'inscription, code d'invitation d'une tontine.
+
 ---
 
 ## Outils pour l'équipe technique

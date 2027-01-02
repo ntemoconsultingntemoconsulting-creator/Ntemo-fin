@@ -224,7 +224,7 @@ class _CarteOffre extends StatelessWidget {
           Row(children: [
             const Icon(AppIcones.succesPlein, size: 18, color: violet),
             const SizedBox(width: AppSpace.s),
-            Text('Votre offre actuelle', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: palette.onSurface)),
+            Expanded(child: Text('Votre offre actuelle', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: palette.onSurface))),
           ])
         else
           appButton('S’abonner à ${o.nom}', onPressed: onAbonner),

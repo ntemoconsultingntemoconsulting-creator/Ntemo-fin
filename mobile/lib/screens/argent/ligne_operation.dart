@@ -59,7 +59,11 @@ class LigneOperation extends StatelessWidget {
           ]),
         ),
         const SizedBox(width: 8),
-        Text(
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.topRight,
+            child: Text(
           '${credit ? '+' : '−'} ${fcfa(op.effet.abs())}',
           style: TextStyle(
             fontSize: 14,
@@ -67,6 +71,8 @@ class LigneOperation extends StatelessWidget {
             fontFeatures: const [FontFeature.tabularFigures()],
             color: op.echouee ? Theme.of(context).colorScheme.onSurfaceVariant : (credit ? palette.secondary : palette.onSurface),
             decoration: op.echouee ? TextDecoration.lineThrough : null,
+          ),
+        ),
           ),
         ),
       ]),

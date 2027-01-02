@@ -206,7 +206,7 @@ Widget appPill(String text, {
     color: background ?? color.withValues(alpha: .10),
     borderRadius: BorderRadius.circular(30),
   ),
-  child: Text(text, style: TextStyle(
+  child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(
     color: color, fontSize: 10, fontWeight: FontWeight.w700,
   )),
 );
@@ -589,7 +589,7 @@ class CarteAjout extends StatelessWidget {
             children: [
               Icon(AppIcones.ajouter, color: Theme.of(context).colorScheme.primary, size: 20),
               const SizedBox(width: 8),
-              Text(texte, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary)),
+              Flexible(child: Text(texte, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary))),
             ],
           ),
         ),
@@ -640,11 +640,12 @@ class PageOnglet extends StatelessWidget {
             ],
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(titre, style: AppTexte.titreEcran),
+                // Le titre tient sur une ligne : il rétrécit plutôt que de se couper (petit écran, grand texte).
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(titre, maxLines: 1, style: AppTexte.titreEcran)),
                 if (sousTitre != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(sousTitre!, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w500)),
+                    child: Text(sousTitre!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w500)),
                   ),
               ]),
             ),
@@ -667,7 +668,8 @@ class PageOnglet extends StatelessWidget {
         ...children,
       ],
     );
-    final corps = onRefresh == null ? liste : RefreshIndicator(onRefresh: onRefresh!, child: liste);
+    // Sous la barre d'état du téléphone (heure, batterie) : le retour et le titre restent visibles.
+    final corps = SafeArea(bottom: false, child: onRefresh == null ? liste : RefreshIndicator(onRefresh: onRefresh!, child: liste));
     if (!halo) return Scaffold(body: corps);
     final palette = Theme.of(context).colorScheme;
     final sombre = Theme.of(context).brightness == Brightness.dark;

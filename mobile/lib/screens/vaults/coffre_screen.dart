@@ -153,7 +153,7 @@ class _CoffreScreenState extends State<CoffreScreen> {
               vGap(AppSpace.m),
               infoRow('Montant retiré du coffre', fcfa(d.montant)),
               infoRow('Frais', d.frais == 0 ? 'Aucun' : fcfa(d.frais)),
-              infoRow('Versé sur votre épargne', fcfa(d.net), valueColor: AppColors.navy),
+              infoRow('Versé sur votre épargne', fcfa(d.net)),
               vGap(6),
               Text('L’argent reste dans le coffre jusqu’à cette date. Vous pouvez encore changer d’avis : l’annulation est gratuite.',
                   style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
@@ -287,7 +287,8 @@ class _Avancement extends StatelessWidget {
                 style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: palette.onSurface),
               ),
             ),
-            Text('${fcfa(k.solde)} / ${fcfa(k.objectif!)}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: palette.onSurfaceVariant)),
+            const SizedBox(width: AppSpace.s),
+            Flexible(child: Text('${fcfa(k.solde)} / ${fcfa(k.objectif!)}', textAlign: TextAlign.right, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: palette.onSurfaceVariant))),
           ]),
           vGap(AppSpace.m),
           // Barre avec ses paliers (25, 50, 75 %) : chaque palier franchi se colore.

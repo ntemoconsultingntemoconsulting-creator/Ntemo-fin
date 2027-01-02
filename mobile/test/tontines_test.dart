@@ -122,10 +122,11 @@ void main() {
     final semantique = tester.ensureSemantics();
     await tester.pumpWidget(_app(const TontineScreen(), TontinesClient(peutCreer: true, tontines: [_enCours(statut: 'EN_RETARD')])));
     await tester.pumpAndSettle(); // apparition en fondu terminée
-    expect(find.text('Créer une tontine'), findsOneWidget);
     final carte = find.bySemanticsLabel(RegExp(r'^Famille\. Tour 2 sur 3\. Cotisation du tour 2 en retard'));
     expect(carte, findsOneWidget);
     expect(tester.getSemantics(carte).flagsCollection.isButton, isTrue);
+    await tester.scrollUntilVisible(find.text('Créer une tontine'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Créer une tontine'), findsOneWidget);
     semantique.dispose();
   });
 

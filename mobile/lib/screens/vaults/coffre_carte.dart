@@ -153,16 +153,23 @@ class CarteCoffre extends StatelessWidget {
             ]),
           ),
           const SizedBox(width: 12),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text(echeance.$1, style: const TextStyle(color: blanc85, fontSize: 10, fontWeight: FontWeight.w500)),
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              if (k.demande != null)
-                const Padding(padding: EdgeInsets.only(right: 4), child: Icon(AppIcones.enAttente, size: 14, color: Colors.white))
-              else if (bloque)
-                const Padding(padding: EdgeInsets.only(right: 4), child: Icon(AppIcones.cadenasPlein, size: 14, color: Colors.white)),
-              Text(echeance.$2, style: AppTexte.montant(15, couleur: Colors.white)),
-            ]),
-          ]),
+          // L'échéance rétrécit plutôt que de pousser le nom hors de la carte.
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.bottomRight,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text(echeance.$1, style: const TextStyle(color: blanc85, fontSize: 10, fontWeight: FontWeight.w500)),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (k.demande != null)
+                    const Padding(padding: EdgeInsets.only(right: 4), child: Icon(AppIcones.enAttente, size: 14, color: Colors.white))
+                  else if (bloque)
+                    const Padding(padding: EdgeInsets.only(right: 4), child: Icon(AppIcones.cadenasPlein, size: 14, color: Colors.white)),
+                  Text(echeance.$2, style: AppTexte.montant(15, couleur: Colors.white)),
+                ]),
+              ]),
+            ),
+          ),
         ]),
       ]),
     );

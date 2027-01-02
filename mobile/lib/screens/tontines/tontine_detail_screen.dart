@@ -351,7 +351,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
           Row(children: [
             Expanded(child: BarreProgression(valeur: avancement, couleur: Colors.white, fond: Colors.white24)),
             const SizedBox(width: AppSpace.m),
-            Text(suivi, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800)),
+            Flexible(child: Text(suivi, textAlign: TextAlign.right, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800))),
           ]),
         ],
       ]),
@@ -427,7 +427,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
       Row(children: [
         TuileIcone(icone: AppIcones.profil, taille: 36),
         SizedBox(width: AppSpace.m),
-        Text('Ma situation', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: _encre)),
+        Expanded(child: Text('Ma situation', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: _encre))),
       ]),
       vGap(AppSpace.s),
       if (c == null)
@@ -547,7 +547,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
           child: Row(children: [
             Expanded(
               child: Text(t.codeInvitation!,
-                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: 4, color: AppColors.navy)),
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: 4, color: Theme.of(context).colorScheme.onSurface)),
             ),
             TextButton.icon(
               icon: const Icon(AppIcones.copier, size: 18),
@@ -652,27 +652,32 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
     ]));
   }
 
+  /// Demande d'adhésion : le nom et le numéro, puis Refuser et Accepter côte à côte, sur toute la largeur.
   Widget _demande(Tontine t, DemandeTontine d) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(d.nom, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-              Text(d.telephone, style: TextStyle(fontSize: 11, color: _doux)),
-            ]),
-          ),
-          TextButton(
-            onPressed: _occupe ? null : () => _agir(() => ClientService.instance.deciderMembre(tontineId: t.id, uid: d.uid, accepter: false), succes: 'Demande de ${d.nom} refusée.'),
-            style: TextButton.styleFrom(foregroundColor: _rouge),
-            child: Text('Refuser', semanticsLabel: 'Refuser ${d.nom}'),
-          ),
-          FilledButton(
-            onPressed: _occupe || t.membres.length >= t.nbMembres
-                ? null
-                : () => _agir(() => ClientService.instance.deciderMembre(tontineId: t.id, uid: d.uid, accepter: true), succes: '${d.nom} fait partie de la tontine.'),
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 18), textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-            child: Text('Accepter', semanticsLabel: 'Accepter ${d.nom}'),
-          ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(d.nom, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+          Text(d.telephone, style: TextStyle(fontSize: 11, color: _doux)),
+          vGap(AppSpace.s),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _occupe ? null : () => _agir(() => ClientService.instance.deciderMembre(tontineId: t.id, uid: d.uid, accepter: false), succes: 'Demande de ${d.nom} refusée.'),
+                style: OutlinedButton.styleFrom(foregroundColor: _rouge, minimumSize: const Size(0, 42), side: BorderSide(color: _rouge.withValues(alpha: .4))),
+                child: Text('Refuser', semanticsLabel: 'Refuser ${d.nom}'),
+              ),
+            ),
+            const SizedBox(width: AppSpace.s),
+            Expanded(
+              child: FilledButton(
+                onPressed: _occupe || t.membres.length >= t.nbMembres
+                    ? null
+                    : () => _agir(() => ClientService.instance.deciderMembre(tontineId: t.id, uid: d.uid, accepter: true), succes: '${d.nom} fait partie de la tontine.'),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 42), textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                child: Text('Accepter', semanticsLabel: 'Accepter ${d.nom}'),
+              ),
+            ),
+          ]),
         ]),
       );
 
@@ -731,7 +736,7 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
                 decoration: m.exclu ? TextDecoration.lineThrough : null,
               )),
         ),
-        if (etat.isNotEmpty) appPill(etat, color: couleur),
+        if (etat.isNotEmpty) ...[const SizedBox(width: AppSpace.s), Flexible(child: appPill(etat, color: couleur))],
       ]),
     );
   }
@@ -779,7 +784,8 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
                   Text(jourLisible(x.date), style: TextStyle(fontSize: 12, color: _doux)),
                 ]),
               ),
-              appPill(etat, color: couleur),
+              const SizedBox(width: AppSpace.s),
+              Flexible(child: appPill(etat, color: couleur)),
             ]),
           ),
         ),

@@ -88,7 +88,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final coffres = compteOuvert?.listeCoffres ?? const <CoffreClient>[];
 
     return Scaffold(
-      body: RefreshIndicator(
+      // Sous la barre d'état du téléphone : l'en-tête (avatar, cloche, menu) reste visible.
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
         onRefresh: argent.rafraichir,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -375,6 +378,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ],
         ),
+      ),
       ),
     );
   }
