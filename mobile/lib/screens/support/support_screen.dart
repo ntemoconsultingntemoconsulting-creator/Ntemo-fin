@@ -10,11 +10,13 @@ import '../../core/widgets/mouvement.dart';
 import '../../models/reclamation.dart';
 import '../../services/reclamations.dart';
 import '../../services/regles.dart';
+import '../../models/aide.dart';
+import 'centre_aide_screen.dart';
 import 'nouvelle_reclamation_screen.dart';
 import 'reclamation_screen.dart';
 
-/// Aide et support [SUP-01..05] : écrire au support NTÊMO, suivre ses réclamations et lire les
-/// réponses aux questions fréquentes.
+/// Aide et support [SUP-01..05] : écrire au support NTÊMO, suivre ses réclamations, et les articles
+/// les plus consultés du centre d'aide.
 class SupportScreen extends StatefulWidget {
   const SupportScreen({super.key});
   @override
@@ -24,23 +26,11 @@ class SupportScreen extends StatefulWidget {
 class _SupportScreenState extends State<SupportScreen> {
   late final Stream<List<Reclamation>> _reclamations = DepotReclamations.instance.mesReclamations();
   var _toutVoir = false;
-  final _recherche = TextEditingController();
-
-  @override
-  void dispose() {
-    _recherche.dispose();
-    super.dispose();
-  }
 
   void _nouvelle() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NouvelleReclamationScreen()));
 
   @override
   Widget build(BuildContext context) {
-    final terme = _recherche.text.trim().toLowerCase();
-    final faq = [
-      for (final q in questionsFrequentes)
-        if (terme.isEmpty || q.$1.toLowerCase().contains(terme) || q.$2.toLowerCase().contains(terme)) q,
-    ];
     return AppScrollPage(
       title: context.tr('Aide et support', 'Help and support'),
       children: [
@@ -74,31 +64,26 @@ class _SupportScreenState extends State<SupportScreen> {
             ]);
           },
         ),
-        sectionTitle('Questions fréquentes'),
-        TextField(
-          controller: _recherche,
-          onChanged: (_) => setState(() {}),
-          textInputAction: TextInputAction.search,
-          decoration: appInputDecoration('Rechercher une question').copyWith(
-            prefixIcon: const Icon(AppIcones.recherche, size: 20),
-            suffixIcon: terme.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: 'Effacer',
-                    icon: const Icon(AppIcones.fermer, size: 18),
-                    onPressed: () => setState(_recherche.clear),
-                  ),
-          ),
+        sectionTitle(
+          'Centre d’aide',
+          action: 'Tout voir',
+          onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CentreAideScreen())),
         ),
+        GroupeAide(lignes: [
+          for (final (t, a) in articlesFrequents)
+            LigneArticle(
+              article: a,
+              theme: t,
+              avecTheme: true,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArticleAideScreen(article: a, theme: t))),
+            ),
+        ]),
         vGap(AppSpace.m),
-        if (faq.isEmpty)
-          appCard(EmptyState(
-            icon: AppIcones.conseil,
-            title: 'Aucune question trouvée',
-            message: 'Écrivez-nous : le support vous répondra dans l’application.',
-          ))
-        else
-          _Groupe(lignes: [for (final q in faq) _Question(question: q.$1, reponse: q.$2)]),
+        appButtonContour(
+          'Parcourir le centre d’aide',
+          icone: AppIcones.recherche,
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CentreAideScreen())),
+        ),
         vGap(AppSpace.l),
         const NoteInfo(
           icone: AppIcones.cadenas,
@@ -210,93 +195,3 @@ class _Groupe extends StatelessWidget {
     );
   }
 }
-
-/// Question fréquente dépliable.
-class _Question extends StatefulWidget {
-  final String question;
-  final String reponse;
-  const _Question({required this.question, required this.reponse});
-  @override
-  State<_Question> createState() => _QuestionState();
-}
-
-class _QuestionState extends State<_Question> {
-  var _ouverte = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).colorScheme;
-    final question = widget.question;
-    final reponse = widget.reponse;
-    return Theme(
-      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-      child: ExpansionTile(
-        onExpansionChanged: (v) => setState(() => _ouverte = v),
-        trailing: AnimatedRotation(
-          turns: _ouverte ? .5 : 0,
-          duration: Mouvement.court,
-          child: Icon(AppIcones.deplier, size: 18, color: _ouverte ? palette.primary : palette.onSurfaceVariant),
-        ),
-        tilePadding: const EdgeInsets.symmetric(horizontal: AppSpace.l),
-        childrenPadding: const EdgeInsets.fromLTRB(AppSpace.l, 0, AppSpace.l, AppSpace.l),
-        expandedCrossAxisAlignment: CrossAxisAlignment.start,
-        title: Text(question, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: palette.onSurface)),
-        children: [
-          AnimatedSize(
-            duration: Mouvement.moyen,
-            child: Text(reponse, style: TextStyle(fontSize: 13.5, height: 1.45, color: palette.onSurfaceVariant)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Réponses tirées des règles de l'application (à tenir à jour avec elles).
-const questionsFrequentes = <(String, String)>[
-  (
-    'Mon dépôt ou mon retrait n’apparaît pas',
-    'Ouvrez « Historique des opérations » : une opération en cours se met à jour toute seule. '
-        'Si l’opérateur refuse un retrait, le montant réservé est restitué sur votre épargne. '
-        'Le problème continue ? Touchez l’opération, puis « Signaler un problème ».',
-  ),
-  (
-    'J’ai oublié mon code PIN',
-    'Sur l’écran du code, touchez « Code PIN oublié ? ». Confirmez votre identité (date de naissance et, si votre '
-        'identité est vérifiée, numéro de votre pièce), puis choisissez un nouveau code.',
-  ),
-  (
-    'Mon compte est bloqué',
-    'Après 5 codes PIN erronés, le compte est bloqué pour protéger votre argent. Reconnectez-vous, confirmez votre '
-        'identité et choisissez un nouveau code. Après 5 erreurs d’identité, seule votre agence peut débloquer le compte.',
-  ),
-  (
-    'Pourquoi vérifier mon identité ?',
-    'C’est votre établissement qui ouvre votre compte d’épargne : il vérifie votre pièce et votre selfie. '
-        'Vos photos lui sont transmises à lui seul. Ensuite, vous pouvez déposer, retirer et épargner.',
-  ),
-  (
-    'Qui détient mon argent ?',
-    'L’établissement de microfinance agréé que vous avez choisi. NTÊMO Fin est l’application qui vous relie à lui.',
-  ),
-  (
-    'Puis-je retirer l’argent d’un coffre bloqué ?',
-    'Oui, par un déblocage anticipé. Le délai et les frais sont fixés par votre établissement et annoncés avant que '
-        'vous confirmiez. Pendant le délai, vous pouvez annuler gratuitement.',
-  ),
-  (
-    'Comment fonctionne une tontine ?',
-    'Chaque membre verse une garantie, puis cotise à chaque tour. La cagnotte part toute seule vers le bénéficiaire du '
-        'tour. La garantie est rendue en fin de cycle, moins les éventuelles pénalités de retard.',
-  ),
-  (
-    'Un appareil inconnu est connecté à mon compte',
-    'Ouvrez « Sécurité du compte », touchez « Déconnecter » à côté de cet appareil, puis changez votre code PIN. '
-        'Vous pouvez aussi nous écrire (sujet « Sécurité ou fraude »).',
-  ),
-  (
-    'Combien de temps pour traiter ma réclamation ?',
-    'Notre objectif est de traiter chaque réclamation en $delaiCibleHeures heures. Vous êtes prévenu à chaque réponse, '
-        'et vous pouvez répondre au support depuis la réclamation.',
-  ),
-];

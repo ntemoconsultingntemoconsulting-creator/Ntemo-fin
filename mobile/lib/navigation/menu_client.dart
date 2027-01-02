@@ -13,6 +13,7 @@ import '../screens/notifications/notifications_screen.dart';
 import '../screens/profil/preferences_screen.dart';
 import '../screens/savings/save_screen.dart';
 import '../screens/security/security_screen.dart';
+import '../screens/support/centre_aide_screen.dart';
 import '../screens/support/support_screen.dart';
 import '../screens/tontines/nouvelle_tontine_screen.dart';
 import '../screens/tontines/rejoindre_tontine_screen.dart';
@@ -117,6 +118,7 @@ class _MenuClientState extends State<MenuClient> {
         page(AppIcones.identite, context.tr('Vérification d’identité', 'Identity verification'), const IdentityScreen()),
         page(AppIcones.securite, context.tr('Sécurité du compte', 'Account security'), const SecurityScreen()),
         page(AppIcones.conseil, context.tr('Aide et support', 'Help and support'), const SupportScreen()),
+        page(AppIcones.recherche, context.tr('Centre d’aide', 'Help centre'), const CentreAideScreen()),
       ]),
       if (PreferencesPortee.maybeOf(context) != null)
         _Module('preferences', sombre ? AppIcones.soleil : AppIcones.lune, const [Color(0xFF9670F0), Color(0xFF4A2399)],

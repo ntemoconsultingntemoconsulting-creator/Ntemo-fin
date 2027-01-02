@@ -104,7 +104,7 @@ void main() {
     expect(nomStockage('Reçu opérateur (1).jpg', 2), '2-Recu_operateur_1_.jpg');
   });
 
-  testWidgets('aide et support : accueil, questions fréquentes filtrées, aucune réclamation', (tester) async {
+  testWidgets('aide et support : accueil, articles fréquents du centre d’aide, aucune réclamation', (tester) async {
     await tester.binding.setSurfaceSize(const Size(420, 2600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(_app(const SupportScreen()));
@@ -113,18 +113,10 @@ void main() {
     expect(find.text('Nouvelle réclamation'), findsOneWidget);
     expect(find.textContaining('Mes réclamations'), findsNothing);
     expect(find.text('J’ai oublié mon code PIN'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField), 'coffre');
+    await tester.tap(find.text('J’ai oublié mon code PIN'));
     await tester.pumpAndSettle();
-    expect(find.text('Puis-je retirer l’argent d’un coffre bloqué ?'), findsOneWidget);
-    expect(find.text('J’ai oublié mon code PIN'), findsNothing);
-    await tester.tap(find.text('Puis-je retirer l’argent d’un coffre bloqué ?'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('déblocage anticipé'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField), 'zzz');
-    await tester.pumpAndSettle();
-    expect(find.text('Aucune question trouvée'), findsOneWidget);
+    expect(find.textContaining('Code PIN oublié ?'), findsOneWidget);
+    expect(find.text('Écrire au support'), findsOneWidget);
   });
 
   testWidgets('mes réclamations : état dans les mots du client, puis le fil et une réponse', (tester) async {

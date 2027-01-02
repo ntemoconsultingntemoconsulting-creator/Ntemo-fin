@@ -18,6 +18,7 @@ import '../argent/historique_screen.dart';
 import '../argent/releves_screen.dart';
 import '../identity/identity_screen.dart';
 import '../security/security_screen.dart';
+import '../support/centre_aide_screen.dart';
 import '../support/support_screen.dart';
 import '../../core/app_icones.dart';
 
@@ -127,8 +128,15 @@ class ProfilScreen extends StatelessWidget {
             icone: AppIcones.conseil,
             couleur: const Color(0xFF0E8A6A),
             titre: context.tr('Aide et support', 'Help and support'),
-            detail: context.tr('Réclamations et questions fréquentes', 'Requests and frequently asked questions'),
+            detail: context.tr('Écrire au support, suivre vos réclamations', 'Write to support, follow your requests'),
             onTap: () => _ouvrir(context, const SupportScreen()),
+          ),
+          LigneMenu(
+            icone: AppIcones.recherche,
+            couleur: AppColors.blue,
+            titre: context.tr('Centre d’aide', 'Help centre'),
+            detail: context.tr('Réponses pas à pas, par thème', 'Step-by-step answers, by topic'),
+            onTap: () => _ouvrir(context, const CentreAideScreen()),
           ),
         ])),
         bloc(sectionTitle(context.tr('À propos', 'About'))),

@@ -13,6 +13,7 @@ import '../collectes/collecte_detail_screen.dart';
 import '../collectes/collectes_screen.dart';
 import '../security/security_screen.dart';
 import '../support/reclamation_screen.dart';
+import '../vaults/coffre_screen.dart';
 import '../tontines/invitation_tontine_screen.dart';
 import '../tontines/tontine_detail_screen.dart';
 import '../tontines/tontine_screen.dart';
@@ -25,6 +26,10 @@ const _orange = Color(0xFFB54708);
 Future<void> ouvrirLien(NavigatorState nav, LienNotification lien, TontinesSuivi? suivi) async {
   if (lien.ecran == 'SECURITE') {
     await nav.push(MaterialPageRoute(builder: (_) => const SecurityScreen()));
+    return;
+  }
+  if (lien.ecran == 'COFFRE') {
+    await nav.push(MaterialPageRoute(builder: (_) => CoffreScreen(coffreId: lien.id)));
     return;
   }
   if (lien.ecran == 'RECLAMATION') {
@@ -91,6 +96,9 @@ Future<void> ouvrirLien(NavigatorState nav, LienNotification lien, TontinesSuivi
       'RECLAMATION_ATTENTE_CLIENT' => (AppIcones.attention, _orange),
       'RECLAMATION_RESOLUE' => (AppIcones.succesPlein, AppColors.green),
       'RECLAMATION_REJETEE' => (AppIcones.annule, AppColors.rouge),
+      'COFFRE_VERSEMENT_EFFECTUE' => (AppIcones.automatique, AppColors.green),
+      'COFFRE_VERSEMENT_ECHEC' => (AppIcones.attention, _orange),
+      'COFFRE_VERSEMENT_SUSPENDU' => (AppIcones.annule, AppColors.rouge),
       _ => (AppIcones.cloche, AppColors.blue),
     };
 
@@ -113,6 +121,7 @@ String quandLisible(DateTime? d, [DateTime? maintenant]) {
 enum FamilleNotification {
   tontine('Tontines'),
   collecte('Collectes'),
+  coffre('Coffres'),
   securite('Sécurité'),
   support('Support'),
   autre('Autres');
@@ -125,6 +134,7 @@ FamilleNotification familleNotification(String type) {
   if (type.startsWith('SECURITE')) return FamilleNotification.securite;
   if (type.startsWith('COLLECTE')) return FamilleNotification.collecte;
   if (type.startsWith('RECLAMATION')) return FamilleNotification.support;
+  if (type.startsWith('COFFRE')) return FamilleNotification.coffre;
   if (type.startsWith('TONTINE') || type.startsWith('COTISATION') || type.startsWith('CAGNOTTE') || type.startsWith('GARANTIE')) {
     return FamilleNotification.tontine;
   }

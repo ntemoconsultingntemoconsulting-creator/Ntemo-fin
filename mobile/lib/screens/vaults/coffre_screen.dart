@@ -10,6 +10,7 @@ import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import 'coffre_carte.dart';
 import 'montant_coffre_screen.dart';
+import 'versement_programme_screen.dart';
 import '../../core/app_icones.dart';
 
 /// Un coffre : montant, objectif, blocage, déblocage en cours ; ajouter, retirer, clôturer.
@@ -173,6 +174,17 @@ class _CoffreScreenState extends State<CoffreScreen> {
             ]),
           ),
         ],
+        sectionTitle('Versement programmé'),
+        _Versement(
+          coffre: k,
+          occupe: _occupe,
+          onProgrammer: () => _ouvrir(VersementProgrammeScreen(coffreId: k.id)),
+          onArreter: () async {
+            if (await _confirmer('Arrêter le versement programmé ?', 'Plus rien ne partira automatiquement vers ce coffre. L’argent déjà versé y reste.', 'Arrêter')) {
+              await _agir(() => ClientService.instance.arreterVersement(k.id));
+            }
+          },
+        ),
         sectionTitle(context.tr('Détails', "Details")),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: AppSpace.xs),
@@ -215,6 +227,109 @@ class _CoffreScreenState extends State<CoffreScreen> {
       _ => 'Disponible dans $ecart jours',
     };
   }
+}
+
+/// Versement programmé de l'épargne vers le coffre [COF-02] : proposé, actif, ou suspendu.
+class _Versement extends StatelessWidget {
+  final CoffreClient coffre;
+  final bool occupe;
+  final VoidCallback onProgrammer;
+  final VoidCallback onArreter;
+  const _Versement({required this.coffre, required this.occupe, required this.onProgrammer, required this.onArreter});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    final v = coffre.versement;
+    if (v == null) {
+      return Container(
+        padding: const EdgeInsets.all(AppSpace.l),
+        decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _Pastille(icone: AppIcones.automatique, couleur: palette.primary),
+            const SizedBox(width: AppSpace.m),
+            Expanded(
+              child: Text(
+                'Épargnez sans y penser : une somme passe chaque semaine ou chaque mois de votre épargne à ce coffre.',
+                style: TextStyle(fontSize: 13, color: palette.onSurface, height: 1.4),
+              ),
+            ),
+          ]),
+          vGap(AppSpace.m),
+          appButtonContour('Programmer un versement', icone: AppIcones.ajouter, onPressed: occupe ? null : onProgrammer),
+        ]),
+      );
+    }
+    final suspendu = !v.actif;
+    final couleur = suspendu ? const Color(0xFFE0782B) : vertReussite;
+    final etat = suspendu
+        ? 'Suspendu après ${v.echecsConsecutifs} échecs de suite : votre épargne ne suffisait pas ou votre compte ne le permettait pas.'
+        : v.prochaineDate == null
+            ? null
+            : 'Prochain versement le ${jourLisible(v.prochaineDate!)}.';
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.l),
+      decoration: BoxDecoration(
+        color: couleur.withValues(alpha: .07),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: couleur.withValues(alpha: .22)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _Pastille(icone: suspendu ? AppIcones.attention : AppIcones.automatique, couleur: couleur),
+          const SizedBox(width: AppSpace.m),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${fcfa(v.montant)} · ${v.rythme.toLowerCase()}', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: palette.onSurface)),
+              vGap(2),
+              appPill(suspendu ? 'Suspendu' : 'Actif', color: couleur),
+            ]),
+          ),
+        ]),
+        if (etat != null) ...[
+          vGap(AppSpace.m),
+          Text(etat, style: TextStyle(fontSize: 12.5, color: palette.onSurfaceVariant, height: 1.4)),
+        ],
+        if (!suspendu && v.dernierEchec) ...[
+          vGap(6),
+          Text(
+            v.dernierResultat == 'SOLDE_INSUFFISANT'
+                ? 'Le dernier versement n’a pas eu lieu : votre épargne ne suffisait pas.'
+                : 'Le dernier versement n’a pas eu lieu : votre compte ne le permettait pas.',
+            style: const TextStyle(fontSize: 12.5, color: Color(0xFFB4561A), fontWeight: FontWeight.w600, height: 1.4),
+          ),
+        ],
+        vGap(AppSpace.s),
+        Wrap(spacing: 4, children: [
+          TextButton.icon(
+            onPressed: occupe ? null : onProgrammer,
+            icon: Icon(suspendu ? AppIcones.actualiser : AppIcones.modifier, size: 18),
+            label: Text(suspendu ? 'Réactiver' : 'Modifier'),
+          ),
+          TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: palette.error),
+            onPressed: occupe ? null : onArreter,
+            icon: const Icon(AppIcones.fermer, size: 18),
+            label: const Text('Arrêter'),
+          ),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _Pastille extends StatelessWidget {
+  final IconData icone;
+  final Color couleur;
+  const _Pastille({required this.icone, required this.couleur});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, shape: BoxShape.circle),
+        child: Icon(icone, color: couleur, size: 20),
+      );
 }
 
 /// Encart teinté : pastille ronde et texte (coffre créé, conseil d'épargne).

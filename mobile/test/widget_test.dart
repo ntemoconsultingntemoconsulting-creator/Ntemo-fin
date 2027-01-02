@@ -596,7 +596,7 @@ void main() {
     expect(tester.getSemantics(carte).flagsCollection.isButton, isTrue);
     tester.semantics.tap(find.semantics.byLabel(RegExp(r'^Coffre Maison')));
     await tester.pumpAndSettle();
-    expect(find.text('Détails'), findsOneWidget);
+    expect(find.text('Versement programmé'), findsOneWidget); // la page du coffre est ouverte
     semantique.dispose();
   });
 

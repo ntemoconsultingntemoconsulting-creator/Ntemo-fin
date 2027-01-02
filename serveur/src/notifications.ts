@@ -29,7 +29,8 @@ export type TypeNotification =
   | 'TONTINE_CAS_EMF_CREATEUR'
   | TypeCollecte
   | TypeSecurite
-  | TypeReclamation;
+  | TypeReclamation
+  | TypeCoffre;
 
 export type TypeCollecte =
   | 'COLLECTE_VALIDATEUR'
@@ -55,10 +56,12 @@ export type TypeReclamation =
   | 'RECLAMATION_RESOLUE'
   | 'RECLAMATION_REJETEE';
 
+export type TypeCoffre = 'COFFRE_VERSEMENT_EFFECTUE' | 'COFFRE_VERSEMENT_ECHEC' | 'COFFRE_VERSEMENT_SUSPENDU';
+
 /** Écran que l'application ouvre quand le client touche la notification. */
 export interface LienNotification {
-  ecran: 'TONTINE' | 'INVITATION' | 'COLLECTE' | 'SECURITE' | 'RECLAMATION';
-  /** Tontine, collecte ou réclamation ; vide pour l'écran Sécurité. */
+  ecran: 'TONTINE' | 'INVITATION' | 'COLLECTE' | 'SECURITE' | 'RECLAMATION' | 'COFFRE';
+  /** Tontine, collecte, réclamation ou coffre ; vide pour l'écran Sécurité. */
   id: string;
 }
 
@@ -83,7 +86,7 @@ export interface DonneesTontine {
 export const dateLisible = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
 /** Texte de chaque notification de tontine. */
-export type TypeTontine = Exclude<TypeNotification, TypeCollecte | TypeSecurite | TypeReclamation>;
+export type TypeTontine = Exclude<TypeNotification, TypeCollecte | TypeSecurite | TypeReclamation | TypeCoffre>;
 
 export function notificationTontine(type: TypeTontine, d: DonneesTontine): Notification {
   const t = `« ${d.tontine} »`;
@@ -234,6 +237,23 @@ export function notificationReclamation(type: TypeReclamation, d: { reclamationI
     }
   })();
   return { type, titre, corps, lien: { ecran: 'RECLAMATION', id: d.reclamationId } };
+}
+
+/** Versement programmé vers un coffre [COF-02] (sans montant). */
+export function notificationCoffre(type: TypeCoffre, d: { coffreId: string; coffre: string; soldeInsuffisant?: boolean }): Notification {
+  const c = `« ${d.coffre} »`;
+  const raison = d.soldeInsuffisant ? 'Votre épargne ne suffisait pas' : 'Votre compte ne permettait pas l’opération';
+  const [titre, corps] = ((): [string, string] => {
+    switch (type) {
+      case 'COFFRE_VERSEMENT_EFFECTUE':
+        return ['Versement programmé effectué', `Votre versement programmé est arrivé dans le coffre ${c}.`];
+      case 'COFFRE_VERSEMENT_ECHEC':
+        return ['Versement programmé non effectué', `${raison} pour le versement vers le coffre ${c}. Il sera retenté à la prochaine échéance.`];
+      case 'COFFRE_VERSEMENT_SUSPENDU':
+        return ['Versement programmé suspendu', `${raison} pour le versement vers le coffre ${c}, pour la troisième fois de suite : il est suspendu. Vous pouvez le réactiver depuis le coffre.`];
+    }
+  })();
+  return { type, titre, corps, lien: { ecran: 'COFFRE', id: d.coffreId } };
 }
 
 /**

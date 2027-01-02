@@ -2614,7 +2614,7 @@ Le client peut télécharger le relevé de son compte d'épargne, mois par mois,
 - Un PDF de 60 opérations a été relu page par page : 3 pages, tableau coupé proprement, pied de page numéroté.
 
 ### Mise en ligne
-1. **Déployer les deux nouvelles fonctions**. Pas de nouvelle règle, pas de nouvel index, pas de migration :
+1. **Déployer les deux nouvelles fonctions, depuis la racine du dépôt** (`Ntemo-fin`, où se trouve `firebase.json`). Pas de nouvelle règle, pas de nouvel index, pas de migration :
    `firebase deploy --only functions:clientRelevesDisponibles,functions:clientReleve --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com`
 2. Si le relevé doit être ouvert à tous pendant le pilote : cocher le droit pour l'offre Gratuit (voir plus haut).
 3. Installer la nouvelle application.
@@ -2622,6 +2622,99 @@ Le client peut télécharger le relevé de son compte d'épargne, mois par mois,
 ### Plus tard
 - Garder une copie de chaque relevé envoyé (table `releves_compte` du modèle de données, fichier dans Storage), pour pouvoir le redonner à l'identique.
 - Envoyer le relevé chaque mois, automatiquement (notification ou e-mail).
+
+---
+
+## Versements programmés vers un coffre et centre d'aide (02/01/2027)
+
+Le client peut faire partir, chaque semaine ou chaque mois, une somme de son épargne vers un coffre (COF-02). L'application a aussi un centre d'aide : des articles pas à pas, classés par thème, avec une recherche.
+
+### Versements programmés : ce que voit le client
+- **Sur la page d'un coffre**, une section « Versement programmé » :
+  - sans versement : « Programmer un versement » ;
+  - actif : le montant et le rythme (« 5 000 FCFA · le 5 de chaque mois »), la date du prochain versement, et un avertissement si le dernier n'a pas eu lieu ; boutons « Modifier » et « Arrêter » ;
+  - suspendu : la raison, et les boutons « Réactiver » et « Arrêter ».
+- **L'écran de programmation** a trois étapes :
+  1. le montant (100 FCFA au moins) ;
+  2. chaque semaine ou chaque mois ;
+  3. le jour : du lundi au dimanche, ou du 1 au 28 (le 28 au plus, pour que le versement ait lieu chaque mois, février compris).
+- **Avant de confirmer**, l'écran annonce la date du premier versement. Le client confirme avec son **code PIN** : c'est un accord pour débiter son épargne à chaque échéance, comme le prélèvement automatique des tontines.
+- **Arrêter** ne demande pas de code, puisque rien ne sort de l'épargne.
+- **Notifications**, sans montant, qui ouvrent le coffre quand on les touche :
+  - versement effectué ;
+  - versement non effectué (épargne insuffisante, ou compte qui ne le permettait pas) ;
+  - versement suspendu.
+  - Elles ont leur filtre « Coffres » dans la liste des notifications.
+
+### Versements programmés : les règles
+- **Quand le versement part** : le jour de l'échéance, à 02 h 00 (le signal de nuit qui lance déjà les tontines et les déblocages). Il part aussi quand le client ouvre l'application ce jour-là, si la nuit ne l'a pas encore fait.
+- **Jamais deux fois** : la référence du virement est fixée par le coffre et la date (`vprog-{coffre}-{date}`). Si la nuit et l'ouverture de l'application se croisent, un seul virement est écrit. L'échéance suivante n'est calculée qu'une fois.
+- **Un retard ne fait qu'un versement** : si plusieurs échéances sont passées (serveur arrêté, par exemple), un seul versement part, puis la date suivante est fixée après aujourd'hui.
+- **Épargne insuffisante, ou compte bloqué, suspendu ou gelé** : rien ne part, et le versement est retenté à l'échéance suivante. **Après trois échecs de suite, il est suspendu.** Le client le réactive depuis le coffre, avec son code PIN. Un versement réussi remet le compteur à zéro.
+- **Sans frais** : c'est la même opération que « Ajouter au coffre » (`ALIMENTATION_COFFRE`), écrite dans le registre.
+- **Un coffre clôturé** perd son versement programmé.
+- **Journal d'audit** :
+  - programmation, modification et arrêt par le client ;
+  - chaque versement et chaque échec, au nom du système.
+
+### Versements programmés : comment c'est fait
+- Les règles pures sont dans `serveur/src/versementsProgrammes.ts` : validation, calendrier, suite après un essai, et ce que voit l'application.
+- Les programmations sont gardées dans la collection Firestore `versements_programmes/{coffre}`. Seul le serveur la lit et l'écrit : aucune règle Firestore ne l'ouvre, la règle par défaut refuse tout.
+- Nouvelles fonctions :
+  - `clientProgrammerVersement` (code PIN) ;
+  - `clientArreterVersement` ;
+  - `coffresVersementsNuit` (signal de nuit).
+- Fonctions modifiées :
+  - `clientCompte` : exécute les versements dus avant de lire les soldes, et renvoie le versement de chaque coffre ;
+  - `clientCloturerCoffre` : supprime la programmation.
+- Les requêtes ne filtrent que sur un champ, donc **aucun index composé** n'est à créer.
+
+### Centre d'aide
+- **Où le trouver** :
+  - Profil > Aide, « Centre d'aide » ;
+  - le menu (Mon compte) ;
+  - la page « Aide et support », qui montre maintenant les quatre articles les plus demandés à la place de l'ancienne liste de questions.
+- **Sept thèmes, 24 articles** :
+
+  | Thème | Articles |
+  |---|---|
+  | Premiers pas | 3 |
+  | Dépôts et retraits | 4 |
+  | Coffres | 4 |
+  | Tontines | 4 |
+  | Collectes | 2 |
+  | Sécurité | 4 |
+  | Mon compte | 3 |
+
+- **Chaque article** a un résumé, des étapes numérotées et un encadré « Bon à savoir ». Le bouton « Écrire au support » ouvre une réclamation dont le sujet est déjà choisi.
+- **La recherche** porte sur tous les articles et ignore les accents : « bloque » trouve « bloqué ».
+- **Le contenu** décrit les règles de l'application telles qu'elles sont, reprises des écrans. Il n'indique aucune coordonnée ni aucune information légale.
+- Il est dans `mobile/lib/models/aide.dart` et doit être tenu à jour avec les règles.
+
+### Tests
+- Serveur : 4 nouveaux tests.
+  - Validation de la programmation (montant, fréquence, jour).
+  - Calendrier : hebdomadaire, mensuel, changement de mois et d'année, le 28.
+  - Un retard ne fait qu'un versement ; suspension après trois échecs ; un succès remet le compteur à zéro.
+  - Textes des notifications, sans montant.
+  - 174 tests passent.
+- Application : 7 nouveaux tests.
+  - Lecture du versement, rythme et échéances (même calcul que le serveur).
+  - Recherche sans accents.
+  - Coffre sans versement, avec un versement actif, avec un versement suspendu.
+  - Formulaire : fréquence, jour, première échéance, montant minimum ; modification.
+  - Centre d'aide : thèmes, article, recherche.
+  - 142 tests passent.
+- Aperçus relus ; aucun débordement à 320 et 360 px de large, avec le texte agrandi à 130 %.
+
+### Mise en ligne
+1. **Déployer les fonctions, depuis la racine du dépôt** (le dossier `Ntemo-fin`, où se trouve `firebase.json`, et non `serveur`). Aucune migration SQL, aucune nouvelle règle, aucun nouvel index. Les fonctions du relevé et des réclamations sont reprises dans la même commande, au cas où elles ne seraient pas encore en ligne :
+   `firebase deploy --only functions:clientProgrammerVersement,functions:clientArreterVersement,functions:coffresVersementsNuit,functions:clientCompte,functions:clientCreerCoffre,functions:clientCloturerCoffre,functions:clientRelevesDisponibles,functions:clientReleve,functions:onReclamationMessage --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com`
+2. Installer la nouvelle application.
+
+### Plus tard
+- Laisser le client choisir de ne verser « que jusqu'à l'objectif » du coffre.
+- Prévenir la veille d'un versement si l'épargne ne suffit pas.
 
 ---
 

@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Écran ouvert quand le client touche une notification.
 class LienNotification {
-  /// TONTINE, INVITATION, COLLECTE, SECURITE ou RECLAMATION.
+  /// TONTINE, INVITATION, COLLECTE, SECURITE, RECLAMATION ou COFFRE.
   final String ecran;
   final String id;
   const LienNotification({required this.ecran, required this.id});

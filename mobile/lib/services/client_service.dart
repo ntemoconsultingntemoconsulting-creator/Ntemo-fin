@@ -311,6 +311,18 @@ class ClientService {
 
   Future<void> cloturerCoffre(String coffreId) => _appeler('clientCloturerCoffre', {'coffre_id': coffreId});
 
+  /// Programme, modifie ou réactive le versement de l'épargne vers un coffre (code PIN exigé) [COF-02].
+  Future<void> programmerVersement({required String coffreId, required int montant, required bool hebdomadaire, required int jour, required PreuvePin preuve}) =>
+      _appeler('clientProgrammerVersement', {
+        'coffre_id': coffreId,
+        'montant': montant,
+        'frequence': hebdomadaire ? 'HEBDOMADAIRE' : 'MENSUEL',
+        'jour': jour,
+        ...preuve.donnees,
+      });
+
+  Future<void> arreterVersement(String coffreId) => _appeler('clientArreterVersement', {'coffre_id': coffreId});
+
   // ---------- Tontines ----------
 
   Future<TontinesClient> tontines() async => TontinesClient.depuis(await _appeler('clientTontines'));

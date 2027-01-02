@@ -135,6 +135,10 @@ import {
   type CoffreAvecDemande,
 } from './coffres.ts';
 import {
+  apresTentative, estDu, prochaineDate, ProgrammationInvalide, referenceVersement, validerProgrammation, vueVersement,
+  type ResultatVersement, type VersementProgramme,
+} from './versementsProgrammes.ts';
+import {
   coffreLibre,
   dateBrazzaville,
   ErreurCoffre,
@@ -164,7 +168,7 @@ import {
 } from './securiteClient.ts';
 import { mouvementTontine, paiementsTontine, type PaiementTontine } from './tontines.ts';
 import {
-  cleNotification, notificationCollecte, notificationReclamation, notificationSecurite, notificationTontine, nouveauxInvites, rappelsCotisation,
+  cleNotification, notificationCoffre, notificationCollecte, notificationReclamation, notificationSecurite, notificationTontine, nouveauxInvites, rappelsCotisation,
   typeNotificationReclamation, type Notification, type TypeCollecte, type TypeSecurite, type TypeTontine,
 } from './notifications.ts';
 import { retirerCollecteVersEpargne, soldeCollecte } from './collectes.ts';
@@ -1435,6 +1439,8 @@ export const clientCompte = appel(async (req) => {
   const maintenant = new Date();
   // Déblocages anticipés dont le délai est écoulé : exécutés avant de lire les soldes.
   await executerDeblocagesEchus(pool, { maintenant, emfId: a.emfId, uid: a.c.uid });
+  // Versements programmés arrivés à échéance (s'ils ne sont pas déjà partis cette nuit) [COF-02].
+  const versements = await executerVersementsDus(a.c.uid);
   const [listeCoffres, conditionsCoffres] = await Promise.all([coffresDuClient(pool, a.emfId, a.c.uid), conditionsCoffresClient(a.emfId)]);
   const compteAJour = await lireCompte(pool, a.compte.id);
   const coffres = await pool.query<{ total: string }>(
@@ -1453,7 +1459,7 @@ export const clientCompte = appel(async (req) => {
     ouvert: true,
     solde: Number(compteAJour.solde),
     coffres: Number(coffres.rows[0].total),
-    liste_coffres: listeCoffres.map((k) => coffrePourClient(k, dateBrazzaville(maintenant))),
+    liste_coffres: listeCoffres.map((k) => coffrePourClient(k, dateBrazzaville(maintenant), versements.get(k.id) ?? null)),
     conditions_coffres: conditionsCoffres,
     operations: lignes.map((l) => ({
       id: l.id,
@@ -1705,7 +1711,7 @@ async function conditionsCoffresClient(emfId: string) {
   return { ...parametresDeblocage(emf.data()?.parametres), limite: limiteCoffres(offre.docs[0]?.data().droits) };
 }
 
-function coffrePourClient(k: CoffreAvecDemande, aujourdhui: string) {
+function coffrePourClient(k: CoffreAvecDemande, aujourdhui: string, versement: VersementProgramme | null = null) {
   return {
     id: k.id,
     nom: k.nom,
@@ -1719,6 +1725,7 @@ function coffrePourClient(k: CoffreAvecDemande, aujourdhui: string) {
     demande: k.demande
       ? { montant: k.demande.montant, frais: k.demande.frais, net: k.demande.montant - k.demande.frais, disponible_le: k.demande.disponible_le.toISOString() }
       : null,
+    versement: vueVersement(versement),
   };
 }
 
@@ -1810,9 +1817,142 @@ export const clientCloturerCoffre = appel(async (req) => {
   const a = await lireClientActif(req);
   exigerCompteUtilisable(a);
   await cloturerCoffre(await registre(), { emfId: a.emfId, uid: a.c.uid, coffreId });
+  // Un coffre clôturé ne reçoit plus de versement programmé.
+  await versementRef(coffreId).delete();
   await journalArgent(a, 'CLIENT_COFFRE_CLOTURE', coffreId, null, 'COFFRE');
   return { statut: 'CLOTURE' };
 });
+
+// ---------------------------------------------------------------- Versements programmés vers un coffre [COF-02]
+// versements_programmes/{coffreId} : lisible par le serveur seulement (règle par défaut). Le client
+// l'active avec son code PIN, comme un ordre de virement permanent de son épargne vers son coffre.
+
+type VersementEnBase = VersementProgramme & { compte_epargne_id: string; coffre_nom: string };
+
+const versementRef = (coffreId: string) => getFirestore().doc(`versements_programmes/${coffreId}`);
+
+/** Programme (ou modifie, ou réactive) le versement d'un coffre. */
+export const clientProgrammerVersement = appel(async (req) => {
+  const coffreId = exigerCoffreId(req.data?.coffre_id);
+  let p;
+  try {
+    p = validerProgrammation(req.data ?? {});
+  } catch (e) {
+    if (e instanceof ProgrammationInvalide) throw new HttpsError('invalid-argument', e.message);
+    throw e;
+  }
+  const a = await lireClientActif(req);
+  const compte = exigerCompteUtilisable(a);
+  const k = (await coffresDuClient(await registre(), a.emfId, a.c.uid)).find((x) => x.id === coffreId && x.statut === 'ACTIF');
+  if (!k) throw new HttpsError('not-found', 'Ce coffre est introuvable.');
+  await exigerPin(a, req.data);
+  const v: VersementEnBase = {
+    ...p,
+    emf_id: a.emfId,
+    uid: a.c.uid,
+    coffre_id: coffreId,
+    compte_epargne_id: compte.id,
+    coffre_nom: k.nom,
+    actif: true,
+    prochaine_date: prochaineDate(p, aujourdhuiBrazzaville()),
+    derniere_date: null,
+    dernier_resultat: null,
+    echecs_consecutifs: 0,
+    suspendu_motif: null,
+  };
+  const avant = (await versementRef(coffreId).get()).data() as VersementEnBase | undefined;
+  await versementRef(coffreId).set({ ...v, derniere_date: avant?.derniere_date ?? null, maj_le: FieldValue.serverTimestamp() });
+  await journalArgent(a, 'CLIENT_COFFRE_VERSEMENT_PROGRAMME', coffreId, p, 'COFFRE');
+  return vueVersement(v);
+});
+
+/** Arrête le versement programmé d'un coffre (sans code PIN : rien ne sort de l'épargne). */
+export const clientArreterVersement = appel(async (req) => {
+  const coffreId = exigerCoffreId(req.data?.coffre_id);
+  const a = await lireClientActif(req);
+  const ref = versementRef(coffreId);
+  const v = (await ref.get()).data() as VersementEnBase | undefined;
+  if (!v || v.uid !== a.c.uid) return { arrete: true };
+  await ref.delete();
+  await journalArgent(a, 'CLIENT_COFFRE_VERSEMENT_ARRETE', coffreId, null, 'COFFRE');
+  return { arrete: true };
+});
+
+/** Un versement arrivé à échéance : le virement (idempotent par sa référence), puis la date suivante. */
+async function executerVersement(id: string, v: VersementEnBase, aujourdhui: string): Promise<VersementEnBase> {
+  const date = v.prochaine_date;
+  let resultat: ResultatVersement;
+  let operationId: string | null = null;
+  const fiche = (await getFirestore().doc(`utilisateurs/${v.uid}`).get()).data();
+  if (!fiche || ['BLOQUE', 'SUSPENDU', 'CLOTURE'].includes(fiche.statut) || Number(fiche.niveau_kyc ?? 0) < 2) {
+    resultat = 'COMPTE_INDISPONIBLE';
+  } else {
+    try {
+      const r = await alimenterCoffreClient(await registre(), {
+        reference: referenceVersement(v.coffre_id, date),
+        emfId: v.emf_id,
+        uid: v.uid,
+        compteEpargneId: v.compte_epargne_id,
+        coffreId: v.coffre_id,
+        montant: v.montant,
+      });
+      resultat = 'EFFECTUE';
+      operationId = r.operation.id;
+    } catch (e) {
+      if (!(e instanceof ErreurRegistre)) throw e;
+      resultat = e.code === 'SOLDE_INSUFFISANT' ? 'SOLDE_INSUFFISANT' : 'COMPTE_INDISPONIBLE';
+    }
+  }
+  const ref = versementRef(id);
+  // Une seule suite par échéance, même si la nuit et l'ouverture de l'application se croisent.
+  const apres = await getFirestore().runTransaction(async (tx) => {
+    const x = (await tx.get(ref)).data() as VersementEnBase | undefined;
+    if (!x || !x.actif || x.prochaine_date !== date) return null;
+    const maj = apresTentative(x, resultat, aujourdhui);
+    tx.update(ref, { ...maj, maj_le: FieldValue.serverTimestamp() });
+    return { ...x, ...maj };
+  });
+  if (!apres) return ((await ref.get()).data() as VersementEnBase | undefined) ?? v;
+  const donnees = { coffreId: v.coffre_id, coffre: v.coffre_nom, soldeInsuffisant: resultat === 'SOLDE_INSUFFISANT' };
+  const type = resultat === 'EFFECTUE' ? 'COFFRE_VERSEMENT_EFFECTUE' : apres.actif ? 'COFFRE_VERSEMENT_ECHEC' : 'COFFRE_VERSEMENT_SUSPENDU';
+  await notifier(v.uid, notificationCoffre(type, donnees), `${type}-${v.coffre_id}-${date}`);
+  await getFirestore().collection('journal_audit').add({
+    horodatage: FieldValue.serverTimestamp(),
+    acteur_type: 'SYSTEME',
+    acteur_id: 'versement-programme',
+    action: resultat === 'EFFECTUE' ? 'COFFRE_VERSEMENT_EFFECTUE' : 'COFFRE_VERSEMENT_ECHEC',
+    objet_type: resultat === 'EFFECTUE' ? 'OPERATION' : 'COFFRE',
+    objet_id: operationId ?? v.coffre_id,
+    valeur_avant: null,
+    valeur_apres: { coffre_id: v.coffre_id, montant: v.montant, echeance: date, resultat, suspendu: !apres.actif },
+    emf_id: v.emf_id,
+  });
+  return apres;
+}
+
+/**
+ * Exécute les versements arrivés à échéance : ceux d'un client (à l'ouverture de l'application) ou
+ * tous (la nuit). Renvoie les versements du client, par coffre, tels qu'ils sont après exécution.
+ */
+async function executerVersementsDus(uid?: string): Promise<Map<string, VersementEnBase>> {
+  const aujourdhui = aujourdhuiBrazzaville();
+  const col = getFirestore().collection('versements_programmes');
+  // Un seul critère par requête : pas d'index composé à créer.
+  const snap = await (uid ? col.where('uid', '==', uid) : col.where('prochaine_date', '<=', aujourdhui)).get();
+  const resultat = new Map<string, VersementEnBase>();
+  for (const d of snap.docs) {
+    let v = d.data() as VersementEnBase;
+    if (estDu(v, aujourdhui)) {
+      try {
+        v = await executerVersement(d.id, v, aujourdhui);
+      } catch (e) {
+        console.error('Versement programmé non exécuté', d.id, e);
+      }
+    }
+    resultat.set(v.coffre_id, v);
+  }
+  return resultat;
+}
 
 // ---------------------------------------------------------------- Sécurité du compte client
 // [SEC-01..06, CPT-03, SFD-09] Après sa première connexion, le client choisit un code PIN (4 ou 6 chiffres).
@@ -3687,6 +3827,13 @@ export const coffresDeblocagesNuit = onMessagePublished(SUJET_LBC_NUIT, async ()
   if (!registreConfigure()) return;
   const n = await executerDeblocagesEchus(await registre(), { maintenant: new Date() });
   if (n) console.log(`Déblocages de coffres exécutés : ${n}`);
+});
+
+/** Versements programmés vers les coffres, chaque nuit [COF-02]. */
+export const coffresVersementsNuit = onMessagePublished(SUJET_LBC_NUIT, async () => {
+  if (!registreConfigure()) return;
+  const v = await executerVersementsDus();
+  console.log(`Versements programmés examinés : ${v.size}`);
 });
 
 // ---------------------------------------------------------------- Guichet de l'EMF [EMF-02, CPT-04, KYC-07]

@@ -172,6 +172,8 @@ class CoffreClient {
   final bool libre;
   final int solde;
   final DemandeDeblocage? demande;
+  /// Versement programmé depuis l'épargne [COF-02] ; null s'il n'y en a pas.
+  final VersementProgramme? versement;
 
   const CoffreClient({
     required this.id,
@@ -183,6 +185,7 @@ class CoffreClient {
     this.libre = true,
     this.solde = 0,
     this.demande,
+    this.versement,
   });
 
   factory CoffreClient.depuis(Map<String, dynamic> x) => CoffreClient(
@@ -195,6 +198,7 @@ class CoffreClient {
         libre: x['libre'] != false,
         solde: (x['solde'] as num?)?.toInt() ?? 0,
         demande: x['demande'] == null ? null : DemandeDeblocage.depuis(Map<String, dynamic>.from(x['demande'] as Map)),
+        versement: x['versement'] == null ? null : VersementProgramme.depuis(Map<String, dynamic>.from(x['versement'] as Map)),
       );
 
   /// Progression vers l'objectif, entre 0 et 1 ; null sans objectif.
@@ -202,6 +206,70 @@ class CoffreClient {
   bool get objectifAtteint => objectif != null && solde >= objectif!;
   /// Bloqué et avant sa date : un retrait est un déblocage anticipé, avec délai et frais.
   bool get retraitAnticipe => !libre;
+}
+
+/// Jours de la semaine, du lundi (1) au dimanche (7).
+const joursSemaine = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+
+/// Jour du mois le plus tardif : il existe tous les mois, février compris (comme sur le serveur).
+const jourMoisMax = 28;
+
+/// Versement programmé de l'épargne vers un coffre [COF-02].
+class VersementProgramme {
+  final int montant;
+  final bool hebdomadaire;
+  /// Chaque semaine : 1 = lundi … 7 = dimanche. Chaque mois : 1 … 28.
+  final int jour;
+  final bool actif;
+  final DateTime? prochaineDate;
+  final DateTime? derniereDate;
+  /// EFFECTUE, SOLDE_INSUFFISANT ou COMPTE_INDISPONIBLE.
+  final String? dernierResultat;
+  final int echecsConsecutifs;
+  /// Arrêté après plusieurs échecs de suite : le client peut le réactiver.
+  final bool suspendu;
+
+  const VersementProgramme({
+    required this.montant,
+    required this.hebdomadaire,
+    required this.jour,
+    this.actif = true,
+    this.prochaineDate,
+    this.derniereDate,
+    this.dernierResultat,
+    this.echecsConsecutifs = 0,
+    this.suspendu = false,
+  });
+
+  factory VersementProgramme.depuis(Map<String, dynamic> x) => VersementProgramme(
+        montant: (x['montant'] as num?)?.toInt() ?? 0,
+        hebdomadaire: x['frequence'] == 'HEBDOMADAIRE',
+        jour: (x['jour'] as num?)?.toInt() ?? 1,
+        actif: x['actif'] == true,
+        prochaineDate: DateTime.tryParse(x['prochaine_date'] as String? ?? ''),
+        derniereDate: DateTime.tryParse(x['derniere_date'] as String? ?? ''),
+        dernierResultat: x['dernier_resultat'] as String?,
+        echecsConsecutifs: (x['echecs_consecutifs'] as num?)?.toInt() ?? 0,
+        suspendu: x['suspendu'] == true,
+      );
+
+  /// « Chaque lundi », « Le 5 de chaque mois ».
+  String get rythme => rythmeVersement(hebdomadaire, jour);
+  bool get dernierEchec => dernierResultat != null && dernierResultat != 'EFFECTUE';
+}
+
+String rythmeVersement(bool hebdomadaire, int jour) =>
+    hebdomadaire ? 'Chaque ${joursSemaine[jour - 1].toLowerCase()}' : (jour == 1 ? 'Le 1er de chaque mois' : 'Le $jour de chaque mois');
+
+/// Première échéance strictement après [apres] (même calcul que le serveur).
+DateTime prochaineEcheance(bool hebdomadaire, int jour, DateTime apres) {
+  final a = DateTime.utc(apres.year, apres.month, apres.day);
+  if (hebdomadaire) {
+    final ecart = (jour - a.weekday + 7) % 7;
+    return a.add(Duration(days: ecart == 0 ? 7 : ecart));
+  }
+  final ceMois = DateTime.utc(a.year, a.month, jour);
+  return ceMois.isAfter(a) ? ceMois : DateTime.utc(a.year, a.month + 1, jour);
 }
 
 /// Déblocage anticipé en attente du délai fixé par l'EMF [RG-08].

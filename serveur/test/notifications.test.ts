@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { etatCycle, type Paiement } from '../src/moteurTontine.ts';
 import { parametresMoteur, type TontineDoc } from '../src/tontineClient.ts';
 import {
-  cleNotification, dateLisible, notificationCollecte, notificationReclamation, notificationSecurite, typeNotificationReclamation, notificationTontine, nouveauxInvites, rappelsCotisation,
+  cleNotification, dateLisible, notificationCoffre, notificationCollecte, notificationReclamation, notificationSecurite, typeNotificationReclamation, notificationTontine, nouveauxInvites, rappelsCotisation,
   type TypeCollecte, type TypeSecurite, type TypeTontine,
 } from '../src/notifications.ts';
 
@@ -111,4 +111,15 @@ test('réclamations : le client est prévenu des seuls messages publics du suppo
     assert.doesNotMatch(`${n.titre} ${n.corps}`, /\d[\d\s]*FCFA/);
     assert.deepEqual(n.lien, { ecran: 'RECLAMATION', id: 'r1' });
   }
+});
+
+test('notifications : versement programmé vers un coffre, sans montant', () => {
+  for (const type of ['COFFRE_VERSEMENT_EFFECTUE', 'COFFRE_VERSEMENT_ECHEC', 'COFFRE_VERSEMENT_SUSPENDU'] as const) {
+    const n = notificationCoffre(type, { coffreId: 'k1', coffre: 'Rentrée', soldeInsuffisant: true });
+    assert.deepEqual(n.lien, { ecran: 'COFFRE', id: 'k1' });
+    assert.match(n.corps, /« Rentrée »/);
+    assert.doesNotMatch(n.corps, /\d/);
+  }
+  assert.match(notificationCoffre('COFFRE_VERSEMENT_ECHEC', { coffreId: 'k1', coffre: 'X', soldeInsuffisant: true }).corps, /épargne ne suffisait pas/);
+  assert.match(notificationCoffre('COFFRE_VERSEMENT_ECHEC', { coffreId: 'k1', coffre: 'X' }).corps, /compte ne permettait pas/);
 });
