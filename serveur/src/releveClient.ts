@@ -124,3 +124,71 @@ export function construireReleve(soldeOuverture: number, ecritures: readonly Ecr
 
 /** Numéro du relevé, imprimé sur le document : RLV-{numéro de compte}-{AAAAMM}. */
 export const numeroReleve = (numeroCompte: string, periode: string) => `RLV-${numeroCompte}-${periode.replace('-', '')}`;
+
+// ---------------------------------------------------------------- Coffres du client sur le relevé
+
+export interface MouvementsCoffre {
+  nom: string;
+  statut: 'ACTIF' | 'CLOTURE';
+  cree_le: Date;
+  solde_ouverture: number;
+  versements: number;
+  retraits: number;
+  interets: number;
+  solde_cloture: number;
+}
+
+export interface CoffreReleve {
+  nom: string;
+  cloture: boolean;
+  solde_ouverture: number;
+  versements: number;
+  retraits: number;
+  /** Intérêts versés par l'EMF dans le coffre pendant le mois [COF-06]. */
+  interets: number;
+  solde_cloture: number;
+}
+
+/**
+ * Résumé des coffres du client pour le mois : ceux qui avaient de l'argent ou ont bougé, et les
+ * coffres ouverts avant la fin du mois. Vérifie que chaque résumé tombe juste (ouverture +
+ * versements + intérêts − retraits = clôture) : sinon le relevé est refusé, comme pour l'épargne.
+ */
+export function coffresDuReleve(coffres: readonly MouvementsCoffre[], arrete: Date): CoffreReleve[] {
+  return coffres
+    .filter((k) => k.solde_ouverture || k.versements || k.retraits || k.interets || k.solde_cloture || (k.statut === 'ACTIF' && k.cree_le < arrete))
+    .map((k) => {
+      if (k.solde_ouverture + k.versements + k.interets - k.retraits !== k.solde_cloture) {
+        throw new Error(`Relevé incohérent pour le coffre « ${k.nom} »`);
+      }
+      return {
+        nom: k.nom,
+        cloture: k.statut === 'CLOTURE',
+        solde_ouverture: k.solde_ouverture,
+        versements: k.versements,
+        retraits: k.retraits,
+        interets: k.interets,
+        solde_cloture: k.solde_cloture,
+      };
+    });
+}
+
+// ---------------------------------------------------------------- Copie des relevés et envoi mensuel
+
+/**
+ * Identifiant de la copie d'un relevé : releves_compte/{compte}_{AAAAMM}, lisible par le serveur
+ * seulement. Un mois terminé est établi une fois, puis redonné à l'identique.
+ */
+export const idCopieReleve = (compteId: string, periode: string) => `${compteId}_${periode.replace('-', '')}`;
+
+/** Mois qui vient de se terminer (AAAA-MM), à Brazzaville. */
+export function moisPrecedent(maintenant: Date): string {
+  const [a, m] = moisBrazzaville(maintenant).split('-').map(Number);
+  return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`;
+}
+
+/** Le relevé d'un mois se garde une fois le mois terminé (le mois en cours change encore). */
+export const moisTermine = (periode: string, maintenant: Date) => bornesMois(periode).fin <= maintenant;
+
+/** Le compte était-il ouvert avant la fin du mois ? (sinon, pas de relevé à envoyer) */
+export const ouvertAvantFin = (ouvertLe: Date, periode: string) => ouvertLe < bornesMois(periode).fin;

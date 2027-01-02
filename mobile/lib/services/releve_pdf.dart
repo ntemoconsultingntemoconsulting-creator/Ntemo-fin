@@ -190,10 +190,65 @@ Future<Uint8List> releveEnPdf(ReleveCompte r) async {
             },
             headerAlignments: const {3: pw.Alignment.centerRight, 4: pw.Alignment.centerRight, 5: pw.Alignment.centerRight},
           ),
+        if (r.coffres.isNotEmpty) ...[
+          pw.SizedBox(height: 16),
+          pw.Text('Mes coffres', style: style(10, f: gras)),
+          pw.SizedBox(height: 6),
+          pw.TableHelper.fromTextArray(
+            headers: ['Coffre', 'Début du mois', 'Versements', 'Intérêts', 'Retraits', 'Fin du mois'],
+            data: [
+              for (final k in r.coffres)
+                [
+                  k.cloture ? '${k.nom} (clôturé)' : k.nom,
+                  fcfa(k.soldeOuverture),
+                  k.versements > 0 ? fcfa(k.versements) : '',
+                  k.interets > 0 ? fcfa(k.interets) : '',
+                  k.retraits > 0 ? fcfa(k.retraits) : '',
+                  fcfa(k.soldeCloture),
+                ],
+            ],
+            border: null,
+            headerStyle: style(7.5, f: gras, couleur: gris),
+            headerDecoration: const pw.BoxDecoration(color: fond),
+            cellStyle: style(8),
+            cellPadding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+            rowDecoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: trait, width: .5))),
+            columnWidths: const {
+              0: pw.FlexColumnWidth(3),
+              1: pw.FixedColumnWidth(70),
+              2: pw.FixedColumnWidth(66),
+              3: pw.FixedColumnWidth(58),
+              4: pw.FixedColumnWidth(62),
+              5: pw.FixedColumnWidth(70),
+            },
+            cellAlignments: const {
+              0: pw.Alignment.topLeft,
+              1: pw.Alignment.topRight,
+              2: pw.Alignment.topRight,
+              3: pw.Alignment.topRight,
+              4: pw.Alignment.topRight,
+              5: pw.Alignment.topRight,
+            },
+            headerAlignments: const {
+              1: pw.Alignment.centerRight,
+              2: pw.Alignment.centerRight,
+              3: pw.Alignment.centerRight,
+              4: pw.Alignment.centerRight,
+              5: pw.Alignment.centerRight,
+            },
+          ),
+          if (r.interetsCoffres > 0) ...[
+            pw.SizedBox(height: 4),
+            pw.Text('Intérêts versés par ${r.etablissementSigle} ce mois-ci : ${fcfa(r.interetsCoffres)}.', style: style(8, f: moyen, couleur: vert)),
+          ],
+        ],
         pw.SizedBox(height: 10),
         pw.Text(
-          'Seul le compte d’épargne figure sur ce relevé. L’argent placé dans vos coffres apparaît ici quand il y entre '
-          'ou en sort (« Vers le coffre… », « Retrait du coffre… »).',
+          r.coffres.isEmpty
+              ? 'Seul le compte d’épargne figure dans le tableau des opérations. L’argent placé dans vos coffres y apparaît quand '
+                  'il y entre ou en sort (« Vers le coffre… », « Retrait du coffre… »).'
+              : 'Le tableau des opérations est celui du compte d’épargne. Les versements d’un coffre comprennent ceux venus de '
+                  'votre épargne et, pour un coffre partagé, ceux de ses participants.',
           style: style(7.5, couleur: gris),
         ),
       ],

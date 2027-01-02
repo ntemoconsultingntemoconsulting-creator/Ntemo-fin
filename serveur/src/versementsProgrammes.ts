@@ -35,6 +35,8 @@ export interface VersementProgramme extends Programmation {
   dernier_resultat: ResultatVersement | null;
   echecs_consecutifs: number;
   suspendu_motif?: string | null;
+  /** Versement d'un participant vers le coffre partagé d'un proche [COF-05] (sinon : le propriétaire). */
+  participant?: boolean;
 }
 
 export type ResultatVersement = 'EFFECTUE' | 'SOLDE_INSUFFISANT' | 'COMPTE_INDISPONIBLE';
@@ -80,6 +82,23 @@ export const estDu = (v: Pick<VersementProgramme, 'actif' | 'prochaine_date'>, a
 
 /** Référence du versement d'une date : un versement ne part jamais deux fois. */
 export const referenceVersement = (coffreId: string, date: string) => `vprog-${coffreId}-${date}`;
+
+/**
+ * Identifiant de la programmation : le coffre pour son propriétaire, le coffre et la personne pour
+ * un participant (chacun a la sienne vers un même coffre partagé).
+ */
+export const idVersement = (coffreId: string, uid: string, participant: boolean) => (participant ? `${coffreId}_${uid}` : coffreId);
+
+/** Référence d'un versement : celle d'un participant inclut la personne (jamais celle du propriétaire). */
+export const referenceVersementDe = (v: Pick<VersementProgramme, 'coffre_id' | 'uid' | 'participant'>, date: string) =>
+  v.participant ? `vprog-${v.coffre_id}-${v.uid}-${date}` : referenceVersement(v.coffre_id, date);
+
+/** Date du lendemain (AAAA-MM-JJ). */
+export const lendemain = (jour: string) => plusJours(jour, 1);
+
+/** La veille d'un versement : prévenir si l'épargne disponible ne le couvre pas. */
+export const aPrevenirLaVeille = (v: Pick<VersementProgramme, 'actif' | 'prochaine_date' | 'montant'>, aujourdhui: string, solde: number) =>
+  v.actif && v.prochaine_date === lendemain(aujourdhui) && solde < v.montant;
 
 /**
  * État après une tentative du jour : date suivante (toujours après aujourd'hui, même après un retard),

@@ -138,6 +138,10 @@ void main() {
     expect(LienNotification.depuis({'ecran': 'SECURITE', 'id': ''})?.ecran, 'SECURITE');
     expect(LienNotification.depuis({'ecran': 'TONTINE', 'id': ''}), isNull, reason: 'une tontine a toujours un identifiant');
     expect(LienNotification.depuis('n’importe quoi'), isNull);
+    // Relevé du mois : le lien porte le mois (AAAA-MM).
+    final releve = LienNotification.depuis({'ecran': 'RELEVE', 'id': '2027-01'});
+    expect(releve?.ecran, 'RELEVE');
+    expect(releve?.id, '2027-01');
     expect(_n('a', 'COLLECTE_CONTRIBUTION').collecte, isTrue);
     expect(_n('a', 'COLLECTE_CONTRIBUTION').tontine, isFalse);
     expect(_n('a', 'COTISATION_RAPPEL').tontine, isTrue);
@@ -152,6 +156,8 @@ void main() {
       'COLLECTE_VALIDATEUR', 'COLLECTE_CONTRIBUTION', 'COLLECTE_RETRAIT_A_APPROUVER', 'COLLECTE_RETRAIT_TRANSMIS', 'COLLECTE_RETRAIT_PAYE',
       'COLLECTE_RETRAIT_REFUSE', 'COLLECTE_CLOSE', 'SECURITE_NOUVEL_APPAREIL', 'SECURITE_COMPTE_BLOQUE', 'SECURITE_CONNEXION_SUSPENDUE',
       'SECURITE_PIN_CHANGE', 'SECURITE_MOT_DE_PASSE_CHANGE', 'SECURITE_DEBLOQUE',
+      'COFFRE_VERSEMENT_DEMAIN', 'COFFRE_VERSEMENT_EFFECTUE', 'COFFRE_VERSEMENT_ECHEC', 'COFFRE_VERSEMENT_SUSPENDU', 'COFFRE_INTERETS_VERSES',
+      'RELEVE_DISPONIBLE',
     ];
     final parDefaut = apparenceNotification('INCONNU').$1;
     for (final t in types) {

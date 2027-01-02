@@ -41,8 +41,8 @@ test('blocages de validation : mineur, pièce expirée, documents manquants', ()
 test('contrôles automatiques : lignes lisibles pour l’agent', () => {
   const lignes = lignesVerification({
     statut: 'FAIT',
-    recto: { reconnue: true, numero_lu: true, nom_lu: true, prenoms_lus: false, naissance_lue: false, mrz: false, visages: 1, mots: 6 },
-    verso: { reconnue: true, numero_lu: false, nom_lu: false, prenoms_lus: false, naissance_lue: true, mrz: true, visages: 0, mots: 2 },
+    recto: { reconnue: true, numero_lu: true, nom_lu: true, prenoms_lus: false, naissance_lue: false, expiration_lue: false, delivrance_lue: null, mrz: false, visages: 1, mots: 6 },
+    verso: { reconnue: true, numero_lu: false, nom_lu: false, prenoms_lus: false, naissance_lue: true, expiration_lue: true, delivrance_lue: null, mrz: true, visages: 0, mots: 2 },
     selfie: { visages: 2, floue: false },
     controles_appareil: { PIECE_VERSO: { reconnue: false, essais: 3 }, SELFIE: { reconnue: true, essais: 1, clignement: true } },
     alertes: [],
@@ -52,6 +52,8 @@ test('contrôles automatiques : lignes lisibles pour l’agent', () => {
   assert.equal(etat['Numéro saisi retrouvé'], 'ok');
   assert.equal(etat['Prénoms retrouvés'], 'non');
   assert.equal(etat['Date de naissance retrouvée'], 'ok', 'lue sur le verso');
+  assert.equal(etat['Date d’expiration retrouvée'], 'ok', 'lue dans la MRZ du verso');
+  assert.equal(etat['Date de délivrance retrouvée'], 'sans', 'non saisie');
   assert.equal(etat['Un seul visage sur le selfie'], 'non');
   assert.equal(lignes.find((l) => l.libelle === 'Un seul visage sur le selfie')?.detail, '2 visage(s)');
   assert.equal(etat['Recto reconnu par le téléphone'], 'sans');

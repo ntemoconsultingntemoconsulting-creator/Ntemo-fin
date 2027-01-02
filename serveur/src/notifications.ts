@@ -30,7 +30,8 @@ export type TypeNotification =
   | TypeCollecte
   | TypeSecurite
   | TypeReclamation
-  | TypeCoffre;
+  | TypeCoffre
+  | 'RELEVE_DISPONIBLE';
 
 export type TypeCollecte =
   | 'COLLECTE_VALIDATEUR'
@@ -57,6 +58,7 @@ export type TypeReclamation =
   | 'RECLAMATION_REJETEE';
 
 export type TypeCoffre =
+  | 'COFFRE_VERSEMENT_DEMAIN'
   | 'COFFRE_VERSEMENT_EFFECTUE'
   | 'COFFRE_VERSEMENT_ECHEC'
   | 'COFFRE_VERSEMENT_SUSPENDU'
@@ -69,8 +71,8 @@ export type TypeCoffre =
 
 /** Écran que l'application ouvre quand le client touche la notification. */
 export interface LienNotification {
-  ecran: 'TONTINE' | 'INVITATION' | 'COLLECTE' | 'SECURITE' | 'RECLAMATION' | 'COFFRE';
-  /** Tontine, collecte, réclamation ou coffre ; vide pour l'écran Sécurité. */
+  ecran: 'TONTINE' | 'INVITATION' | 'COLLECTE' | 'SECURITE' | 'RECLAMATION' | 'COFFRE' | 'RELEVE';
+  /** Tontine, collecte, réclamation, coffre ou mois du relevé (AAAA-MM) ; vide pour l'écran Sécurité. */
   id: string;
 }
 
@@ -95,7 +97,7 @@ export interface DonneesTontine {
 export const dateLisible = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
 /** Texte de chaque notification de tontine. */
-export type TypeTontine = Exclude<TypeNotification, TypeCollecte | TypeSecurite | TypeReclamation | TypeCoffre>;
+export type TypeTontine = Exclude<TypeNotification, TypeCollecte | TypeSecurite | TypeReclamation | TypeCoffre | 'RELEVE_DISPONIBLE'>;
 
 export function notificationTontine(type: TypeTontine, d: DonneesTontine): Notification {
   const t = `« ${d.tontine} »`;
@@ -259,6 +261,8 @@ export function notificationCoffre(type: TypeCoffre, d: { coffreId: string; coff
   const raison = d.soldeInsuffisant ? 'Votre épargne ne suffisait pas' : 'Votre compte ne permettait pas l’opération';
   const [titre, corps] = ((): [string, string] => {
     switch (type) {
+      case 'COFFRE_VERSEMENT_DEMAIN':
+        return ['Versement programmé demain', `Votre épargne ne suffit pas pour le versement programmé de demain vers le coffre ${c}. Faites un dépôt avant, sinon il ne partira pas.`];
       case 'COFFRE_VERSEMENT_EFFECTUE':
         return ['Versement programmé effectué', `Votre versement programmé est arrivé dans le coffre ${c}.`];
       case 'COFFRE_VERSEMENT_ECHEC':
@@ -280,6 +284,25 @@ export function notificationCoffre(type: TypeCoffre, d: { coffreId: string; coff
     }
   })();
   return { type, titre, corps, lien: { ecran: 'COFFRE', id: d.coffreId } };
+}
+
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+/** « de décembre 2026 », « d'avril 2027 » (élision devant une voyelle). */
+export function moisLisible(periode: string): string {
+  const [a, m] = periode.split('-').map(Number);
+  const nom = MOIS[m - 1] ?? periode;
+  return `${/^[aeiouy]/.test(nom) ? 'd’' : 'de '}${nom} ${a}`;
+}
+
+/** Le relevé d'un mois terminé est prêt dans l'application (sans montant). */
+export function notificationReleve(periode: string): Notification {
+  return {
+    type: 'RELEVE_DISPONIBLE',
+    titre: 'Relevé de compte disponible',
+    corps: `Votre relevé ${moisLisible(periode)} est prêt. Ouvrez-le dans « Relevés de compte ».`,
+    lien: { ecran: 'RELEVE', id: periode },
+  };
 }
 
 /**

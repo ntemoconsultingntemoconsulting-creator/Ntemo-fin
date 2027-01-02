@@ -2,8 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bornesMois, construireReleve, libelleEcriture, lirePeriode, moisBrazzaville, numeroReleve, periodesDisponibles, releveInclus,
-  type EcritureReleve,
-} from '../src/releveClient.ts';
+  type EcritureReleve, coffresDuReleve, idCopieReleve, moisPrecedent, moisTermine, ouvertAvantFin } from '../src/releveClient.ts';
 
 test('relevé : droit de l’offre, période et bornes d’un mois à Brazzaville (UTC+1)', () => {
   assert.equal(releveInclus({ RELEVES_TELECHARGEABLES: true }), true);
@@ -46,4 +45,35 @@ test('relevé : lignes, totaux et soldes enchaînés ; un écart refuse le relev
   assert.throws(() => construireReleve(0, [e('DEPOT_MM', 'CREDIT', 100, 999)]), /incohérent/);
   assert.equal(libelleEcriture('TRANSFERT_INTERNE', 'CREDIT', null), 'Virement reçu');
   assert.equal(numeroReleve('EMFD-001', '2026-12'), 'RLV-EMFD-001-202612');
+});
+
+test('relevé : résumé des coffres du mois, intérêts compris, et contrôle des soldes', () => {
+  const fin = new Date('2027-01-31T23:00:00Z');
+  const base = { statut: 'ACTIF' as const, cree_le: new Date('2026-06-01T10:00:00Z'), solde_ouverture: 0, versements: 0, retraits: 0, interets: 0, solde_cloture: 0 };
+  const coffres = coffresDuReleve(
+    [
+      { ...base, nom: 'Maison', solde_ouverture: 100_000, versements: 20_000, interets: 291, retraits: 5_000, solde_cloture: 115_291 },
+      // Vide et clôturé : rien à montrer.
+      { ...base, nom: 'Ancien', statut: 'CLOTURE' },
+      // Vide mais ouvert : montré, à zéro.
+      { ...base, nom: 'Rentrée' },
+      // Créé après la fin du mois : pas encore là.
+      { ...base, nom: 'Futur', cree_le: new Date('2027-02-03T10:00:00Z') },
+    ],
+    fin,
+  );
+  assert.deepEqual(coffres.map((k) => k.nom), ['Maison', 'Rentrée']);
+  assert.equal(coffres[0].interets, 291);
+  assert.throws(() => coffresDuReleve([{ ...base, nom: 'Faux', solde_ouverture: 10, solde_cloture: 20 }], fin), /incohérent/);
+});
+
+test('relevé : copie gardée une fois le mois terminé, envoi du mois précédent', () => {
+  assert.equal(idCopieReleve('c1', '2027-01'), 'c1_202701');
+  // Le 1er février à 00 h 30 à Brazzaville (31 janvier 23 h 30 UTC) : janvier vient de se terminer.
+  assert.equal(moisPrecedent(new Date('2027-01-31T23:30:00Z')), '2027-01');
+  assert.equal(moisPrecedent(new Date('2027-01-15T12:00:00Z')), '2026-12');
+  assert.equal(moisTermine('2027-01', new Date('2027-01-31T22:59:00Z')), false);
+  assert.equal(moisTermine('2027-01', new Date('2027-01-31T23:00:00Z')), true);
+  assert.equal(ouvertAvantFin(new Date('2027-01-31T22:00:00Z'), '2027-01'), true);
+  assert.equal(ouvertAvantFin(new Date('2027-02-01T08:00:00Z'), '2027-01'), false);
 });

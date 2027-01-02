@@ -2620,8 +2620,8 @@ Le client peut télécharger le relevé de son compte d'épargne, mois par mois,
 3. Installer la nouvelle application.
 
 ### Plus tard
-- Garder une copie de chaque relevé envoyé (table `releves_compte` du modèle de données, fichier dans Storage), pour pouvoir le redonner à l'identique.
-- Envoyer le relevé chaque mois, automatiquement (notification ou e-mail).
+- ~~Garder une copie de chaque relevé envoyé~~ : fait (02/01/2027).
+- ~~Envoyer le relevé chaque mois, automatiquement~~ : fait par notification (02/01/2027).
 
 ---
 
@@ -2714,7 +2714,7 @@ Le client peut faire partir, chaque semaine ou chaque mois, une somme de son ép
 
 ### Plus tard
 - Laisser le client choisir de ne verser « que jusqu'à l'objectif » du coffre.
-- Prévenir la veille d'un versement si l'épargne ne suffit pas.
+- ~~Prévenir la veille d'un versement si l'épargne ne suffit pas~~ : fait (02/01/2027).
 
 ---
 
@@ -2852,8 +2852,8 @@ L'ordre compte :
 - **Les textes légaux à compléter** : les CGU devront mentionner le partage et la rémunération.
 
 ### Plus tard
-- Laisser un participant programmer ses propres versements vers un coffre partagé.
-- Afficher les intérêts dans le relevé mensuel du coffre.
+- ~~Laisser un participant programmer ses propres versements vers un coffre partagé~~ : fait (02/01/2027).
+- ~~Afficher les intérêts dans le relevé mensuel~~ : fait (02/01/2027).
 
 ---
 
@@ -2957,7 +2957,86 @@ Les dossiers déjà envoyés n'ont pas de contrôles : la carte l'indique.
 
 ### Plus tard
 - Comparer le selfie à la photo de la pièce avec un prestataire de vérification d'identité, si l'EMF le souhaite.
-- Lire aussi les dates de délivrance et d'expiration sur la pièce.
+- ~~Lire aussi les dates de délivrance et d'expiration sur la pièce~~ : fait (02/01/2027).
+
+---
+
+## Relevés mensuels, versements des participants, dates de la pièce et APK allégée (02/01/2027)
+
+Ce lot reprend les améliorations laissées « pour plus tard » dans les lots précédents.
+
+**Décision du 02/01/2027** : l'abonnement payant se paiera **par MTN Mobile Money ou Airtel Money**. L'application l'annonce déjà. Le paiement sera construit quand les API des opérateurs seront branchées.
+
+### Relevé de compte : envoyé chaque mois et gardé à l'identique
+- **Chaque nuit**, une nouvelle tâche (`relevesMensuelsNuit`) établit le relevé du mois qui vient de se terminer, pour chaque compte d'épargne ouvert avant la fin de ce mois.
+  - Elle le garde, puis prévient le client : « Relevé de compte disponible ».
+  - La notification ouvre directement le relevé du mois, et ne contient aucun montant.
+  - Un compte déjà traité est passé : la tâche peut tourner plusieurs nuits de suite sans rien refaire ni renvoyer.
+  - Rien n'est envoyé si le relevé téléchargeable n'est pas inclus dans l'offre.
+- **Copie gardée** :
+  - un mois terminé est établi une seule fois, à la première demande du client ou par l'envoi mensuel ;
+  - il est ensuite redonné **à l'identique**, même si le nom de l'établissement ou les coordonnées du client ont changé depuis ;
+  - le mois en cours n'est jamais gardé, puisqu'il change encore.
+- **Où** : collection `releves_compte/{compte}_{AAAAMM}`, avec une empreinte SHA-256 du contenu.
+  - Seul le serveur la lit et l'écrit ; les règles Firestore ferment déjà tout ce qui n'est pas ouvert.
+  - C'est le contenu du relevé qui est gardé, pas le fichier PDF : l'application refait le même PDF à partir de lui.
+  - Ce choix s'écarte du modèle de données (table `releves_compte` avec `pdf_path`) : il évite une migration et un générateur de PDF sur le serveur.
+
+### Relevé : les coffres et leurs intérêts
+- Nouvelle section **« Mes coffres »**, sur l'écran du relevé et dans le PDF. Pour chaque coffre ouvert pendant le mois, elle donne :
+  - le solde au début et à la fin du mois ;
+  - les versements, les retraits et les **intérêts reçus** ;
+  - la mention « clôturé », le cas échéant.
+- Le PDF indique le total des intérêts versés par l'établissement dans le mois.
+- **Contrôle** : pour chaque coffre, début + versements + intérêts − retraits doit donner la fin. Sinon le relevé est refusé plutôt que remis faux, comme pour l'épargne.
+- Les relevés gardés avant ce lot n'ont pas cette section : l'application l'accepte.
+
+### Versements programmés
+- **La veille de chaque échéance**, le client est prévenu si son épargne ne suffit pas : « Versement programmé demain ». Il a ainsi le temps de déposer.
+  - Une seule notification par échéance, sans montant.
+  - Pas de rappel pour un versement suspendu.
+- **Les participants d'un coffre partagé** peuvent programmer leurs propres versements vers le coffre d'un proche, avec le même écran et le même code PIN.
+  - Chacun a sa propre programmation (`versements_programmes/{coffre}_{personne}`), et ses versements ont leur propre référence : ils ne se confondent jamais avec ceux du propriétaire le même jour.
+  - L'écran rappelle que l'argent appartient ensuite au propriétaire du coffre.
+  - La programmation d'un participant s'arrête seule quand il quitte le coffre, quand il en est retiré, quand le partage est arrêté ou quand le coffre est clôturé.
+
+### Vérification de la pièce : dates de délivrance et d'expiration
+- Cloud Vision cherche aussi sur la pièce les dates de délivrance et d'expiration saisies par le client, en clair ou dans la bande MRZ.
+- Dans le portail, la carte « Contrôles automatiques » a deux lignes de plus. Une alerte apparaît si la date d'expiration (ou de délivrance) saisie n'est pas sur la pièce.
+
+### APK allégée
+- Les modèles ML Kit (lecture des pièces, visages) ne sont plus embarqués. Les **services Google Play** du téléphone les fournissent, et les téléchargent dès l'installation de l'application.
+- Tailles : environ 31 Mo pour arm64-v8a au lieu de 56 Mo, c'est-à-dire moins qu'avant la vérification des pièces (43 Mo).
+- **Limite** : sur un téléphone sans services Google Play (certains Huawei récents), la lecture automatique n'a pas lieu. La caméra reste utilisable avec le déclencheur, et le serveur relit quand même la pièce avec Cloud Vision.
+
+### Pas fait
+- **Comparer le selfie à la photo de la pièce.** Il faut pour cela un prestataire de vérification d'identité, avec un contrat et un coût par dossier. Rien n'est branché tant que l'EMF n'en a pas choisi un.
+
+### Tests
+- **Serveur** : 190 tests passent. Nouveaux tests :
+  - résumé des coffres sur une vraie base PostgreSQL (versements et intérêts) ;
+  - contrôle des soldes des coffres ;
+  - copie et envoi du mois précédent ;
+  - identifiants et références des versements de participants ;
+  - rappel de la veille ;
+  - notifications (mois écrit en toutes lettres, sans montant) ;
+  - dates de la pièce.
+- **Portail** : 92 tests passent.
+- **Application** : 163 tests passent. Nouveaux tests :
+  - section « Mes coffres », à l'écran et dans le PDF ;
+  - versement programmé d'un participant ;
+  - lien et icônes des nouvelles notifications.
+- **Affichage** : aucun débordement à 320 et 360 px de large, texte agrandi à 130 %.
+
+### Mise en ligne
+1. **Fonctions**, depuis la racine du dépôt. Pas de migration, pas de nouvelle règle, pas de nouvel index :
+   ```bash
+   cd ~/Documents/Ntemo-fin && firebase deploy --only functions --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com
+   ```
+2. **Le site** (deux lignes de plus dans la carte de l'agent) : `firebase deploy --only hosting`, avec les mêmes `--project` et `--account`.
+3. **La nouvelle APK.**
+
+Le premier envoi mensuel aura lieu la nuit qui suit la mise en ligne, pour le mois écoulé.
 
 ---
 

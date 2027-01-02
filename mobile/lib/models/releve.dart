@@ -36,6 +36,39 @@ class LigneReleveCompte {
       );
 }
 
+/// Un coffre du client sur le relevé du mois : ce qui y est entré et sorti, intérêts compris [COF-06].
+class CoffreReleve {
+  final String nom;
+  final bool cloture;
+  final int soldeOuverture;
+  final int versements;
+  final int retraits;
+  final int interets;
+  final int soldeCloture;
+  const CoffreReleve({
+    required this.nom,
+    this.cloture = false,
+    required this.soldeOuverture,
+    this.versements = 0,
+    this.retraits = 0,
+    this.interets = 0,
+    required this.soldeCloture,
+  });
+
+  factory CoffreReleve.depuis(Map<String, dynamic> x) {
+    int n(String k) => (x[k] as num?)?.toInt() ?? 0;
+    return CoffreReleve(
+      nom: x['nom'] as String? ?? '',
+      cloture: x['cloture'] == true,
+      soldeOuverture: n('solde_ouverture'),
+      versements: n('versements'),
+      retraits: n('retraits'),
+      interets: n('interets'),
+      soldeCloture: n('solde_cloture'),
+    );
+  }
+}
+
 class ReleveCompte {
   final String numero;
   final String periode;
@@ -59,6 +92,9 @@ class ReleveCompte {
   final int totalCredits;
   final List<LigneReleveCompte> lignes;
 
+  /// Coffres du client ce mois-là (un relevé établi avant cette section n'en a pas).
+  final List<CoffreReleve> coffres;
+
   const ReleveCompte({
     required this.numero,
     required this.periode,
@@ -81,7 +117,11 @@ class ReleveCompte {
     required this.totalDebits,
     required this.totalCredits,
     this.lignes = const [],
+    this.coffres = const [],
   });
+
+  /// Intérêts reçus par les coffres pendant le mois.
+  int get interetsCoffres => coffres.fold(0, (t, k) => t + k.interets);
 
   factory ReleveCompte.depuis(Map<String, dynamic> x) {
     final e = Map<String, dynamic>.from((x['etablissement'] as Map?) ?? const {});
@@ -110,6 +150,7 @@ class ReleveCompte {
       totalDebits: n('total_debits'),
       totalCredits: n('total_credits'),
       lignes: [for (final l in (x['lignes'] as List?) ?? const []) if (l is Map) LigneReleveCompte.depuis(Map<String, dynamic>.from(l))],
+      coffres: [for (final k in (x['coffres'] as List?) ?? const []) if (k is Map) CoffreReleve.depuis(Map<String, dynamic>.from(k))],
     );
   }
 

@@ -5,7 +5,8 @@
  * 1. le téléphone lit la pièce au moment de la photo (ML Kit) et joint son résultat au dossier
  *    (`controles_appareil`, indicatif : il vient de l'appareil du client) ;
  * 2. le serveur relit les photos déposées avec Google Cloud Vision (texte et visages) et compare
- *    avec ce que le client a saisi : numéro, nom, prénoms, date de naissance (`verification_auto`).
+ *    avec ce que le client a saisi : numéro, nom, prénoms, dates de naissance, de délivrance et
+ *    d'expiration (`verification_auto`).
  *
  * Ces contrôles écartent les erreurs et les photos qui ne sont pas une pièce (paysage, capture
  * d'écran d'autre chose, pièce d'une autre personne). Ils ne prouvent pas qu'une pièce est
@@ -82,6 +83,9 @@ export interface LecturePiece {
   nom_lu: boolean;
   prenoms_lus: boolean;
   naissance_lue: boolean;
+  /** Dates de délivrance et d'expiration saisies, retrouvées sur la pièce (null : non saisie). */
+  delivrance_lue?: boolean | null;
+  expiration_lue?: boolean | null;
   mrz: boolean;
   visages: number;
   mots: number;
@@ -96,6 +100,8 @@ export function analyserPiece(p: {
   nom?: string | null;
   prenoms?: string | null;
   naissance?: string | null;
+  delivrance?: string | null;
+  expiration?: string | null;
 }): LecturePiece {
   const mots = motsReconnus(p.texte).size;
   const lignes = p.texte.split('\n').filter((l) => l.trim().length >= 3).length;
@@ -106,7 +112,18 @@ export function analyserPiece(p: {
   const visage = p.visages > 0;
   const texteDePiece = mots >= 2 || numero_lu || (nom_lu && mots >= 1);
   const reconnue = p.recto ? (visage || mrz) && (texteDePiece || mrz) && lignes >= 3 : mrz || (texteDePiece && lignes >= 3);
-  return { reconnue, numero_lu, nom_lu, prenoms_lus, naissance_lue: datePresente(p.texte, p.naissance), mrz, visages: p.visages, mots };
+  return {
+    reconnue,
+    numero_lu,
+    nom_lu,
+    prenoms_lus,
+    naissance_lue: datePresente(p.texte, p.naissance),
+    delivrance_lue: p.delivrance ? datePresente(p.texte, p.delivrance) : null,
+    expiration_lue: p.expiration ? datePresente(p.texte, p.expiration) : null,
+    mrz,
+    visages: p.visages,
+    mots,
+  };
 }
 
 // ---------------------------------------------------------------- Contrôles envoyés par le téléphone
@@ -181,13 +198,15 @@ export function syntheseVerification(p: {
   nom: string | null;
   prenoms: string | null;
   naissance: string | null;
+  delivrance?: string | null;
+  expiration?: string | null;
   recto?: ReponseVision;
   verso?: ReponseVision;
   selfie?: ReponseVision;
   appareil?: Partial<Record<TypePhoto, ControleAppareil>>;
 }): VerificationAuto {
   const alertes: string[] = [];
-  const attendu = { numero: p.numero, nom: p.nom, prenoms: p.prenoms, naissance: p.naissance };
+  const attendu = { numero: p.numero, nom: p.nom, prenoms: p.prenoms, naissance: p.naissance, delivrance: p.delivrance, expiration: p.expiration };
   const recto = p.recto ? analyserPiece({ texte: texteVision(p.recto), visages: visagesVision(p.recto), recto: true, ...attendu }) : undefined;
   const verso = p.verso ? analyserPiece({ texte: texteVision(p.verso), visages: 0, recto: false, ...attendu }) : undefined;
   const selfie = p.selfie ? { visages: visagesVision(p.selfie), floue: floue(p.selfie) } : undefined;
@@ -199,6 +218,8 @@ export function syntheseVerification(p: {
   if (faces.length && p.nom && !faces.some((f) => f.nom_lu)) alertes.push('Le nom saisi n’a pas été trouvé sur la pièce.');
   if (faces.length && p.prenoms && !faces.some((f) => f.prenoms_lus)) alertes.push('Les prénoms saisis n’ont pas été trouvés sur la pièce.');
   if (faces.length && p.naissance && !faces.some((f) => f.naissance_lue)) alertes.push('La date de naissance n’a pas été trouvée sur la pièce.');
+  if (faces.length && p.expiration && !faces.some((f) => f.expiration_lue)) alertes.push('La date d’expiration saisie n’a pas été trouvée sur la pièce.');
+  if (faces.length && p.delivrance && !faces.some((f) => f.delivrance_lue)) alertes.push('La date de délivrance saisie n’a pas été trouvée sur la pièce.');
   if (recto && recto.visages === 0) alertes.push('Aucun visage détecté sur le recto.');
   if (selfie?.visages === 0) alertes.push('Aucun visage détecté sur le selfie.');
   if (selfie && selfie.visages > 1) alertes.push('Plusieurs visages sur le selfie.');

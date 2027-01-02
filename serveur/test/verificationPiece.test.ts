@@ -68,6 +68,8 @@ test('synthèse : rien à signaler quand tout concorde', () => {
     nom: 'Makosso',
     prenoms: 'Awa Grâce',
     naissance: '1990-03-12',
+    delivrance: '2022-05-04',
+    expiration: '2032-05-04',
     recto: { fullTextAnnotation: { text: RECTO }, faceAnnotations: [{ detectionConfidence: 0.9 }] },
     verso: { fullTextAnnotation: { text: VERSO } },
     selfie: { faceAnnotations: [{ detectionConfidence: 0.95, blurredLikelihood: 'VERY_UNLIKELY' }] },
@@ -76,6 +78,9 @@ test('synthèse : rien à signaler quand tout concorde', () => {
   assert.equal(s.statut, 'FAIT');
   assert.deepEqual(s.alertes, []);
   assert.equal(s.recto?.numero_lu, true);
+  // Délivrance écrite en clair au verso, expiration dans la MRZ (320504).
+  assert.equal(s.verso?.delivrance_lue, true);
+  assert.equal(s.verso?.expiration_lue, true);
   assert.equal(s.selfie?.visages, 1);
   assert.equal(JSON.stringify(s).includes('MAKOSSO'), false, 'le texte lu n’est pas gardé');
 });
@@ -87,6 +92,7 @@ test('synthèse : pièce d’une autre personne, selfie vide, photo forcée', ()
     nom: 'Ngoma',
     prenoms: 'Paul',
     naissance: '1985-07-01',
+    expiration: '2030-01-01',
     recto: { fullTextAnnotation: { text: RECTO }, faceAnnotations: [{ detectionConfidence: 0.9 }] },
     verso: { textAnnotations: [{ description: PAYSAGE }] },
     selfie: { faceAnnotations: [] },
@@ -98,6 +104,7 @@ test('synthèse : pièce d’une autre personne, selfie vide, photo forcée', ()
     'Le nom saisi n’a pas été trouvé sur la pièce.',
     'Les prénoms saisis n’ont pas été trouvés sur la pièce.',
     'La date de naissance n’a pas été trouvée sur la pièce.',
+    'La date d’expiration saisie n’a pas été trouvée sur la pièce.',
     'Aucun visage détecté sur le selfie.',
     'Le téléphone n’a pas reconnu le verso (envoyé après 3 essais).',
     'Selfie pris sans le clignement des yeux demandé.',

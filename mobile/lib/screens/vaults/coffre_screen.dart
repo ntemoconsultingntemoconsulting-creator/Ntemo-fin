@@ -114,6 +114,17 @@ class _CoffreScreenState extends State<CoffreScreen> {
           Apparition(rang: 1, child: _Avancement(coffre: k)),
           vGap(AppSpace.m),
           Apparition(rang: 2, child: EncadreParticipant(coffre: k)),
+          sectionTitle('Versement programmé'),
+          _Versement(
+            coffre: k,
+            occupe: _occupe,
+            onProgrammer: () => _ouvrir(VersementProgrammeScreen(coffreId: k.id)),
+            onArreter: () async {
+              if (await _confirmer('Arrêter le versement programmé ?', 'Plus rien ne partira automatiquement vers ce coffre. Ce que vous y avez versé y reste.', 'Arrêter')) {
+                await _agir(() => _service.arreterVersement(k.id));
+              }
+            },
+          ),
           vGap(12),
           Center(
             child: TextButton.icon(
@@ -121,7 +132,8 @@ class _CoffreScreenState extends State<CoffreScreen> {
               onPressed: _occupe
                   ? null
                   : () async {
-                      if (await _confirmer('Quitter « ${k.nom} » ?', 'Vous ne pourrez plus y verser. Ce que vous avez versé reste dans le coffre.', 'Quitter')) {
+                      final programme = k.versement != null ? ' Votre versement programmé sera arrêté.' : '';
+                      if (await _confirmer('Quitter « ${k.nom} » ?', 'Vous ne pourrez plus y verser. Ce que vous avez versé reste dans le coffre.$programme', 'Quitter')) {
                         await _agir(() => _service.quitterCoffre(k.id), fermer: true);
                       }
                     },

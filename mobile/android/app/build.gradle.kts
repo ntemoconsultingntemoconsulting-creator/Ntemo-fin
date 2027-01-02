@@ -49,7 +49,18 @@ flutter {
     source = "../.."
 }
 
+// Lecture des pièces et des visages (ML Kit) : les modèles sont fournis par les services Google Play
+// du téléphone au lieu d'être embarqués dans l'APK (environ 10 Mo de moins par APK). Ils sont
+// téléchargés à l'installation (voir com.google.mlkit.vision.DEPENDENCIES dans le manifeste).
+// Sans services Google Play, l'analyse n'a pas lieu : la caméra reste utilisable avec le déclencheur.
+configurations.all {
+    exclude(group = "com.google.mlkit", module = "text-recognition")
+    exclude(group = "com.google.mlkit", module = "face-detection")
+}
+
 dependencies {
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
+    implementation("com.google.android.gms:play-services-mlkit-face-detection:17.1.0")
     // Thème AppCompat de l'écran de lancement, exigé par local_auth (empreinte) sur Android 8 et avant.
     implementation("androidx.appcompat:appcompat:1.7.0")
 }

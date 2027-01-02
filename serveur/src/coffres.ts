@@ -663,3 +663,48 @@ export async function interetsDuCoffre(pool: Pool, k: Coffre, aujourdhui: string
   }
   return { taux: k.taux_remuneration, verses: Number(r.rows[0].verses), en_cours: enCours, prochain_versement: periode?.fin ?? null };
 }
+
+// ---------------------------------------------------------------- Coffres sur le relevé mensuel [CPT-08]
+
+export interface MouvementsCoffreMois {
+  nom: string;
+  statut: 'ACTIF' | 'CLOTURE';
+  cree_le: Date;
+  solde_ouverture: number;
+  versements: number;
+  retraits: number;
+  interets: number;
+  solde_cloture: number;
+}
+
+/**
+ * Coffres du client ouverts à un moment de [debut, fin[ : soldes au début et à la fin, versements
+ * (depuis l'épargne, les participants, un versement programmé), retraits et intérêts de la période.
+ */
+export async function mouvementsCoffresPeriode(pool: Pool, p: { emfId: string; uid: string; debut: Date; fin: Date }): Promise<MouvementsCoffreMois[]> {
+  const r = await pool.query<{ nom: string; statut: 'ACTIF' | 'CLOTURE'; cree_le: Date; ouverture: string; cloture: string; versements: string; retraits: string; interets: string }>(
+    `SELECT k.nom, k.statut, k.cree_le,
+            coalesce((SELECT x.solde_apres FROM ecritures x WHERE x.compte_id = k.compte_id AND x.cree_le < $3 ORDER BY x.id DESC LIMIT 1), 0) AS ouverture,
+            coalesce((SELECT x.solde_apres FROM ecritures x WHERE x.compte_id = k.compte_id AND x.cree_le < $4 ORDER BY x.id DESC LIMIT 1), 0) AS cloture,
+            coalesce(sum(e.montant) FILTER (WHERE e.sens = 'CREDIT' AND o.type <> 'INTERETS_COFFRE'), 0) AS versements,
+            coalesce(sum(e.montant) FILTER (WHERE e.sens = 'DEBIT'), 0) AS retraits,
+            coalesce(sum(e.montant) FILTER (WHERE e.sens = 'CREDIT' AND o.type = 'INTERETS_COFFRE'), 0) AS interets
+       FROM coffres k
+       LEFT JOIN ecritures e ON e.compte_id = k.compte_id AND e.cree_le >= $3 AND e.cree_le < $4
+       LEFT JOIN operations o ON o.id = e.operation_id
+      WHERE k.emf_id = $1 AND k.utilisateur_id = $2 AND k.cree_le < $4 AND (k.cloture_le IS NULL OR k.cloture_le >= $3)
+      GROUP BY k.id
+      ORDER BY k.cree_le, k.id`,
+    [p.emfId, p.uid, p.debut, p.fin],
+  );
+  return r.rows.map((k) => ({
+    nom: k.nom,
+    statut: k.statut,
+    cree_le: k.cree_le,
+    solde_ouverture: Number(k.ouverture),
+    versements: Number(k.versements),
+    retraits: Number(k.retraits),
+    interets: Number(k.interets),
+    solde_cloture: Number(k.cloture),
+  }));
+}

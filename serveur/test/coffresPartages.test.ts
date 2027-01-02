@@ -11,6 +11,7 @@ import {
   creerCoffre,
   executerInteretsDus,
   interetsDuCoffre,
+  mouvementsCoffresPeriode,
   participantsDuCoffre,
   partagerCoffre,
   rejoindreCoffre,
@@ -197,6 +198,20 @@ describe('Rémunération des coffres bloqués', () => {
     assert.equal(fin?.verses, v1[0].montant + v2[0].montant);
     assert.equal(fin?.prochain_versement, null);
     assert.equal(await solde(charges), chargesAvant + v1[0].montant + v2[0].montant, 'l’EMF paie les intérêts');
+
+    // Relevé : le coffre bloqué montre ses versements et ses intérêts ; le coffre libre vide est là, à zéro.
+    const maintenant = Date.now();
+    const periode = await mouvementsCoffresPeriode(pool, {
+      emfId: EMF, uid: e.titulaire_id, debut: new Date(maintenant - 86_400_000), fin: new Date(maintenant + 60_000),
+    });
+    const bloque = periode.find((k) => k.cree_le.getTime() === coffre.cree_le.getTime() && k.solde_cloture > 0)!;
+    assert.deepEqual(
+      { ouverture: bloque.solde_ouverture, versements: bloque.versements, retraits: bloque.retraits, interets: bloque.interets, cloture: bloque.solde_cloture },
+      { ouverture: 0, versements: 365_000, retraits: 0, interets: v1[0].montant + v2[0].montant, cloture: await solde(coffre.compte_id) },
+    );
+    assert.equal(periode.length, 2);
+    // Avant la création des coffres : rien.
+    assert.deepEqual(await mouvementsCoffresPeriode(pool, { emfId: EMF, uid: e.titulaire_id, debut: new Date(maintenant - 2 * 86_400_000), fin: new Date(maintenant - 86_400_000) }), []);
     assert.deepEqual(await controlerIntegrite(pool, EMF), []);
   });
 });

@@ -219,6 +219,10 @@ class _ReleveScreenState extends State<ReleveScreen> {
               appCard(const EmptyState(icon: AppIcones.releve, title: 'Aucun mouvement', message: 'Aucune opération sur votre compte d’épargne ce mois-ci.'))
             else
               _Lignes(lignes: r.lignes),
+            if (r.coffres.isNotEmpty) ...[
+              sectionTitle('Mes coffres'),
+              _Coffres(coffres: r.coffres),
+            ],
           ],
         ),
       );
@@ -318,6 +322,66 @@ class _Lignes extends StatelessWidget {
                     ),
                   ]),
                 ),
+              ]),
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+/// Coffres du mois : solde de départ, versements, retraits, intérêts et solde de fin.
+class _Coffres extends StatelessWidget {
+  final List<CoffreReleve> coffres;
+  const _Coffres({required this.coffres});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    Widget ligne(String libelle, String valeur, {Color? couleur, bool gras = false}) => Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(children: [
+            Expanded(child: Text(libelle, style: TextStyle(fontSize: 13, color: palette.onSurfaceVariant))),
+            const SizedBox(width: AppSpace.s),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(valeur,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: gras ? FontWeight.w800 : FontWeight.w600,
+                      color: couleur ?? palette.onSurface,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    )),
+              ),
+            ),
+          ]),
+        );
+    return Material(
+      color: palette.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
+        for (final (i, k) in coffres.indexed) ...[
+          if (i > 0) Divider(height: 1, indent: AppSpace.l, endIndent: AppSpace.l, color: palette.outlineVariant),
+          MergeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Icon(AppIcones.coffre, size: 18, color: AppColors.blue),
+                  const SizedBox(width: AppSpace.s),
+                  Expanded(child: Text(k.nom, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: palette.onSurface))),
+                  if (k.cloture) appPill('Clôturé', color: AppColors.muted),
+                ]),
+                const SizedBox(height: 4),
+                ligne('Au début du mois', fcfa(k.soldeOuverture)),
+                if (k.versements > 0) ligne('Versements', '+ ${fcfa(k.versements)}'),
+                if (k.interets > 0) ligne('Intérêts reçus', '+ ${fcfa(k.interets)}', couleur: AppColors.green),
+                if (k.retraits > 0) ligne('Retraits', '− ${fcfa(k.retraits)}'),
+                ligne('À la fin du mois', fcfa(k.soldeCloture), gras: true),
               ]),
             ),
           ),

@@ -10,7 +10,7 @@
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { getMessaging } from 'firebase-admin/messaging';
 import { getStorage } from 'firebase-admin/storage';
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
@@ -120,6 +120,11 @@ import {
   lirePeriode,
   numeroReleve,
   periodesDisponibles,
+  coffresDuReleve,
+  idCopieReleve,
+  moisPrecedent,
+  moisTermine,
+  ouvertAvantFin,
   releveInclus,
   type EcritureReleve,
 } from './releveClient.ts';
@@ -136,6 +141,7 @@ import {
   creerCoffre,
   executerDeblocagesEchus,
   executerInteretsDus,
+  mouvementsCoffresPeriode,
   interetsDuCoffre,
   participantsDuCoffre,
   partagerCoffre,
@@ -148,7 +154,7 @@ import {
   type InteretsVerses,
 } from './coffres.ts';
 import {
-  apresTentative, estDu, prochaineDate, ProgrammationInvalide, referenceVersement, validerProgrammation, vueVersement,
+  aPrevenirLaVeille, apresTentative, estDu, idVersement, lendemain, prochaineDate, ProgrammationInvalide, referenceVersementDe, validerProgrammation, vueVersement,
   type ResultatVersement, type VersementProgramme,
 } from './versementsProgrammes.ts';
 import {
@@ -184,7 +190,7 @@ import {
 } from './securiteClient.ts';
 import { mouvementTontine, paiementsTontine, type PaiementTontine } from './tontines.ts';
 import {
-  cleNotification, notificationCoffre, notificationCollecte, notificationReclamation, notificationSecurite, notificationTontine, nouveauxInvites, rappelsCotisation,
+  cleNotification, notificationCoffre, notificationCollecte, notificationReclamation, notificationReleve, notificationSecurite, notificationTontine, nouveauxInvites, rappelsCotisation,
   typeNotificationReclamation, type Notification, type TypeCollecte, type TypeSecurite, type TypeTontine,
 } from './notifications.ts';
 import { retirerCollecteVersEpargne, soldeCollecte } from './collectes.ts';
@@ -1431,6 +1437,8 @@ export const onDossierKycCree = onDocumentCreated({ document: 'dossiers_kyc/{dos
       nom: typeof f.nom === 'string' ? f.nom : null,
       prenoms: typeof f.prenoms === 'string' ? f.prenoms : null,
       naissance: typeof f.date_naissance === 'string' ? f.date_naissance : null,
+      delivrance: typeof d.date_delivrance === 'string' ? d.date_delivrance : null,
+      expiration: typeof d.date_expiration === 'string' ? d.date_expiration : null,
       recto,
       verso,
       selfie,
@@ -1573,7 +1581,7 @@ export const clientCompte = appel(async (req) => {
     solde: Number(compteAJour.solde),
     coffres: Number(coffres.rows[0].total),
     liste_coffres: listeCoffres.map((k, i) => ({ ...coffrePourClient(k, aujourdhui, versements.get(k.id) ?? null), ...details[i] })),
-    coffres_rejoints: await Promise.all(rejoints.map((k) => coffreRejointPourClient(k, aujourdhui))),
+    coffres_rejoints: await Promise.all(rejoints.map((k) => coffreRejointPourClient(k, aujourdhui, versements.get(k.id) ?? null))),
     conditions_coffres: conditionsCoffres,
     operations: lignes.map((l) => ({
       id: l.id,
@@ -1610,10 +1618,112 @@ export const clientRelevesDisponibles = appel(async (req) => {
   return { inclus: await releveOuvert(), compte_ouvert: true, periodes: periodesDisponibles(new Date(ouvertLe), new Date()) };
 });
 
+class ReleveTropLong extends Error {}
+
 /**
- * Relevé d'un mois : établissement, titulaire, solde d'ouverture, écritures du compte d'épargne,
- * totaux et solde de clôture. L'application le met en page en PDF. Le mois en cours est arrêté à
- * l'instant de la demande.
+ * Établit le relevé d'un mois : établissement, titulaire, solde d'ouverture, écritures du compte
+ * d'épargne, totaux, solde de clôture, et le résumé des coffres (intérêts compris). Le mois en cours
+ * est arrêté à l'instant de la demande.
+ */
+async function etablirReleveClient(p: { emfId: string; compte: Compte; fiche: FirebaseFirestore.DocumentData; periode: string; maintenant: Date }) {
+  const { emfId, compte, fiche, periode, maintenant } = p;
+  const { debut, fin } = bornesMois(periode);
+  const arrete = fin < maintenant ? fin : maintenant;
+  const pool = await registre();
+  const [avant, lignes, emf, mouvementsCoffres] = await Promise.all([
+    pool.query<{ solde_apres: string }>(
+      `SELECT solde_apres FROM ecritures WHERE compte_id = $1 AND cree_le < $2 ORDER BY id DESC LIMIT 1`,
+      [compte.id, debut],
+    ),
+    pool.query<{ cree_le: Date; type: string; sens: 'DEBIT' | 'CREDIT'; montant: string; solde_apres: string; operation_id: string; coffre: string | null }>(
+      `SELECT e.cree_le, o.type, e.sens, e.montant, e.solde_apres, e.operation_id, k.nom AS coffre
+         FROM ecritures e
+         JOIN operations o ON o.id = e.operation_id
+         LEFT JOIN coffres k ON o.contexte_type = 'COFFRE' AND k.id::text = o.contexte_id
+        WHERE e.compte_id = $1 AND e.cree_le >= $2 AND e.cree_le < $3
+        ORDER BY e.id
+        LIMIT $4`,
+      [compte.id, debut, arrete, LIGNES_MAX + 1],
+    ),
+    getFirestore().doc(`emf/${emfId}`).get(),
+    // Coffres du client : soldes d'ouverture et de clôture, versements, retraits et intérêts du mois.
+    mouvementsCoffresPeriode(pool, { emfId, uid: compte.titulaire_id, debut, fin: arrete }),
+  ]);
+  if (lignes.rows.length > LIGNES_MAX) throw new ReleveTropLong();
+  const ecritures: EcritureReleve[] = lignes.rows.map((l) => ({
+    date: l.cree_le, type: l.type, sens: l.sens, montant: Number(l.montant), solde_apres: Number(l.solde_apres), operation_id: l.operation_id, coffre: l.coffre,
+  }));
+  const calcul = construireReleve(Number(avant.rows[0]?.solde_apres ?? 0), ecritures);
+  const coffres = coffresDuReleve(
+    mouvementsCoffres,
+    arrete,
+  );
+  const e = emf.data() ?? {};
+  const numeroCompte = (fiche.compte_epargne?.numero as string | undefined) ?? compte.id.slice(0, 8).toUpperCase();
+  const champ = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  return {
+    numero: numeroReleve(numeroCompte, periode),
+    periode,
+    du: debut.toISOString(),
+    au: arrete.toISOString(),
+    mois_en_cours: arrete < fin,
+    edite_le: maintenant.toISOString(),
+    etablissement: {
+      sigle: champ(e.sigle) ?? emfId,
+      raison_sociale: champ(e.raison_sociale),
+      agrement: champ(e.numero_agrement_cobac),
+      adresse: champ(e.adresse),
+      ville: champ(e.ville),
+    },
+    titulaire: {
+      nom: [champ(fiche.prenoms), champ(fiche.nom)?.toUpperCase()].filter(Boolean).join(' '),
+      telephone: champ(fiche.telephone),
+      ville: champ(fiche.ville),
+      quartier: champ(fiche.quartier),
+    },
+    compte: { numero: numeroCompte, statut: compte.statut },
+    ...calcul,
+    coffres,
+  };
+}
+
+type Releve = Awaited<ReturnType<typeof etablirReleveClient>>;
+
+const copieReleveRef = (compteId: string, periode: string) => getFirestore().doc(`releves_compte/${idCopieReleve(compteId, periode)}`);
+
+/**
+ * Relevé d'un mois terminé, tel qu'il a été établi la première fois (copie gardée dans
+ * releves_compte, lisible par le serveur seulement) : le client le retrouve à l'identique, même si
+ * le nom de l'établissement ou ses propres coordonnées ont changé depuis. La copie est créée à la
+ * première demande ou par l'envoi mensuel. Le mois en cours n'est jamais gardé.
+ */
+async function releveGarde(p: Parameters<typeof etablirReleveClient>[0]): Promise<{ releve: Releve; nouveau: boolean }> {
+  if (!moisTermine(p.periode, p.maintenant)) return { releve: await etablirReleveClient(p), nouveau: false };
+  const ref = copieReleveRef(p.compte.id, p.periode);
+  const copie = await ref.get();
+  if (copie.exists) return { releve: copie.data()!.releve as Releve, nouveau: false };
+  const releve = await etablirReleveClient(p);
+  const contenu = JSON.stringify(releve);
+  try {
+    await ref.create({
+      utilisateur_id: p.compte.titulaire_id,
+      emf_id: p.emfId,
+      compte_id: p.compte.id,
+      periode: p.periode,
+      releve,
+      empreinte: createHash('sha256').update(contenu).digest('hex'),
+      genere_le: FieldValue.serverTimestamp(),
+    });
+    return { releve, nouveau: true };
+  } catch (e) {
+    // Établi au même instant par l'envoi mensuel : on rend la copie déjà gardée.
+    if ((e as { code?: number }).code === 6) return { releve: (await ref.get()).data()!.releve as Releve, nouveau: false };
+    throw e;
+  }
+}
+
+/**
+ * Relevé d'un mois demandé par le client. L'application le met en page en PDF sans rien recalculer.
  */
 export const clientReleve = appel(async (req) => {
   const a = await lireClientActif(req);
@@ -1624,63 +1734,13 @@ export const clientReleve = appel(async (req) => {
   const maintenant = new Date();
   const ouvertLe = new Date((a.compte as Compte & { ouvert_le?: Date }).ouvert_le ?? maintenant);
   if (!periodesDisponibles(ouvertLe, maintenant).includes(periode)) throw new HttpsError('invalid-argument', 'Ce mois n’est pas disponible.');
-  const { debut, fin } = bornesMois(periode);
-  const arrete = fin < maintenant ? fin : maintenant;
-  const pool = await registre();
-  const [avant, lignes, emf] = await Promise.all([
-    pool.query<{ solde_apres: string }>(
-      `SELECT solde_apres FROM ecritures WHERE compte_id = $1 AND cree_le < $2 ORDER BY id DESC LIMIT 1`,
-      [a.compte.id, debut],
-    ),
-    pool.query<{ cree_le: Date; type: string; sens: 'DEBIT' | 'CREDIT'; montant: string; solde_apres: string; operation_id: string; coffre: string | null }>(
-      `SELECT e.cree_le, o.type, e.sens, e.montant, e.solde_apres, e.operation_id, k.nom AS coffre
-         FROM ecritures e
-         JOIN operations o ON o.id = e.operation_id
-         LEFT JOIN coffres k ON o.contexte_type = 'COFFRE' AND k.id::text = o.contexte_id
-        WHERE e.compte_id = $1 AND e.cree_le >= $2 AND e.cree_le < $3
-        ORDER BY e.id
-        LIMIT $4`,
-      [a.compte.id, debut, arrete, LIGNES_MAX + 1],
-    ),
-    getFirestore().doc(`emf/${a.emfId}`).get(),
-  ]);
-  if (lignes.rows.length > LIGNES_MAX) throw new HttpsError('resource-exhausted', 'Ce relevé est trop long pour être produit ici. Demandez-le à votre agence.');
-  const ecritures: EcritureReleve[] = lignes.rows.map((l) => ({
-    date: l.cree_le, type: l.type, sens: l.sens, montant: Number(l.montant), solde_apres: Number(l.solde_apres), operation_id: l.operation_id, coffre: l.coffre,
-  }));
-  let calcul;
   try {
-    calcul = construireReleve(Number(avant.rows[0]?.solde_apres ?? 0), ecritures);
+    return (await releveGarde({ emfId: a.emfId, compte: a.compte, fiche: a.fiche, periode, maintenant })).releve;
   } catch (e) {
+    if (e instanceof ReleveTropLong) throw new HttpsError('resource-exhausted', 'Ce relevé est trop long pour être produit ici. Demandez-le à votre agence.');
     console.error('Relevé incohérent', a.compte.id, periode, e);
     throw new HttpsError('internal', 'Le relevé n’a pas pu être établi. Réessayez plus tard ou contactez le support.');
   }
-  const e = emf.data() ?? {};
-  const numeroCompte = (a.fiche.compte_epargne?.numero as string | undefined) ?? a.compte.id.slice(0, 8).toUpperCase();
-  const champ = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
-  return {
-    numero: numeroReleve(numeroCompte, periode),
-    periode,
-    du: debut.toISOString(),
-    au: arrete.toISOString(),
-    mois_en_cours: arrete < fin,
-    edite_le: maintenant.toISOString(),
-    etablissement: {
-      sigle: champ(e.sigle) ?? a.emfId,
-      raison_sociale: champ(e.raison_sociale),
-      agrement: champ(e.numero_agrement_cobac),
-      adresse: champ(e.adresse),
-      ville: champ(e.ville),
-    },
-    titulaire: {
-      nom: [champ(a.fiche.prenoms), champ(a.fiche.nom)?.toUpperCase()].filter(Boolean).join(' '),
-      telephone: champ(a.fiche.telephone),
-      ville: champ(a.fiche.ville),
-      quartier: champ(a.fiche.quartier),
-    },
-    compte: { numero: numeroCompte, statut: a.compte.statut },
-    ...calcul,
-  };
 });
 
 /** Aperçu d'un dépôt ou d'un retrait : frais, montant crédité ou débité, double validation. */
@@ -1861,9 +1921,9 @@ async function detailsCoffre(pool: Pool, k: Coffre, aujourdhui: string) {
 }
 
 /** Coffre partagé dont le client est participant : ce qu'il peut voir (ni code, ni détail des autres). */
-async function coffreRejointPourClient(k: Awaited<ReturnType<typeof coffresRejoints>>[number], aujourdhui: string) {
+async function coffreRejointPourClient(k: Awaited<ReturnType<typeof coffresRejoints>>[number], aujourdhui: string, versement: VersementProgramme | null = null) {
   return {
-    ...coffrePourClient({ ...k, demande: null }, aujourdhui),
+    ...coffrePourClient({ ...k, demande: null }, aujourdhui, versement),
     role: 'PARTICIPANT' as const,
     taux: k.taux_remuneration,
     interets: null,
@@ -2003,8 +2063,9 @@ export const clientCloturerCoffre = appel(async (req) => {
   await notifierInterets(await executerInteretsDus(pool, { aujourdhui: aujourdhuiBrazzaville(), emfId: a.emfId, uid: a.c.uid }));
   const nom = (await coffresDuClient(pool, a.emfId, a.c.uid)).find((k) => k.id === coffreId)?.nom ?? '';
   const { participants } = await cloturerCoffre(pool, { emfId: a.emfId, uid: a.c.uid, coffreId });
-  // Un coffre clôturé ne reçoit plus de versement programmé.
+  // Un coffre clôturé ne reçoit plus de versement programmé, ni du propriétaire ni des participants.
   await versementRef(coffreId).delete();
+  await arreterVersementsParticipants(coffreId);
   await journalArgent(a, 'CLIENT_COFFRE_CLOTURE', coffreId, participants.length ? { participants_retires: participants.length } : null, 'COFFRE');
   for (const uid of participants) {
     await notifier(uid, notificationCoffre('COFFRE_PARTAGE_FERME', { coffreId, coffre: nom, qui: nomCourt(a.fiche) }), `COFFRE_PARTAGE_FERME-${coffreId}-${uid}`);
@@ -2045,6 +2106,7 @@ export const clientArreterPartageCoffre = appel(async (req) => {
   const k = (await coffresDuClient(pool, a.emfId, a.c.uid)).find((x) => x.id === coffreId);
   if (!k) throw new HttpsError('not-found', 'Ce coffre est introuvable.');
   const { participants } = await arreterPartage(pool, { emfId: a.emfId, uid: a.c.uid, coffreId });
+  await arreterVersementsParticipants(coffreId);
   await journalArgent(a, 'CLIENT_COFFRE_PARTAGE_ARRETE', coffreId, { participants_retires: participants.length }, 'COFFRE');
   for (const uid of participants) {
     await notifier(uid, notificationCoffre('COFFRE_PARTAGE_FERME', { coffreId, coffre: k.nom, qui: nomCourt(a.fiche) }), `COFFRE_PARTAGE_FERME-${coffreId}-${uid}-${Date.now()}`);
@@ -2098,6 +2160,7 @@ export const clientQuitterCoffre = appel(async (req) => {
   const coffreId = exigerCoffreId(req.data?.coffre_id);
   const a = await lireClientActif(req);
   const { coffre } = await retirerParticipant(await registre(), { emfId: a.emfId, uid: a.c.uid, coffreId, participantUid: a.c.uid });
+  await arreterVersementsParticipants(coffreId, a.c.uid);
   await journalArgent(a, 'CLIENT_COFFRE_QUITTE', coffreId, null, 'COFFRE');
   await notifier(coffre.utilisateur_id, notificationCoffre('COFFRE_PARTICIPANT_PARTI', { coffreId, coffre: coffre.nom, qui: nomCourt(a.fiche) }));
   return { quitte: true };
@@ -2113,6 +2176,7 @@ export const clientRetirerParticipantCoffre = appel(async (req) => {
   const pool = await registre();
   if (!(await coffresDuClient(pool, a.emfId, a.c.uid)).some((k) => k.id === coffreId)) throw new HttpsError('not-found', 'Ce coffre est introuvable.');
   const { coffre } = await retirerParticipant(pool, { emfId: a.emfId, uid: a.c.uid, coffreId, participantUid: participant });
+  await arreterVersementsParticipants(coffreId, participant);
   await journalArgent(a, 'CLIENT_COFFRE_PARTICIPANT_RETIRE', coffreId, { participant }, 'COFFRE');
   await notifier(participant, notificationCoffre('COFFRE_PARTAGE_RETIRE', { coffreId, coffre: coffre.nom, qui: nomCourt(a.fiche) }));
   return { retire: true };
@@ -2138,8 +2202,12 @@ export const clientProgrammerVersement = appel(async (req) => {
   }
   const a = await lireClientActif(req);
   const compte = exigerCompteUtilisable(a);
-  const k = (await coffresDuClient(await registre(), a.emfId, a.c.uid)).find((x) => x.id === coffreId && x.statut === 'ACTIF');
+  const pool = await registre();
+  // Son propre coffre, ou le coffre partagé d'un proche auquel le client participe [COF-05].
+  const mien = (await coffresDuClient(pool, a.emfId, a.c.uid)).find((x) => x.id === coffreId && x.statut === 'ACTIF');
+  const k = mien ?? (await coffresRejoints(pool, a.emfId, a.c.uid)).find((x) => x.id === coffreId);
   if (!k) throw new HttpsError('not-found', 'Ce coffre est introuvable.');
+  const participant = !mien;
   await exigerPin(a, req.data);
   const v: VersementEnBase = {
     ...p,
@@ -2154,10 +2222,12 @@ export const clientProgrammerVersement = appel(async (req) => {
     dernier_resultat: null,
     echecs_consecutifs: 0,
     suspendu_motif: null,
+    participant,
   };
-  const avant = (await versementRef(coffreId).get()).data() as VersementEnBase | undefined;
-  await versementRef(coffreId).set({ ...v, derniere_date: avant?.derniere_date ?? null, maj_le: FieldValue.serverTimestamp() });
-  await journalArgent(a, 'CLIENT_COFFRE_VERSEMENT_PROGRAMME', coffreId, p, 'COFFRE');
+  const ref = versementRef(idVersement(coffreId, a.c.uid, participant));
+  const avant = (await ref.get()).data() as VersementEnBase | undefined;
+  await ref.set({ ...v, derniere_date: avant?.derniere_date ?? null, maj_le: FieldValue.serverTimestamp() });
+  await journalArgent(a, 'CLIENT_COFFRE_VERSEMENT_PROGRAMME', coffreId, participant ? { ...p, participant: true } : p, 'COFFRE');
   return vueVersement(v);
 });
 
@@ -2165,13 +2235,54 @@ export const clientProgrammerVersement = appel(async (req) => {
 export const clientArreterVersement = appel(async (req) => {
   const coffreId = exigerCoffreId(req.data?.coffre_id);
   const a = await lireClientActif(req);
-  const ref = versementRef(coffreId);
-  const v = (await ref.get()).data() as VersementEnBase | undefined;
+  // La programmation du client : la sienne s'il est propriétaire, sinon celle de participant.
+  let ref = versementRef(idVersement(coffreId, a.c.uid, false));
+  let v = (await ref.get()).data() as VersementEnBase | undefined;
+  if (!v || v.uid !== a.c.uid) {
+    ref = versementRef(idVersement(coffreId, a.c.uid, true));
+    v = (await ref.get()).data() as VersementEnBase | undefined;
+  }
   if (!v || v.uid !== a.c.uid) return { arrete: true };
   await ref.delete();
   await journalArgent(a, 'CLIENT_COFFRE_VERSEMENT_ARRETE', coffreId, null, 'COFFRE');
   return { arrete: true };
 });
+
+/**
+ * Arrête les versements programmés de participants vers un coffre : d'un seul (départ, retrait) ou
+ * de tous (fin du partage, clôture). Rien ne part plus vers un coffre dont on ne fait plus partie.
+ */
+async function arreterVersementsParticipants(coffreId: string, uid?: string): Promise<void> {
+  if (uid) {
+    await versementRef(idVersement(coffreId, uid, true)).delete();
+    return;
+  }
+  const snap = await getFirestore().collection('versements_programmes').where('coffre_id', '==', coffreId).get();
+  await Promise.all(snap.docs.filter((d) => (d.data() as VersementEnBase).participant === true).map((d) => d.ref.delete()));
+}
+
+/**
+ * La veille d'un versement programmé, prévient le client si son épargne ne le couvre pas encore
+ * (une seule fois par échéance), pour qu'il ait le temps de déposer.
+ */
+async function prevenirVersementsDeDemain(): Promise<number> {
+  const aujourdhui = aujourdhuiBrazzaville();
+  const snap = await getFirestore().collection('versements_programmes').where('prochaine_date', '==', lendemain(aujourdhui)).get();
+  const pool = await registre();
+  let n = 0;
+  for (const d of snap.docs) {
+    const v = d.data() as VersementEnBase;
+    try {
+      const compte = await lireCompte(pool, v.compte_epargne_id);
+      if (!aPrevenirLaVeille(v, aujourdhui, Number(compte.solde))) continue;
+      await notifier(v.uid, notificationCoffre('COFFRE_VERSEMENT_DEMAIN', { coffreId: v.coffre_id, coffre: v.coffre_nom }), `COFFRE_VERSEMENT_DEMAIN-${d.id}-${v.prochaine_date}`);
+      n++;
+    } catch (e) {
+      console.error('Rappel de versement programmé non envoyé', d.id, e);
+    }
+  }
+  return n;
+}
 
 /** Un versement arrivé à échéance : le virement (idempotent par sa référence), puis la date suivante. */
 async function executerVersement(id: string, v: VersementEnBase, aujourdhui: string): Promise<VersementEnBase> {
@@ -2184,7 +2295,7 @@ async function executerVersement(id: string, v: VersementEnBase, aujourdhui: str
   } else {
     try {
       const r = await alimenterCoffreClient(await registre(), {
-        reference: referenceVersement(v.coffre_id, date),
+        reference: referenceVersementDe(v, date),
         emfId: v.emf_id,
         uid: v.uid,
         compteEpargneId: v.compte_epargne_id,
@@ -4132,11 +4243,47 @@ export const coffresInteretsNuit = onMessagePublished(SUJET_LBC_NUIT, async () =
   if (verses.length) console.log(`Intérêts de coffres versés : ${verses.length}`);
 });
 
+/**
+ * Chaque nuit : le relevé du mois qui vient de se terminer est établi et gardé pour chaque compte
+ * d'épargne ouvert avant la fin du mois, et le client est prévenu (une fois). Les comptes déjà
+ * traités sont passés : la tâche peut tourner plusieurs nuits de suite sans rien refaire.
+ */
+export const relevesMensuelsNuit = onMessagePublished({ topic: SUJET_LBC_NUIT, timeoutSeconds: 540, memory: '512MiB' }, async () => {
+  if (!registreConfigure() || !(await releveOuvert())) return;
+  const maintenant = new Date();
+  const periode = moisPrecedent(maintenant);
+  const { fin } = bornesMois(periode);
+  const pool = await registre();
+  const comptes = await pool.query<Compte & { ouvert_le: Date }>(
+    `SELECT * FROM comptes WHERE type = 'EPARGNE_CLIENT' AND statut <> 'CLOTURE' AND ouvert_le < $1 ORDER BY id`,
+    [fin],
+  );
+  let envoyes = 0;
+  for (const compte of comptes.rows) {
+    if (!ouvertAvantFin(new Date(compte.ouvert_le), periode)) continue;
+    try {
+      if ((await copieReleveRef(compte.id, periode).get()).exists) continue;
+      const fiche = (await getFirestore().doc(`utilisateurs/${compte.titulaire_id}`).get()).data();
+      if (!fiche || fiche.statut === 'CLOTURE') continue;
+      const { nouveau } = await releveGarde({ emfId: compte.emf_id, compte, fiche, periode, maintenant });
+      if (nouveau) {
+        await notifier(compte.titulaire_id, notificationReleve(periode), `RELEVE_DISPONIBLE-${compte.id}-${periode}`);
+        envoyes++;
+      }
+    } catch (e) {
+      console.error('Relevé mensuel non établi', compte.id, periode, e);
+    }
+  }
+  if (envoyes) console.log(`Relevés de ${periode} établis et annoncés : ${envoyes}`);
+});
+
 /** Versements programmés vers les coffres, chaque nuit [COF-02]. */
 export const coffresVersementsNuit = onMessagePublished(SUJET_LBC_NUIT, async () => {
   if (!registreConfigure()) return;
   const v = await executerVersementsDus();
-  console.log(`Versements programmés examinés : ${v.size}`);
+  // Puis les rappels de la veille, sur les soldes à jour des versements du jour.
+  const prevenus = await prevenirVersementsDeDemain();
+  console.log(`Versements programmés examinés : ${v.size}, rappels de la veille : ${prevenus}`);
 });
 
 // ---------------------------------------------------------------- Guichet de l'EMF [EMF-02, CPT-04, KYC-07]

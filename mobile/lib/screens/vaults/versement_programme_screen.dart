@@ -104,7 +104,11 @@ class _VersementProgrammeScreenState extends State<VersementProgrammeScreen> {
           TextSpan(style: TextStyle(fontSize: 13.5, color: palette.onSurfaceVariant, height: 1.45), children: [
             const TextSpan(text: 'Chaque échéance, une somme passe de votre épargne au coffre '),
             TextSpan(text: '« ${k.nom} »', style: TextStyle(fontWeight: FontWeight.w700, color: palette.onSurface)),
-            const TextSpan(text: ', sans frais et sans que vous ayez à y penser.'),
+            TextSpan(
+              text: k.estParticipant
+                  ? ' ${deNom(k.proprietaire ?? 'votre proche')}, sans frais. Cet argent appartient ensuite au propriétaire du coffre.'
+                  : ', sans frais et sans que vous ayez à y penser.',
+            ),
           ]),
         ),
         vGap(AppSpace.l),
@@ -155,8 +159,9 @@ class _VersementProgrammeScreenState extends State<VersementProgrammeScreen> {
         vGap(AppSpace.m),
         const NoteInfo(
           icone: AppIcones.info,
-          texte: 'Le versement part le jour de l’échéance, dans la nuit. Si votre épargne ne suffit pas, il est retenté à l’échéance suivante ; '
-              'après trois échecs de suite, il est suspendu. Vous pouvez le modifier ou l’arrêter à tout moment depuis le coffre.',
+          texte: 'Le versement part le jour de l’échéance, dans la nuit. La veille, vous êtes prévenu si votre épargne ne suffit pas. '
+              'Sans argent, il est retenté à l’échéance suivante ; après trois échecs de suite, il est suspendu. '
+              'Vous pouvez le modifier ou l’arrêter à tout moment depuis le coffre.',
         ),
       ],
     );

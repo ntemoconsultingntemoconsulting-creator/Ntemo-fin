@@ -117,4 +117,32 @@ void main() {
     final octets = await tester.runAsync(() => releveEnPdf(vide));
     expect(ascii.decode(octets!.take(5).toList()), '%PDF-');
   });
+
+  testWidgets('relevé : section « Mes coffres », intérêts compris, à l’écran et dans le PDF', (tester) async {
+    final avecCoffres = {
+      ..._json,
+      'coffres': [
+        {'nom': 'Terrain', 'cloture': false, 'solde_ouverture': 50000, 'versements': 3000, 'retraits': 0, 'interets': 146, 'solde_cloture': 53146},
+        {'nom': 'Fête', 'cloture': true, 'solde_ouverture': 2000, 'versements': 0, 'retraits': 2000, 'interets': 0, 'solde_cloture': 0},
+      ],
+    };
+    final r = ReleveCompte.depuis(jsonDecode(jsonEncode(avecCoffres)) as Map<String, dynamic>);
+    expect(r.coffres, hasLength(2));
+    expect(r.interetsCoffres, 146);
+    expect(ReleveCompte.depuis(_json).coffres, isEmpty, reason: 'relevé gardé avant cette section');
+
+    ReleveScreen.releveDeTest = (p) async => r;
+    await tester.binding.setSurfaceSize(const Size(420, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_app(const ReleveScreen(periode: '2026-12')));
+    await tester.pumpAndSettle();
+    expect(find.text('Mes coffres'), findsOneWidget);
+    expect(find.text('Intérêts reçus'), findsOneWidget);
+    expect(find.text('+ 146\u00a0FCFA'), findsOneWidget);
+    expect(find.text('Clôturé'), findsOneWidget);
+    expect(find.text('53\u202f146\u00a0FCFA'), findsOneWidget);
+
+    final octets = await tester.runAsync(() => releveEnPdf(r));
+    expect(ascii.decode(octets!.take(5).toList()), '%PDF-');
+  });
 }

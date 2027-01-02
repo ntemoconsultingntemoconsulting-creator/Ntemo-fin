@@ -66,7 +66,7 @@ class _AbonnementScreenState extends State<AbonnementScreen> {
                     textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: palette.onSurface)),
                 vGap(AppSpace.s),
                 Text(
-                  'Le paiement de l’abonnement depuis l’application arrive prochainement. '
+                  'Vous pourrez bientôt payer votre abonnement depuis l’application, par MTN Mobile Money ou Airtel Money. '
                   'En attendant, votre offre actuelle reste active, sans rien à payer.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 14, color: palette.onSurfaceVariant, height: 1.45),

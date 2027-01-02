@@ -5,6 +5,7 @@ import 'package:ntemo_mobile/models/argent.dart';
 import 'package:ntemo_mobile/models/client.dart';
 import 'package:ntemo_mobile/models/tontine.dart';
 import 'package:ntemo_mobile/screens/vaults/coffre_screen.dart';
+import 'package:ntemo_mobile/screens/vaults/versement_programme_screen.dart';
 import 'package:ntemo_mobile/screens/vaults/nouveau_coffre_screen.dart';
 import 'package:ntemo_mobile/screens/vaults/rejoindre_coffre_screen.dart';
 import 'package:ntemo_mobile/screens/vaults/vaults_screen.dart';
@@ -169,7 +170,29 @@ void main() {
     expect(find.text('Quitter ce coffre'), findsOneWidget);
     expect(find.text('Retirer'), findsNothing);
     expect(find.text('Coffre partagé'), findsNothing);
-    expect(find.text('Versement programmé'), findsNothing);
+    // Le participant peut programmer ses propres versements vers le coffre de son proche.
+    expect(find.text('Versement programmé'), findsOneWidget);
+    expect(find.text('Programmer un versement'), findsOneWidget);
+  });
+
+  testWidgets('coffre d’un proche : mon versement programmé, et l’écran qui le règle', (tester) async {
+    await _grand(tester);
+    final avecVersement = CoffreClient(
+      id: 'k9', nom: 'Mariage de Léa', categorie: 'FETE', objectif: 800000, solde: 120000,
+      role: 'PARTICIPANT', proprietaire: 'Awa M.', nbParticipants: 3, moiVerse: 15000,
+      versement: VersementProgramme(montant: 5000, hebdomadaire: false, jour: 5, prochaineDate: DateTime(2027, 2, 5)),
+    );
+    await tester.pumpWidget(_app(const CoffreScreen(coffreId: 'k9'), () => _compte(rejoints: [avecVersement])));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Prochain versement le'), findsOneWidget);
+    expect(find.text('Modifier'), findsOneWidget);
+    expect(find.text('Retirer'), findsNothing);
+
+    await tester.tap(find.text('Modifier'));
+    await tester.pumpAndSettle();
+    expect(find.byType(VersementProgrammeScreen), findsOneWidget);
+    expect(find.textContaining('d’Awa M., sans frais. Cet argent appartient ensuite au propriétaire du coffre.'), findsOneWidget);
+    expect(find.textContaining('La veille, vous êtes prévenu si votre épargne ne suffit pas.'), findsOneWidget);
   });
 
   testWidgets('liste des coffres : partagés avec moi, et rejoindre avec un code', (tester) async {

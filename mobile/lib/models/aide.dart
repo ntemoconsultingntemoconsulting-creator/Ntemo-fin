@@ -135,10 +135,11 @@ const themesAide = <ThemeAide>[
       resume: 'Un relevé par mois, en PDF, pour les 12 derniers mois.',
       etapes: [
         'Ouvrez l’historique, puis « Relevés de compte ».',
-        'Choisissez le mois : le relevé s’affiche avec le solde de début, les mouvements et le solde de fin.',
+        'Choisissez le mois : le relevé s’affiche avec le solde de début, les mouvements, le solde de fin et vos coffres (versements, retraits, intérêts).',
         'Touchez « Télécharger le PDF » pour l’enregistrer ou le partager.',
       ],
-      bonASavoir: 'Le relevé téléchargeable dépend de votre offre.',
+      bonASavoir: 'Le relevé téléchargeable dépend de votre offre. Au début de chaque mois, une notification vous prévient que le relevé du mois écoulé est prêt. '
+          'Un mois terminé est gardé tel qu’il a été établi : vous le retrouvez à l’identique.',
       categorie: 'ABONNEMENT',
     ),
   ]),
@@ -164,7 +165,8 @@ const themesAide = <ThemeAide>[
         'Saisissez le montant, choisissez chaque semaine ou chaque mois, puis le jour.',
         'Vérifiez la date du premier versement et confirmez avec votre code PIN.',
       ],
-      bonASavoir: 'Le versement passe de votre épargne au coffre, sans frais. Si votre épargne ne suffit pas, il est retenté à l’échéance suivante ; '
+      bonASavoir: 'Le versement passe de votre épargne au coffre, sans frais. La veille, une notification vous prévient si votre épargne ne suffit pas. '
+          'Sans argent, il est retenté à l’échéance suivante ; '
           'après trois échecs de suite, il est suspendu et vous pouvez le réactiver. Vous l’arrêtez quand vous voulez, depuis le coffre.',
       categorie: 'AUTRE',
     ),
@@ -199,7 +201,7 @@ const themesAide = <ThemeAide>[
       etapes: [
         'Pour partager : ouvrez le coffre, puis « Partager ce coffre ». Donnez le code à vos proches, par SMS ou sur WhatsApp.',
         'Pour rejoindre : onglet Coffres, « Rejoindre un coffre partagé », puis saisissez le code reçu.',
-        'Chaque participant verse depuis sa propre épargne, quand il veut.',
+        'Chaque participant verse depuis sa propre épargne, quand il veut, ou programme un versement chaque semaine ou chaque mois.',
       ],
       bonASavoir: 'L’argent versé appartient au propriétaire du coffre : lui seul peut le retirer ou clôturer le coffre. '
           'Les participants voient le montant total et leurs propres versements. Chacun peut quitter le coffre, et le propriétaire peut retirer un participant ou changer de code ; '

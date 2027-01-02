@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  apresTentative, estDu, jourSemaine, prochaineDate, ProgrammationInvalide, referenceVersement, validerProgrammation, vueVersement,
+  aPrevenirLaVeille, apresTentative, estDu, idVersement, jourSemaine, lendemain, prochaineDate, ProgrammationInvalide, referenceVersement,
+  referenceVersementDe, validerProgrammation, vueVersement,
   type VersementProgramme,
 } from '../src/versementsProgrammes.ts';
 
@@ -65,4 +66,24 @@ test('versement programmé : un retard ne fait qu’un versement, suspension apr
   // Un succès remet le compteur à zéro.
   assert.equal(apresTentative({ ...base, echecs_consecutifs: 2 }, 'EFFECTUE', '2027-01-10').echecs_consecutifs, 0);
   assert.equal(vueVersement(null), null);
+});
+
+test('versement programmé d’un participant : sa propre programmation et ses propres références', () => {
+  assert.equal(idVersement('k1', 'u1', false), 'k1', 'le propriétaire garde l’identifiant d’origine');
+  assert.equal(idVersement('k1', 'u2', true), 'k1_u2');
+  assert.equal(referenceVersementDe({ coffre_id: 'k1', uid: 'u1' }, '2027-02-01'), referenceVersement('k1', '2027-02-01'));
+  const p = referenceVersementDe({ coffre_id: 'k1', uid: 'u2', participant: true }, '2027-02-01');
+  assert.notEqual(p, referenceVersement('k1', '2027-02-01'), 'jamais confondu avec le versement du propriétaire le même jour');
+  assert.notEqual(p, referenceVersementDe({ coffre_id: 'k1', uid: 'u3', participant: true }, '2027-02-01'));
+  // Identifiants réels : un coffre (uuid) et un uid Firebase tiennent dans la limite de 120 caractères.
+  assert.ok(referenceVersementDe({ coffre_id: '3f2b8c1e-5d7a-4e21-9b3c-8a1f0d2e4c6b', uid: 'a'.repeat(28), participant: true }, '2027-02-01').length <= 120);
+});
+
+test('versement programmé : rappel la veille seulement si l’épargne ne suffit pas', () => {
+  const v = { actif: true, prochaine_date: '2027-03-01', montant: 5000 };
+  assert.equal(lendemain('2027-02-28'), '2027-03-01');
+  assert.equal(aPrevenirLaVeille(v, '2027-02-28', 4999), true);
+  assert.equal(aPrevenirLaVeille(v, '2027-02-28', 5000), false);
+  assert.equal(aPrevenirLaVeille(v, '2027-02-27', 0), false, 'pas l’avant-veille');
+  assert.equal(aPrevenirLaVeille({ ...v, actif: false }, '2027-02-28', 0), false, 'suspendu : pas de rappel');
 });

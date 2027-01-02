@@ -9,6 +9,7 @@ import '../../services/client_service.dart';
 import '../../services/notifications.dart';
 import '../../services/regles.dart';
 import '../../services/tontines_suivi.dart';
+import '../argent/releves_screen.dart';
 import '../collectes/collecte_detail_screen.dart';
 import '../collectes/collectes_screen.dart';
 import '../security/security_screen.dart';
@@ -30,6 +31,10 @@ Future<void> ouvrirLien(NavigatorState nav, LienNotification lien, TontinesSuivi
   }
   if (lien.ecran == 'COFFRE') {
     await nav.push(MaterialPageRoute(builder: (_) => CoffreScreen(coffreId: lien.id)));
+    return;
+  }
+  if (lien.ecran == 'RELEVE') {
+    await nav.push(MaterialPageRoute(builder: (_) => ReleveScreen(periode: lien.id)));
     return;
   }
   if (lien.ecran == 'RECLAMATION') {
@@ -96,6 +101,7 @@ Future<void> ouvrirLien(NavigatorState nav, LienNotification lien, TontinesSuivi
       'RECLAMATION_ATTENTE_CLIENT' => (AppIcones.attention, _orange),
       'RECLAMATION_RESOLUE' => (AppIcones.succesPlein, AppColors.green),
       'RECLAMATION_REJETEE' => (AppIcones.annule, AppColors.rouge),
+      'COFFRE_VERSEMENT_DEMAIN' => (AppIcones.horloge, _orange),
       'COFFRE_VERSEMENT_EFFECTUE' => (AppIcones.automatique, AppColors.green),
       'COFFRE_VERSEMENT_ECHEC' => (AppIcones.attention, _orange),
       'COFFRE_VERSEMENT_SUSPENDU' => (AppIcones.annule, AppColors.rouge),
@@ -104,6 +110,7 @@ Future<void> ouvrirLien(NavigatorState nav, LienNotification lien, TontinesSuivi
       'COFFRE_PARTICIPANT_PARTI' => (AppIcones.retirerMembre, _orange),
       'COFFRE_PARTAGE_RETIRE' || 'COFFRE_PARTAGE_FERME' => (AppIcones.communaute, _orange),
       'COFFRE_INTERETS_VERSES' => (AppIcones.epargner, AppColors.green),
+      'RELEVE_DISPONIBLE' => (AppIcones.releve, AppColors.blue),
       _ => (AppIcones.cloche, AppColors.blue),
     };
 

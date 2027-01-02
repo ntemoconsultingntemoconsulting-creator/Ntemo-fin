@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { etatCycle, type Paiement } from '../src/moteurTontine.ts';
 import { parametresMoteur, type TontineDoc } from '../src/tontineClient.ts';
 import {
-  cleNotification, dateLisible, notificationCoffre, notificationCollecte, notificationReclamation, notificationSecurite, typeNotificationReclamation, notificationTontine, nouveauxInvites, rappelsCotisation,
+  cleNotification, dateLisible, moisLisible, notificationReleve, notificationCoffre, notificationCollecte, notificationReclamation, notificationSecurite, typeNotificationReclamation, notificationTontine, nouveauxInvites, rappelsCotisation,
   type TypeCollecte, type TypeSecurite, type TypeTontine,
 } from '../src/notifications.ts';
 
@@ -115,7 +115,7 @@ test('réclamations : le client est prévenu des seuls messages publics du suppo
 
 test('notifications : versement programmé vers un coffre, sans montant', () => {
   for (const type of [
-    'COFFRE_VERSEMENT_EFFECTUE', 'COFFRE_VERSEMENT_ECHEC', 'COFFRE_VERSEMENT_SUSPENDU', 'COFFRE_PARTICIPANT_ARRIVE', 'COFFRE_PARTICIPANT_VERSE',
+    'COFFRE_VERSEMENT_DEMAIN', 'COFFRE_VERSEMENT_EFFECTUE', 'COFFRE_VERSEMENT_ECHEC', 'COFFRE_VERSEMENT_SUSPENDU', 'COFFRE_PARTICIPANT_ARRIVE', 'COFFRE_PARTICIPANT_VERSE',
     'COFFRE_PARTICIPANT_PARTI', 'COFFRE_PARTAGE_RETIRE', 'COFFRE_PARTAGE_FERME', 'COFFRE_INTERETS_VERSES',
   ] as const) {
     const n = notificationCoffre(type, { coffreId: 'k1', coffre: 'Rentrée', soldeInsuffisant: true, qui: 'Awa M.' });
@@ -125,4 +125,15 @@ test('notifications : versement programmé vers un coffre, sans montant', () => 
   }
   assert.match(notificationCoffre('COFFRE_VERSEMENT_ECHEC', { coffreId: 'k1', coffre: 'X', soldeInsuffisant: true }).corps, /épargne ne suffisait pas/);
   assert.match(notificationCoffre('COFFRE_VERSEMENT_ECHEC', { coffreId: 'k1', coffre: 'X' }).corps, /compte ne permettait pas/);
+});
+
+test('notification du relevé mensuel : le mois en toutes lettres, sans montant', () => {
+  assert.equal(moisLisible('2026-12'), 'de décembre 2026');
+  assert.equal(moisLisible('2027-04'), 'd’avril 2027');
+  assert.equal(moisLisible('2027-08'), 'd’août 2027');
+  const n = notificationReleve('2027-01');
+  assert.equal(n.type, 'RELEVE_DISPONIBLE');
+  assert.match(n.corps, /relevé de janvier 2027/);
+  assert.deepEqual(n.lien, { ecran: 'RELEVE', id: '2027-01' });
+  assert.doesNotMatch(n.corps, /FCFA/);
 });

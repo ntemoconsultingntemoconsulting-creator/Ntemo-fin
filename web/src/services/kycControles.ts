@@ -73,6 +73,8 @@ export interface LecturePiece {
   nom_lu: boolean;
   prenoms_lus: boolean;
   naissance_lue: boolean;
+  delivrance_lue?: boolean | null;
+  expiration_lue?: boolean | null;
   mrz: boolean;
   visages: number;
   mots: number;
@@ -108,6 +110,9 @@ export function lignesVerification(v: VerificationKyc): { libelle: string; etat:
   const faces = [v.recto, v.verso].filter((x): x is LecturePiece => !!x);
   const trouve = (k: keyof Pick<LecturePiece, 'numero_lu' | 'nom_lu' | 'prenoms_lus' | 'naissance_lue'>): EtatLigne =>
     !faces.length ? 'sans' : faces.some((f) => f[k]) ? 'ok' : 'non';
+  // Date non saisie (null) ou lecture d'avant cette vérification (absente) : sans objet.
+  const date = (k: 'delivrance_lue' | 'expiration_lue'): EtatLigne =>
+    !faces.some((f) => typeof f[k] === 'boolean') ? 'sans' : faces.some((f) => f[k] === true) ? 'ok' : 'non';
   const a = v.controles_appareil ?? {};
   const telephone = (t: 'PIECE_RECTO' | 'PIECE_VERSO' | 'SELFIE'): EtatLigne => (a[t] ? (a[t]!.reconnue ? 'ok' : 'non') : 'sans');
   return [
@@ -118,6 +123,8 @@ export function lignesVerification(v: VerificationKyc): { libelle: string; etat:
     { libelle: 'Nom retrouvé', etat: trouve('nom_lu') },
     { libelle: 'Prénoms retrouvés', etat: trouve('prenoms_lus') },
     { libelle: 'Date de naissance retrouvée', etat: trouve('naissance_lue') },
+    { libelle: 'Date d’expiration retrouvée', etat: date('expiration_lue') },
+    { libelle: 'Date de délivrance retrouvée', etat: date('delivrance_lue') },
     {
       libelle: 'Un seul visage sur le selfie',
       etat: v.selfie ? (v.selfie.visages === 1 ? 'ok' : 'non') : 'sans',
