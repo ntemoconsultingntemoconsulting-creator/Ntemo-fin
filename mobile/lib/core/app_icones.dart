@@ -164,6 +164,10 @@ abstract final class AppIcones {
   static const IconData connexion = IconData(0xe428, fontFamily: 'PhosphorRegular'); // signIn
   /// Déconnexion.
   static const IconData deconnexion = IconData(0xe42a, fontFamily: 'PhosphorRegular'); // signOut
+  /// Rechercher.
+  static const IconData recherche = IconData(0xe30c, fontFamily: 'PhosphorRegular'); // magnifyingGlass
+  /// Déplier (question fréquente).
+  static const IconData deplier = IconData(0xe136, fontFamily: 'PhosphorRegular'); // caretDown
   /// Afficher.
   static const IconData voir = IconData(0xe220, fontFamily: 'PhosphorRegular'); // eye
   /// Masquer.

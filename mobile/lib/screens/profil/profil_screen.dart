@@ -17,6 +17,7 @@ import '../../services/tontines_suivi.dart';
 import '../argent/historique_screen.dart';
 import '../identity/identity_screen.dart';
 import '../security/security_screen.dart';
+import '../support/support_screen.dart';
 import '../../core/app_icones.dart';
 
 /// Onglet « Profil » : qui je suis, mon identité, mon historique, ma sécurité, les textes en
@@ -111,6 +112,16 @@ class ProfilScreen extends StatelessWidget {
             titre: context.tr('Sécurité du compte', "Account security"),
             detail: context.tr('Code PIN, empreinte, appareils et connexions', "PIN, fingerprint, devices and sign-ins"),
             onTap: () => _ouvrir(context, const SecurityScreen()),
+          ),
+        ])),
+        bloc(sectionTitle(context.tr('Aide', 'Help'))),
+        bloc(_Groupe(lignes: [
+          LigneMenu(
+            icone: AppIcones.conseil,
+            couleur: const Color(0xFF0E8A6A),
+            titre: context.tr('Aide et support', 'Help and support'),
+            detail: context.tr('Réclamations et questions fréquentes', 'Requests and frequently asked questions'),
+            onTap: () => _ouvrir(context, const SupportScreen()),
           ),
         ])),
         bloc(sectionTitle(context.tr('À propos', 'About'))),

@@ -14,6 +14,7 @@ import '../../services/argent_client.dart';
 import '../../services/regles.dart';
 import '../identity/identity_screen.dart';
 import '../savings/save_screen.dart';
+import '../support/nouvelle_reclamation_screen.dart';
 import 'ligne_operation.dart';
 
 /// Les opérations du compte d'épargne : ce qui est entré et sorti ce mois-ci, puis la liste groupée
@@ -385,6 +386,17 @@ class _Recu extends StatelessWidget {
             Text(context.tr('Le montant vous a été restitué.', 'The amount was returned to you.'),
                 textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: palette.onSurfaceVariant)),
           ],
+          vGap(AppSpace.m),
+          // Un souci avec cette opération : réclamation au support, l'opération déjà indiquée.
+          TextButton.icon(
+            onPressed: () {
+              final nav = Navigator.of(context);
+              nav.pop();
+              nav.push(MaterialPageRoute(builder: (_) => NouvelleReclamationScreen(categorie: 'OPERATION', operation: op)));
+            },
+            icon: const Icon(AppIcones.conseil, size: 18),
+            label: Text(context.tr('Signaler un problème', 'Report a problem')),
+          ),
         ]),
       ),
     );

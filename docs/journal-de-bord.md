@@ -2520,6 +2520,51 @@ Les deux pages suivent maintenant le modèle de la page Coffres.
 
 ---
 
+## Réclamations et support dans l'application (02/01/2027)
+
+Le client peut maintenant écrire au support NTÊMO depuis l'application, suivre ses réclamations et répondre au support (SUP-01 à SUP-05). Côté portail, rien ne change : les réclamations arrivent dans Administration > Réclamations, avec le canal « Application ».
+
+### Ce que voit le client
+- **« Aide et support »** (Profil > Aide, et menu > Mon compte) :
+  - une carte invite à écrire (« Nouvelle réclamation ») et rappelle l'objectif de traitement de 48 heures ;
+  - la liste de ses réclamations, avec leur état dans ses mots : Envoyée, En cours de traitement, Votre réponse est attendue, Vérification par votre établissement, Résolue, Non retenue, Clôturée ;
+  - 9 questions fréquentes, avec une recherche. Les réponses reprennent les règles de l'application : opération en cours, code PIN oublié, compte bloqué, identité, qui détient l'argent, coffre bloqué, tontine, appareil inconnu, délai de traitement.
+- **Nouvelle réclamation**, en trois sections numérotées :
+  1. le sujet : dépôt ou retrait, tontine, collecte, compte et identité, offre et frais, sécurité ou fraude, autre ;
+  2. les détails : l'opération ou la tontine concernée (facultatif), l'objet et la description ;
+  3. jusqu'à 3 photos.
+- **Raccourcis** : « Signaler un problème » sur le reçu d'une opération (sujet et opération déjà remplis) et sur le détail d'une tontine (litige, SUP-05).
+- **Une réclamation** :
+  - une carte avec le numéro (REC-AAAAMMJJ-XXXX, le même que voit le support), l'état, un suivi en trois temps et l'heure visée pour le traitement ;
+  - le fil des échanges : sa description, les réponses du support (signées « Support NTÊMO », sans le nom de l'agent) et les changements d'état ;
+  - une zone pour répondre, avec des photos. Elle disparaît une fois la réclamation clôturée.
+- **Notifications** : le client est prévenu quand le support enregistre une réclamation pour lui, lui répond, attend sa réponse, résout la réclamation ou ne la retient pas. Toucher la notification ouvre la réclamation. Un filtre « Support » s'ajoute à la liste des notifications.
+
+### Comment c'est protégé
+- **Exception assumée** à la règle « le client passe par les fonctions du serveur » : l'application écrit directement dans Firestore. Elle le fait dans le cadre prévu par les règles depuis l'étape 8 (déjà testé) :
+  - une réclamation à son nom, pour son établissement, au canal « Application » et en priorité normale ;
+  - des messages publics en ajout seul, jamais après la clôture ;
+  - des pièces jointes déposées avant le message qui les cite, jamais remplacées.
+- **Le client ne voit jamais les notes internes** ni le motif d'une escalade : la requête ne demande que les messages publics, et les règles refusent les autres.
+- **Un client sans établissement** ne peut pas encore déposer de réclamation (les règles exigent l'établissement du client). L'écran l'invite à le choisir dans « Vérification d'identité ».
+- **Les notifications ne contiennent aucun montant**, comme les autres.
+
+### Tests
+- Serveur : 1 nouveau test. Il vérifie quels messages préviennent le client (jamais une note interne, l'escalade, la réponse de l'EMF, la clôture ni ses propres messages) et que les textes sont sans montant. 167 tests passent.
+- Application : 7 nouveaux tests (questions fréquentes et recherche, liste et états, fil et réponse, réclamation clôturée, envoi avec l'opération, raccourci depuis un reçu, client sans établissement, numéro). 131 tests passent.
+- Le banc de débordements ne relève aucun défaut sur les trois nouveaux écrans.
+
+### Mise en ligne
+- **Déployer la nouvelle fonction** `onReclamationMessage` (déclencheur sur `reclamations/{id}/messages/{mid}`). Pas de nouvelle règle ni de nouvel index :
+  `firebase deploy --only functions:onReclamationMessage --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com`
+- Puis installer la nouvelle application.
+
+### Plus tard
+- Donner au client d'autres moyens de joindre le support (téléphone, WhatsApp, e-mail). Il faut d'abord que NTÊMO fixe ces coordonnées ; aucune n'est affichée tant qu'elles ne sont pas décidées.
+- Ouvrir un PDF joint par le support directement dans l'application (aujourd'hui, son lien est copié pour le navigateur).
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)

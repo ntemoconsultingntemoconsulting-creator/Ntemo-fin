@@ -154,8 +154,8 @@ import {
 } from './securiteClient.ts';
 import { mouvementTontine, paiementsTontine, type PaiementTontine } from './tontines.ts';
 import {
-  cleNotification, notificationCollecte, notificationSecurite, notificationTontine, nouveauxInvites, rappelsCotisation,
-  type Notification, type TypeCollecte, type TypeSecurite, type TypeTontine,
+  cleNotification, notificationCollecte, notificationReclamation, notificationSecurite, notificationTontine, nouveauxInvites, rappelsCotisation,
+  typeNotificationReclamation, type Notification, type TypeCollecte, type TypeSecurite, type TypeTontine,
 } from './notifications.ts';
 import { retirerCollecteVersEpargne, soldeCollecte } from './collectes.ts';
 import {
@@ -2272,6 +2272,21 @@ export const clientNotificationsLues = appel(async (req) => {
   for (const r of refs) lot.set(r, { lue: true }, { merge: true });
   if (refs.length) await lot.commit();
   return { lues: refs.length };
+});
+
+/**
+ * Réclamations [SUP-02..05] : chaque message public du support (réponse, demande d'informations,
+ * résolution, rejet) prévient le client. Ni les notes internes ni ses propres messages.
+ */
+export const onReclamationMessage = onDocumentCreated({ document: 'reclamations/{id}/messages/{mid}', retry: true }, async (event) => {
+  const m = event.data?.data();
+  const type = m ? typeNotificationReclamation(m) : null;
+  if (!type) return;
+  const rec = (await getFirestore().doc(`reclamations/${event.params.id}`).get()).data();
+  const uid = rec?.utilisateur_id;
+  if (typeof uid !== 'string' || !uid) return;
+  await notifier(uid, notificationReclamation(type, { reclamationId: event.params.id, numero: String(rec?.numero ?? '') }),
+    cleNotification(type, event.params.mid, null, uid));
 });
 
 /**

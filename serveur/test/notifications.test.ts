@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { etatCycle, type Paiement } from '../src/moteurTontine.ts';
 import { parametresMoteur, type TontineDoc } from '../src/tontineClient.ts';
 import {
-  cleNotification, dateLisible, notificationCollecte, notificationSecurite, notificationTontine, nouveauxInvites, rappelsCotisation,
+  cleNotification, dateLisible, notificationCollecte, notificationReclamation, notificationSecurite, typeNotificationReclamation, notificationTontine, nouveauxInvites, rappelsCotisation,
   type TypeCollecte, type TypeSecurite, type TypeTontine,
 } from '../src/notifications.ts';
 
@@ -89,4 +89,26 @@ test('sécurité : chaque alerte dit quoi faire, avec ou sans nom d’appareil',
   assert.match(notificationSecurite('SECURITE_NOUVEL_APPAREIL', { appareil: 'Pixel 8' }).corps, /^« Pixel 8 » vient de se connecter/);
   assert.match(notificationSecurite('SECURITE_NOUVEL_APPAREIL').corps, /^Un appareil vient de se connecter/);
   assert.match(notificationSecurite('SECURITE_PIN_CHANGE').corps, /prévenez tout de suite votre agence/);
+});
+
+test('réclamations : le client est prévenu des seuls messages publics du support', () => {
+  const m = (auteur_type: string, visibilite: string, evenement: string | null = null) => typeNotificationReclamation({ auteur_type, visibilite, evenement });
+  assert.equal(m('SUPPORT', 'PUBLIC'), 'RECLAMATION_REPONSE');
+  assert.equal(m('SUPPORT', 'PUBLIC', 'CREATION'), 'RECLAMATION_ENREGISTREE');
+  assert.equal(m('SUPPORT', 'PUBLIC', 'ATTENTE_CLIENT'), 'RECLAMATION_ATTENTE_CLIENT');
+  assert.equal(m('SUPPORT', 'PUBLIC', 'RESOUDRE'), 'RECLAMATION_RESOLUE');
+  assert.equal(m('SUPPORT', 'PUBLIC', 'REJETER'), 'RECLAMATION_REJETEE');
+  assert.equal(m('SUPPORT', 'PUBLIC', 'PRENDRE_EN_CHARGE'), 'RECLAMATION_REPONSE');
+  // Rien pour : une note interne, l'escalade (interne), la réponse de l'EMF, la clôture, le client lui-même.
+  assert.equal(m('SUPPORT', 'EQUIPE'), null);
+  assert.equal(m('SUPPORT', 'EQUIPE', 'ESCALADER'), null);
+  assert.equal(m('EMF', 'EQUIPE', 'REPONSE_EMF'), null);
+  assert.equal(m('SUPPORT', 'PUBLIC', 'CLOTURER'), null);
+  assert.equal(m('CLIENT', 'PUBLIC'), null);
+  for (const type of ['RECLAMATION_ENREGISTREE', 'RECLAMATION_REPONSE', 'RECLAMATION_ATTENTE_CLIENT', 'RECLAMATION_RESOLUE', 'RECLAMATION_REJETEE'] as const) {
+    const n = notificationReclamation(type, { reclamationId: 'r1', numero: 'REC-20270102-AB12' });
+    assert.match(n.corps, /REC-20270102-AB12/);
+    assert.doesNotMatch(`${n.titre} ${n.corps}`, /\d[\d\s]*FCFA/);
+    assert.deepEqual(n.lien, { ecran: 'RECLAMATION', id: 'r1' });
+  }
 });

@@ -12,6 +12,7 @@ import '../screens/notifications/notifications_screen.dart';
 import '../screens/profil/preferences_screen.dart';
 import '../screens/savings/save_screen.dart';
 import '../screens/security/security_screen.dart';
+import '../screens/support/support_screen.dart';
 import '../screens/tontines/nouvelle_tontine_screen.dart';
 import '../screens/tontines/rejoindre_tontine_screen.dart';
 import '../screens/vaults/montant_coffre_screen.dart';
@@ -108,11 +109,12 @@ class _MenuClientState extends State<MenuClient> {
         page(AppIcones.cle, context.tr('Contribuer avec un code', 'Contribute with a code'), const ContribuerScreen()),
       ]),
       _Module('compte', AppIcones.securite, const [Color(0xFF4E6177), Color(0xFF1F2B3A)], context.tr('Mon compte', 'My account'),
-          context.tr('Profil, identité, sécurité', 'Profile, identity, security'), [
+          context.tr('Profil, identité, sécurité, aide', 'Profile, identity, security, help'), [
         onglet(AppIcones.profil, context.tr('Mon profil', 'My profile'), 4),
         page(AppIcones.cloche, 'Notifications', const NotificationsScreen()),
         page(AppIcones.identite, context.tr('Vérification d’identité', 'Identity verification'), const IdentityScreen()),
         page(AppIcones.securite, context.tr('Sécurité du compte', 'Account security'), const SecurityScreen()),
+        page(AppIcones.conseil, context.tr('Aide et support', 'Help and support'), const SupportScreen()),
       ]),
       if (PreferencesPortee.maybeOf(context) != null)
         _Module('preferences', sombre ? AppIcones.soleil : AppIcones.lune, const [Color(0xFF9670F0), Color(0xFF4A2399)],

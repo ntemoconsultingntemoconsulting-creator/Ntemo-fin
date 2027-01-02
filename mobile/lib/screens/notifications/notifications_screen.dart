@@ -12,6 +12,7 @@ import '../../services/tontines_suivi.dart';
 import '../collectes/collecte_detail_screen.dart';
 import '../collectes/collectes_screen.dart';
 import '../security/security_screen.dart';
+import '../support/reclamation_screen.dart';
 import '../tontines/invitation_tontine_screen.dart';
 import '../tontines/tontine_detail_screen.dart';
 import '../tontines/tontine_screen.dart';
@@ -24,6 +25,10 @@ const _orange = Color(0xFFB54708);
 Future<void> ouvrirLien(NavigatorState nav, LienNotification lien, TontinesSuivi? suivi) async {
   if (lien.ecran == 'SECURITE') {
     await nav.push(MaterialPageRoute(builder: (_) => const SecurityScreen()));
+    return;
+  }
+  if (lien.ecran == 'RECLAMATION') {
+    await nav.push(MaterialPageRoute(builder: (_) => ReclamationScreen(reclamationId: lien.id)));
     return;
   }
   if (lien.ecran == 'COLLECTE') {
@@ -82,6 +87,10 @@ Future<void> ouvrirLien(NavigatorState nav, LienNotification lien, TontinesSuivi
       'SECURITE_COMPTE_BLOQUE' || 'SECURITE_CONNEXION_SUSPENDUE' => (AppIcones.alerteSecurite, AppColors.rouge),
       'SECURITE_PIN_CHANGE' || 'SECURITE_MOT_DE_PASSE_CHANGE' => (AppIcones.cle, AppColors.blue),
       'SECURITE_DEBLOQUE' => (AppIcones.debloque, AppColors.green),
+      'RECLAMATION_ENREGISTREE' || 'RECLAMATION_REPONSE' => (AppIcones.conseil, AppColors.blue),
+      'RECLAMATION_ATTENTE_CLIENT' => (AppIcones.attention, _orange),
+      'RECLAMATION_RESOLUE' => (AppIcones.succesPlein, AppColors.green),
+      'RECLAMATION_REJETEE' => (AppIcones.annule, AppColors.rouge),
       _ => (AppIcones.cloche, AppColors.blue),
     };
 
@@ -105,6 +114,7 @@ enum FamilleNotification {
   tontine('Tontines'),
   collecte('Collectes'),
   securite('Sécurité'),
+  support('Support'),
   autre('Autres');
 
   final String libelle;
@@ -114,6 +124,7 @@ enum FamilleNotification {
 FamilleNotification familleNotification(String type) {
   if (type.startsWith('SECURITE')) return FamilleNotification.securite;
   if (type.startsWith('COLLECTE')) return FamilleNotification.collecte;
+  if (type.startsWith('RECLAMATION')) return FamilleNotification.support;
   if (type.startsWith('TONTINE') || type.startsWith('COTISATION') || type.startsWith('CAGNOTTE') || type.startsWith('GARANTIE')) {
     return FamilleNotification.tontine;
   }

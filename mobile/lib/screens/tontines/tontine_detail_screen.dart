@@ -14,6 +14,7 @@ import '../security/clavier_pin.dart';
 import '../../core/app_icones.dart';
 import '../../core/widgets/bouton_whatsapp.dart';
 import '../../services/partage_whatsapp.dart';
+import '../support/nouvelle_reclamation_screen.dart';
 
 const _rouge = AppColors.rouge;
 const _orange = Color(0xFFB54708);
@@ -296,6 +297,18 @@ class _TontineDetailScreenState extends State<TontineDetailScreen> {
           _regle(AppIcones.etablissement, 'Commission de l’établissement', pourcentage(t.tauxCommission)),
           _regle(AppIcones.profil, 'Organisée par', t.createurNom, dernier: true),
         ])),
+        if (t.estMembre) ...[
+          vGap(12),
+          Center(
+            child: TextButton.icon(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => NouvelleReclamationScreen(categorie: 'TONTINE_LITIGE', tontineId: t.id),
+              )),
+              icon: const Icon(AppIcones.conseil, size: 18),
+              label: const Text('Signaler un problème sur cette tontine'),
+            ),
+          ),
+        ],
         if (t.enRecrutement) ...[
           vGap(12),
           Center(

@@ -28,7 +28,8 @@ export type TypeNotification =
   | 'TONTINE_CAS_EMF'
   | 'TONTINE_CAS_EMF_CREATEUR'
   | TypeCollecte
-  | TypeSecurite;
+  | TypeSecurite
+  | TypeReclamation;
 
 export type TypeCollecte =
   | 'COLLECTE_VALIDATEUR'
@@ -47,10 +48,17 @@ export type TypeSecurite =
   | 'SECURITE_MOT_DE_PASSE_CHANGE'
   | 'SECURITE_DEBLOQUE';
 
+export type TypeReclamation =
+  | 'RECLAMATION_ENREGISTREE'
+  | 'RECLAMATION_REPONSE'
+  | 'RECLAMATION_ATTENTE_CLIENT'
+  | 'RECLAMATION_RESOLUE'
+  | 'RECLAMATION_REJETEE';
+
 /** Écran que l'application ouvre quand le client touche la notification. */
 export interface LienNotification {
-  ecran: 'TONTINE' | 'INVITATION' | 'COLLECTE' | 'SECURITE';
-  /** Tontine ou collecte ; vide pour l'écran Sécurité. */
+  ecran: 'TONTINE' | 'INVITATION' | 'COLLECTE' | 'SECURITE' | 'RECLAMATION';
+  /** Tontine, collecte ou réclamation ; vide pour l'écran Sécurité. */
   id: string;
 }
 
@@ -75,7 +83,7 @@ export interface DonneesTontine {
 export const dateLisible = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
 /** Texte de chaque notification de tontine. */
-export type TypeTontine = Exclude<TypeNotification, TypeCollecte | TypeSecurite>;
+export type TypeTontine = Exclude<TypeNotification, TypeCollecte | TypeSecurite | TypeReclamation>;
 
 export function notificationTontine(type: TypeTontine, d: DonneesTontine): Notification {
   const t = `« ${d.tontine} »`;
@@ -182,6 +190,50 @@ export function notificationSecurite(type: TypeSecurite, d: { appareil?: string 
     }
   })();
   return { type, titre, corps, lien: { ecran: 'SECURITE', id: '' } };
+}
+
+/**
+ * Réclamations [SUP-02..05] : le client est prévenu de ce que le support lui écrit dans le fil public.
+ * `evenement` : celui du message (null pour une simple réponse). null si rien n'est à signaler
+ * (message du client lui-même, note interne, clôture).
+ */
+export function typeNotificationReclamation(m: { auteur_type?: unknown; visibilite?: unknown; evenement?: unknown }): TypeReclamation | null {
+  if (m.visibilite !== 'PUBLIC' || m.auteur_type === 'CLIENT') return null;
+  switch (m.evenement ?? null) {
+    case 'CREATION':
+      return 'RECLAMATION_ENREGISTREE';
+    case 'ATTENTE_CLIENT':
+      return 'RECLAMATION_ATTENTE_CLIENT';
+    case 'RESOUDRE':
+      return 'RECLAMATION_RESOLUE';
+    case 'REJETER':
+      return 'RECLAMATION_REJETEE';
+    case null:
+    case 'PRENDRE_EN_CHARGE':
+    case 'REPRENDRE':
+    case 'ROUVRIR':
+      return 'RECLAMATION_REPONSE';
+    default:
+      return null;
+  }
+}
+
+export function notificationReclamation(type: TypeReclamation, d: { reclamationId: string; numero: string }): Notification {
+  const [titre, corps] = ((): [string, string] => {
+    switch (type) {
+      case 'RECLAMATION_ENREGISTREE':
+        return ['Réclamation enregistrée', `Votre réclamation ${d.numero} est enregistrée. Vous suivrez son traitement dans l’application.`];
+      case 'RECLAMATION_REPONSE':
+        return ['Nouvelle réponse du support', `Le support NTÊMO a répondu à votre réclamation ${d.numero}.`];
+      case 'RECLAMATION_ATTENTE_CLIENT':
+        return ['Le support attend votre réponse', `Pour traiter votre réclamation ${d.numero}, le support a besoin d’informations. Répondez dans l’application.`];
+      case 'RECLAMATION_RESOLUE':
+        return ['Réclamation résolue', `Votre réclamation ${d.numero} est résolue. Consultez la réponse dans l’application.`];
+      case 'RECLAMATION_REJETEE':
+        return ['Réclamation non retenue', `Votre réclamation ${d.numero} n’a pas été retenue. Le motif est indiqué dans l’application.`];
+    }
+  })();
+  return { type, titre, corps, lien: { ecran: 'RECLAMATION', id: d.reclamationId } };
 }
 
 /**
