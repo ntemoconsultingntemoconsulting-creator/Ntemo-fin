@@ -7,7 +7,7 @@
  * - Émulateur : serveur/.env.local (écrit par outils/pg-dev.ts).
  * - En ligne : secret Secret Manager (Cloud SQL), à brancher avec le passage au forfait Blaze.
  */
-import { initializeApp } from 'firebase-admin/app';
+import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -124,6 +124,7 @@ import {
   type EcritureReleve,
 } from './releveClient.ts';
 import { signatureDepuisEntetes, traiterWebhookOperateur } from './webhooks.ts';
+import { messageIndisponible, nettoyerControlesAppareil, syntheseVerification, type ReponseVision } from './verificationPiece.ts';
 import {
   alimenterCoffreClient,
   annulerDeblocage,
@@ -1309,6 +1310,9 @@ export const clientSoumettreKyc = appel(async (req) => {
   }
 
   const dossier = db.doc(`dossiers_kyc/${v.dossier_id}`);
+  const verification = db.doc(`verifications_kyc/${v.dossier_id}`);
+  // Contrôles faits par le téléphone au moment des photos (indicatifs : ils viennent de l'appareil).
+  const controlesAppareil = nettoyerControlesAppareil((req.data ?? {}).controles_appareil);
   const journal = db.collection('journal_audit').doc();
   await db.runTransaction(async (t) => {
     const [existe, ficheActuelle] = await Promise.all([t.get(dossier), t.get(fiche.ref)]);
@@ -1341,6 +1345,15 @@ export const clientSoumettreKyc = appel(async (req) => {
       updated_by: c.uid,
       audit_id: journal.id,
     });
+    // Lisible par l'EMF seulement ; la lecture par Cloud Vision la complète (onDossierKycCree).
+    t.create(verification, {
+      emf_id: emfId,
+      utilisateur_id: c.uid,
+      controles_appareil: controlesAppareil,
+      statut: 'EN_COURS',
+      alertes: [],
+      cree_le: FieldValue.serverTimestamp(),
+    });
     journalClient(t, journal, c, emfId, 'CLIENT_KYC_SOUMIS', 'CLIENT_KYC', c.uid, {
       dossier_id: v.dossier_id,
       identite: identite ? { emf_id: identite.emf_id, nom: identite.nom, prenoms: identite.prenoms, ville: identite.ville } : null,
@@ -1353,6 +1366,83 @@ export const clientSoumettreKyc = appel(async (req) => {
 });
 
 // ---------------------------------------------------------------- Automatisations KYC, double validation & LBC
+
+/** Lit une image avec Google Cloud Vision (texte et visages). */
+async function lireAvecVision(octets: Buffer, visages: boolean): Promise<ReponseVision> {
+  const { access_token } = await applicationDefault().getAccessToken();
+  const rep = await fetch('https://vision.googleapis.com/v1/images:annotate', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      requests: [
+        {
+          image: { content: octets.toString('base64') },
+          features: [{ type: 'DOCUMENT_TEXT_DETECTION' }, ...(visages ? [{ type: 'FACE_DETECTION', maxResults: 5 }] : [])],
+          imageContext: { languageHints: ['fr', 'en'] },
+        },
+      ],
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  const corps = (await rep.json().catch(() => ({}))) as { responses?: ReponseVision[]; error?: { code?: number; message?: string } };
+  if (!rep.ok || corps.error) throw Object.assign(new Error('Cloud Vision'), { code: corps.error?.code ?? rep.status, detail: corps.error?.message });
+  const r = corps.responses?.[0] ?? {};
+  if (r.error) throw Object.assign(new Error('Cloud Vision'), { code: r.error.code, detail: r.error.message });
+  return r;
+}
+
+/**
+ * Lecture automatique des photos d'un nouveau dossier d'identité [KYC-02] : Cloud Vision lit la
+ * pièce (texte, visage) et le selfie, et compare avec le numéro, le nom, les prénoms et la date de
+ * naissance saisis. Le résultat (indicateurs et alertes, sans le texte lu) est montré à l'agent de
+ * l'EMF dans l'examen du dossier ; il ne décide rien à sa place.
+ */
+export const onDossierKycCree = onDocumentCreated({ document: 'dossiers_kyc/{dossierId}', memory: '512MiB', timeoutSeconds: 120 }, async (event) => {
+  const d = event.data?.data();
+  if (!d || typeof d.utilisateur_id !== 'string') return;
+  const db = getFirestore();
+  const ref = db.doc(`verifications_kyc/${event.params.dossierId}`);
+  const existante = await ref.get();
+  if (existante.exists && existante.data()?.statut !== 'EN_COURS') return; // déjà faite (nouvelle livraison de l'événement)
+  const base = { emf_id: d.emf_id, utilisateur_id: d.utilisateur_id, lu_le: FieldValue.serverTimestamp() };
+  if (process.env.FUNCTIONS_EMULATOR === 'true') {
+    await ref.set({ ...base, statut: 'INDISPONIBLE', message: 'Lecture automatique non faite dans l’émulateur.', alertes: [] }, { merge: true });
+    return;
+  }
+  const documents = Array.isArray(d.documents) ? (d.documents as { type: string; chemin: string }[]) : [];
+  const bucket = getStorage().bucket(`${process.env.GCLOUD_PROJECT}.firebasestorage.app`);
+  const lire = async (type: string, visages: boolean) => {
+    const doc = documents.find((x) => x.type === type);
+    if (!doc) return undefined;
+    const [octets] = await bucket.file(doc.chemin).download();
+    return lireAvecVision(octets, visages);
+  };
+  try {
+    const [recto, verso, selfie, fiche] = await Promise.all([
+      lire('PIECE_RECTO', true),
+      lire('PIECE_VERSO', false),
+      lire('SELFIE', true),
+      db.doc(`utilisateurs/${d.utilisateur_id}`).get(),
+    ]);
+    const f = fiche.data() ?? {};
+    const s = syntheseVerification({
+      typePiece: String(d.type_piece ?? ''),
+      numero: String(d.numero_piece ?? ''),
+      nom: typeof f.nom === 'string' ? f.nom : null,
+      prenoms: typeof f.prenoms === 'string' ? f.prenoms : null,
+      naissance: typeof f.date_naissance === 'string' ? f.date_naissance : null,
+      recto,
+      verso,
+      selfie,
+      appareil: existante.data()?.controles_appareil,
+    });
+    await ref.set({ ...base, ...s }, { merge: true });
+  } catch (e) {
+    const x = e as { code?: number; detail?: string };
+    console.error('Lecture automatique du dossier échouée', event.params.dossierId, x.code, x.detail);
+    await ref.set({ ...base, statut: x.code ? 'INDISPONIBLE' : 'ERREUR', message: messageIndisponible(x.code, x.detail), alertes: [] }, { merge: true });
+  }
+});
 
 /** Ouvre automatiquement le compte d'épargne client dans PostgreSQL dès qu'un dossier KYC est validé. */
 // ---------------------------------------------------------------- Argent du client (application mobile)

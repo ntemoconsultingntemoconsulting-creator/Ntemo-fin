@@ -63,3 +63,68 @@ export function blocagesValidation(params: {
   if (manquants.length) b.push({ code: 'DOCUMENTS_MANQUANTS', message: 'Il manque le recto de la pièce ou le selfie.' });
   return b;
 }
+
+// ---------- Lecture automatique des photos (téléphone et Cloud Vision) ----------
+
+/** Lecture d'une face de la pièce par Cloud Vision (indicateurs seulement, pas le texte lu). */
+export interface LecturePiece {
+  reconnue: boolean;
+  numero_lu: boolean;
+  nom_lu: boolean;
+  prenoms_lus: boolean;
+  naissance_lue: boolean;
+  mrz: boolean;
+  visages: number;
+  mots: number;
+}
+
+/** Contrôle fait par le téléphone du client au moment de la photo (indicatif). */
+export interface ControleAppareil {
+  reconnue: boolean;
+  essais: number;
+  numero_lu?: boolean;
+  nom_lu?: boolean;
+  mrz?: boolean;
+  visage?: boolean;
+  visages?: number;
+  clignement?: boolean;
+}
+
+/** Vérification automatique des photos d'un dossier (verifications_kyc/{dossierId}, lue par l'EMF). */
+export interface VerificationKyc {
+  statut: 'EN_COURS' | 'FAIT' | 'INDISPONIBLE' | 'ERREUR';
+  message?: string;
+  recto?: LecturePiece;
+  verso?: LecturePiece;
+  selfie?: { visages: number; floue: boolean };
+  controles_appareil?: Partial<Record<'PIECE_RECTO' | 'PIECE_VERSO' | 'SELFIE', ControleAppareil>>;
+  alertes: string[];
+}
+
+export type EtatLigne = 'ok' | 'non' | 'sans';
+
+/** Lignes du tableau « Contrôles automatiques » : ce qui a été trouvé sur la pièce. */
+export function lignesVerification(v: VerificationKyc): { libelle: string; etat: EtatLigne; detail?: string }[] {
+  const faces = [v.recto, v.verso].filter((x): x is LecturePiece => !!x);
+  const trouve = (k: keyof Pick<LecturePiece, 'numero_lu' | 'nom_lu' | 'prenoms_lus' | 'naissance_lue'>): EtatLigne =>
+    !faces.length ? 'sans' : faces.some((f) => f[k]) ? 'ok' : 'non';
+  const a = v.controles_appareil ?? {};
+  const telephone = (t: 'PIECE_RECTO' | 'PIECE_VERSO' | 'SELFIE'): EtatLigne => (a[t] ? (a[t]!.reconnue ? 'ok' : 'non') : 'sans');
+  return [
+    { libelle: 'Recto reconnu comme une pièce', etat: v.recto ? (v.recto.reconnue ? 'ok' : 'non') : 'sans' },
+    { libelle: 'Verso reconnu comme une pièce', etat: v.verso ? (v.verso.reconnue ? 'ok' : 'non') : 'sans' },
+    { libelle: 'Photo du titulaire sur le recto', etat: v.recto ? (v.recto.visages > 0 ? 'ok' : 'non') : 'sans' },
+    { libelle: 'Numéro saisi retrouvé', etat: trouve('numero_lu') },
+    { libelle: 'Nom retrouvé', etat: trouve('nom_lu') },
+    { libelle: 'Prénoms retrouvés', etat: trouve('prenoms_lus') },
+    { libelle: 'Date de naissance retrouvée', etat: trouve('naissance_lue') },
+    {
+      libelle: 'Un seul visage sur le selfie',
+      etat: v.selfie ? (v.selfie.visages === 1 ? 'ok' : 'non') : 'sans',
+      detail: v.selfie && v.selfie.visages !== 1 ? `${v.selfie.visages} visage(s)` : undefined,
+    },
+    { libelle: 'Recto reconnu par le téléphone', etat: telephone('PIECE_RECTO'), detail: a.PIECE_RECTO && !a.PIECE_RECTO.reconnue ? `après ${a.PIECE_RECTO.essais} essais` : undefined },
+    { libelle: 'Verso reconnu par le téléphone', etat: telephone('PIECE_VERSO'), detail: a.PIECE_VERSO && !a.PIECE_VERSO.reconnue ? `après ${a.PIECE_VERSO.essais} essais` : undefined },
+    { libelle: 'Clignement des yeux au selfie', etat: a.SELFIE?.clignement === undefined ? 'sans' : a.SELFIE.clignement ? 'ok' : 'non' },
+  ];
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { age, blocagesValidation, dureeAttente, etatPiece, memeNom } from './kycControles.ts';
+import { age, blocagesValidation, dureeAttente, etatPiece, lignesVerification, memeNom } from './kycControles.ts';
 
 test('âge en années révolues, anniversaire compris', () => {
   assert.equal(age('2008-11-25', '2026-11-24'), 17);
@@ -36,4 +36,28 @@ test('blocages de validation : mineur, pièce expirée, documents manquants', ()
   assert.equal(ok.length, 0);
   const ko = blocagesValidation({ dateNaissance: '2010-01-01', dateExpiration: '2020-01-01', typesDocuments: ['PIECE_RECTO'], jour: '2026-11-24' });
   assert.deepEqual(ko.map((b) => b.code).sort(), ['DOCUMENTS_MANQUANTS', 'MINEUR', 'PIECE_EXPIREE']);
+});
+
+test('contrôles automatiques : lignes lisibles pour l’agent', () => {
+  const lignes = lignesVerification({
+    statut: 'FAIT',
+    recto: { reconnue: true, numero_lu: true, nom_lu: true, prenoms_lus: false, naissance_lue: false, mrz: false, visages: 1, mots: 6 },
+    verso: { reconnue: true, numero_lu: false, nom_lu: false, prenoms_lus: false, naissance_lue: true, mrz: true, visages: 0, mots: 2 },
+    selfie: { visages: 2, floue: false },
+    controles_appareil: { PIECE_VERSO: { reconnue: false, essais: 3 }, SELFIE: { reconnue: true, essais: 1, clignement: true } },
+    alertes: [],
+  });
+  const etat = Object.fromEntries(lignes.map((l) => [l.libelle, l.etat]));
+  assert.equal(etat['Recto reconnu comme une pièce'], 'ok');
+  assert.equal(etat['Numéro saisi retrouvé'], 'ok');
+  assert.equal(etat['Prénoms retrouvés'], 'non');
+  assert.equal(etat['Date de naissance retrouvée'], 'ok', 'lue sur le verso');
+  assert.equal(etat['Un seul visage sur le selfie'], 'non');
+  assert.equal(lignes.find((l) => l.libelle === 'Un seul visage sur le selfie')?.detail, '2 visage(s)');
+  assert.equal(etat['Recto reconnu par le téléphone'], 'sans');
+  assert.equal(lignes.find((l) => l.libelle === 'Verso reconnu par le téléphone')?.detail, 'après 3 essais');
+  assert.equal(etat['Clignement des yeux au selfie'], 'ok');
+  // Passeport (pas de verso) et lecture indisponible : rien n'est affirmé.
+  const vide = lignesVerification({ statut: 'INDISPONIBLE', alertes: [] });
+  assert.ok(vide.every((l) => l.etat === 'sans'));
 });

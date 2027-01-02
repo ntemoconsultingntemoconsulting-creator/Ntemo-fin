@@ -1,7 +1,10 @@
-import { collection, doc, getDoc, getDocs, orderBy, query, serverTimestamp, where, type Timestamp } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, onSnapshot, orderBy, query, serverTimestamp, where, type Timestamp } from 'firebase/firestore';
 import { getDownloadURL, ref } from 'firebase/storage';
 import { auth, db, storage } from '../firebase/config';
 import { ecrireAvecAudit, type EcritureAuditee } from './audit';
+import type { VerificationKyc } from './kycControles';
+
+export { lignesVerification, type EtatLigne, type VerificationKyc } from './kycControles';
 
 /**
  * Clients et dossiers KYC (étape 4). Les clients et leurs dossiers sont créés par l'application
@@ -74,6 +77,15 @@ export interface DossierKyc {
   revu_par: string | null;
   revu_le: Timestamp | null;
   soumis_le: Timestamp | null;
+}
+
+/** Suit la vérification automatique d'un dossier (elle arrive quelques secondes après l'envoi). */
+export function suivreVerification(dossierId: string, rappel: (v: VerificationKyc | null) => void, erreur: () => void): () => void {
+  return onSnapshot(
+    doc(base(), 'verifications_kyc', dossierId),
+    (snap) => rappel(snap.exists() ? (snap.data() as VerificationKyc) : null),
+    () => erreur(),
+  );
 }
 
 export const MOTIFS_REFUS = [

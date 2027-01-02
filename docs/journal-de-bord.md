@@ -2857,6 +2857,110 @@ L'ordre compte :
 
 ---
 
+## Vérification des pièces d'identité et du selfie (02/01/2027)
+
+Avant, l'application acceptait n'importe quelle image comme pièce d'identité : une photo de la galerie, un paysage, la pièce d'une autre personne. Pour le selfie, le cadre « bougeait » : l'écran tournait avec le téléphone, et l'ovale affiché ne correspondait pas à la zone vraiment contrôlée. La photo envoyée était l'image entière, pas ce qu'il y avait dans le cadre.
+
+Deux contrôles s'ajoutent désormais à l'examen de l'agent de l'EMF, qui reste **le seul à décider** :
+1. **sur le téléphone**, au moment de la photo : ML Kit lit la pièce (texte, photo du titulaire) et le visage du selfie, sans rien envoyer ;
+2. **sur le serveur**, après l'envoi : Google Cloud Vision relit les photos et les compare avec ce que le client a saisi.
+
+### Ce que voit le client
+- **Caméra seulement pour la pièce et le selfie** sur le téléphone : plus de choix « galerie ». La galerie reste proposée sur le web et pour le justificatif de domicile.
+- **L'écran reste en portrait** pendant la prise : il ne tourne plus quand le client incline le téléphone.
+- **Le cadre affiché est exactement la zone gardée** : la photo envoyée est recadrée sur le cadre (une petite marge en plus), redressée et allégée (1 600 px de large au plus).
+- **Pièce** :
+  - le cadre au format carte a des coins épais pour aligner les bords ;
+  - le téléphone lit la pièce en direct et guide le client : « Gardez toute la pièce dans le cadre », « Approchez la pièce du téléphone », « Tenez le téléphone immobile », « Pièce non reconnue : montrez le recto, côté photo » ;
+  - la photo se prend **toute seule** quand c'est bien une pièce, dans le cadre et immobile pendant environ une seconde (photo nette) ; le déclencheur reste disponible.
+- **Selfie** :
+  - le visage est contrôlé par rapport à l'ovale affiché, quelle que soit la taille de l'écran ;
+  - le client doit **cligner des yeux** : une photo imprimée ou affichée sur un autre écran ne cligne pas ;
+  - un instant de travers ne remet plus tout à zéro : la progression recule doucement ;
+  - les consignes ne clignotent plus : elles changent seulement après quelques images identiques.
+- **Après la photo**, l'application relit la photo recadrée et affiche le résultat : « Pièce reconnue » (avec ce qui a été lu : numéro, nom, bande MRZ, photo) ou « Pièce non reconnue » et un conseil.
+  - Une pièce non reconnue ne peut pas être utilisée tout de suite : il faut la reprendre.
+  - Après 3 essais, « Utiliser quand même » apparaît (pièce abîmée, reflet tenace). La photo part avec la mention « non reconnue » et l'agent la regarde de près.
+- La liste des photos indique « Pièce reconnue », « Visage vérifié » ou « Non reconnue ».
+
+### Ce que voit l'agent de l'EMF
+Dans l'examen d'un dossier, une nouvelle carte **« Contrôles automatiques »**, à côté de la comparaison :
+- les alertes en tête, par exemple « Le numéro saisi n'a pas été trouvé sur la pièce », « Aucun visage détecté sur le selfie », « Le téléphone n'a pas reconnu le verso (envoyé après 3 essais) », « Selfie pris sans le clignement des yeux demandé » ;
+- un tableau oui/non :
+  - recto et verso reconnus comme une pièce ;
+  - photo du titulaire sur le recto ;
+  - numéro, nom, prénoms et date de naissance retrouvés sur la pièce ;
+  - un seul visage sur le selfie ;
+  - ce qu'a vu le téléphone du client ;
+- « Rien à signaler » quand tout concorde. La lecture arrive quelques secondes après l'envoi, et la carte se met à jour seule.
+
+### Comment la pièce est reconnue
+Mêmes règles sur le téléphone (`mobile/lib/services/controle_piece.dart`) et sur le serveur (`serveur/src/verificationPiece.ts`) :
+- **Recto, ou page photo du passeport** : une photo du titulaire ou une bande MRZ, et du texte de pièce. Le texte de pièce, c'est au moins deux mots comme « République », « Congo », « Carte », « Identité », « Nom », « Naissance », « Passeport »…, ou le numéro saisi.
+- **Verso** : la bande MRZ (les lignes avec des « < »), ou du texte de pièce.
+- **Numéro** : les espaces, tirets et points sont ignorés ; les confusions de lecture O/0 et I/1 sont tolérées.
+- **Nom et prénoms** : sans accents ni majuscules.
+- **Date de naissance** : écrite en clair (12/03/1990, 12.03.1990…) ou dans la MRZ (900312).
+
+### Confidentialité
+- Le texte lu sur la pièce **n'est pas gardé** : seulement des oui/non et des nombres.
+- Le résultat est dans une nouvelle collection, `verifications_kyc/{dossier}`. **Seuls l'EMF et les auditeurs** peuvent la lire, pas le client (il ne voit pas ce qui a été contrôlé), et seul le serveur y écrit.
+- Les contrôles envoyés par le téléphone sont filtrés par le serveur : il ne garde que les indicateurs attendus.
+- Les photos sont envoyées à Google Cloud Vision pour la lecture. **La politique de confidentialité et les CGU devront le mentionner** (Google comme sous-traitant, lecture automatique des pièces).
+
+### Limites, à connaître
+- Ces contrôles écartent les erreurs et les tricheries simples : paysage, capture d'écran d'autre chose, pièce d'une autre personne, selfie sans visage.
+- Ils **ne prouvent pas qu'une pièce est authentique** : une photocopie couleur ou un faux bien fait peut passer.
+- Ils **ne comparent pas le visage du selfie à la photo de la pièce**. Cela demanderait un prestataire spécialisé de vérification d'identité, avec un contrat et un coût par dossier, à étudier avec l'EMF.
+- L'agent reste donc le contrôle final : il compare les visages et regarde la pièce.
+
+### Comment c'est fait
+- **Application** :
+  - dépendances `google_mlkit_text_recognition` (lecture du texte, sur le téléphone) et `image` (recadrage) ;
+  - `camera_identite.dart` revu : portrait verrouillé, correspondance exacte écran ↔ image de la caméra (miroir pour la caméra avant), lecture en direct de la pièce, clignement, recadrage hors du fil de l'interface, relecture de la photo recadrée ;
+  - nouveau type de prise « document » pour le justificatif de domicile (cadre A4, sans lecture).
+- **Serveur** :
+  - `clientSoumettreKyc` crée aussi `verifications_kyc/{dossier}` avec les contrôles du téléphone ;
+  - nouvelle fonction `onDossierKycCree`, qui lit le recto, le verso et le selfie avec Cloud Vision (texte et visages) et écrit la synthèse ;
+  - si l'API ne répond pas, la carte l'indique (« l'API Cloud Vision n'est pas activée », « quota atteint ») et l'agent examine les photos lui-même ;
+  - dans l'émulateur, la lecture n'est pas faite.
+- **Règles Firestore** : `verifications_kyc` lisible par l'EMF et les auditeurs, écriture interdite depuis les applications.
+- **Portail** : carte « Contrôles automatiques » dans `ClientsModule.tsx`, logique dans `services/kycControles.ts`.
+
+### Tests
+- **Serveur** : 7 nouveaux tests, 185 passent. Ils couvrent la pièce reconnue ou non, le numéro, le nom et la date retrouvés, les alertes, le filtrage des contrôles du téléphone et les messages quand Cloud Vision ne répond pas.
+- **Règles Firestore** : un test pour `verifications_kyc`. Il tourne dans l'émulateur : à lancer par l'équipe avec `cd tests-regles && npm test`.
+- **Portail** : 1 nouveau test, 92 passent.
+- **Application** : 10 nouveaux tests, 161 passent. Ils couvrent :
+  - la reconnaissance (recto, verso, paysage, feuille vide) ;
+  - le cadrage ;
+  - le clignement ;
+  - les consignes stables ;
+  - la correspondance écran ↔ image ;
+  - le recadrage d'une vraie image JPEG.
+- **À tester sur un téléphone** (la caméra ne marche pas dans les tests automatiques) : prise de la pièce (recto, verso), passeport, selfie avec clignement, pièce non reconnue puis « Utiliser quand même ».
+
+### Mise en ligne
+1. **Activer l'API Cloud Vision** (une fois) :
+   ```bash
+   gcloud services enable vision.googleapis.com --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com
+   ```
+   Le compte de service des fonctions a déjà les droits nécessaires. Le coût se compte par image (trois par dossier) ; les premières images de chaque mois sont gratuites. Vérifier le tarif en cours sur la page de Cloud Vision.
+2. **Fonctions et règles**, depuis la racine du dépôt :
+   ```bash
+   cd ~/Documents/Ntemo-fin && firebase deploy --only functions,firestore:rules --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com
+   ```
+3. **Le site** (carte de l'agent) : `firebase deploy --only hosting` avec les mêmes `--project` et `--account`.
+4. **La nouvelle APK.**
+
+Les dossiers déjà envoyés n'ont pas de contrôles : la carte l'indique.
+
+### Plus tard
+- Comparer le selfie à la photo de la pièce avec un prestataire de vérification d'identité, si l'EMF le souhaite.
+- Lire aussi les dates de délivrance et d'expiration sur la pièce.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)

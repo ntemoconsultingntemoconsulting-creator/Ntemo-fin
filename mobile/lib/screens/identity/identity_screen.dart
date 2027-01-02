@@ -304,7 +304,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
   String _typePiece = 'CNI';
   DateTime? _delivrance;
   DateTime? _expiration;
-  final _photos = <String, ({String nom, Uint8List octets})>{};
+  final _photos = <String, PhotoIdentite>{};
   bool _occupe = false;
   String? _etape;
   String? _erreur;
@@ -395,7 +395,11 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
 
   Future<void> _photographier(String type) async {
     final selfie = type == 'SELFIE';
-    final source = selfie
+    // Sur le téléphone, la pièce et le selfie se prennent avec la caméra de l'application, qui les
+    // vérifie : une image de la galerie (capture d'écran, photo d'une autre pièce…) n'est pas
+    // acceptée. La galerie reste offerte sur le web et pour le justificatif de domicile.
+    final cameraSeule = selfie || (!kIsWeb && type.startsWith('PIECE_'));
+    final source = cameraSeule
         ? ImageSource.camera
         : await showModalBottomSheet<ImageSource>(
             context: context,
@@ -424,8 +428,11 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
       // Le client tient son téléphone sans toucher l'écran (prise automatique) : pas d'inactivité.
       final photo = await Verrou.sortie(() => CameraIdentite.ouvrir(
             context,
-            sujet: selfie ? SujetPhoto.selfie : SujetPhoto.piece,
+            sujet: selfie ? SujetPhoto.selfie : type.startsWith('PIECE_') ? SujetPhoto.piece : SujetPhoto.document,
             titre: libellesPhoto[type] ?? 'Photo',
+            recto: type != 'PIECE_VERSO',
+            numero: _numero.text.trim().isEmpty ? null : _numero.text.trim(),
+            nom: _nom.text.trim().isEmpty ? null : _nom.text.trim(),
           ));
       if (photo == null || !mounted) return;
       if (photo.octets.length >= tailleMaxPhoto) {
@@ -450,7 +457,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
       final octets = await x.readAsBytes();
       // Sur le web, le chemin n'a pas d'extension : on prend le nom du fichier choisi.
       final nom = x.name.contains('.') ? x.name : '${x.name}.${(x.mimeType ?? 'image/jpeg').split('/').last}';
-      setState(() => _photos[type] = (nom: nom, octets: octets));
+      setState(() => _photos[type] = (nom: nom, octets: octets, controle: null));
     } catch (_) {
       setState(() => _erreur = 'Appareil photo indisponible. Autorisez l’accès à la caméra dans les réglages.');
     }
@@ -517,6 +524,11 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
         'date_delivrance': _delivrance == null ? null : jourIso(_delivrance!),
         'date_expiration': jourIso(_expiration!),
         'documents': documents,
+        // Contrôles faits par le téléphone sur chaque photo (indicatifs : le serveur relit la pièce).
+        'controles_appareil': {
+          for (final t in _requises)
+            if (_photos[t]?.controle != null) t: _photos[t]!.controle,
+        },
         if (_avecIdentite)
           'identite': {
             'emf_id': emfId,
@@ -844,7 +856,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
     return LayoutBuilder(builder: (context, contraintes) => _tuilePhoto(type, f, faite, palette, etroit: contraintes.maxWidth < 300));
   }
 
-  Widget _tuilePhoto(String type, ({String nom, Uint8List octets})? f, bool faite, ColorScheme palette, {required bool etroit}) {
+  Widget _tuilePhoto(String type, PhotoIdentite? f, bool faite, ColorScheme palette, {required bool etroit}) {
     return Material(
       color: palette.surface,
       shape: RoundedRectangleBorder(
@@ -883,7 +895,11 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
                     Text(libellesPhoto[type]!, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: palette.onSurface)),
                     vGap(AppSpace.xs),
                     faite
-                        ? appPill('Photo ajoutée', color: AppColors.green)
+                        ? switch (f!.controle?['reconnue']) {
+                            true => appPill(type == 'SELFIE' ? 'Visage vérifié' : 'Pièce reconnue', color: AppColors.green),
+                            false => appPill('Non reconnue', color: AppColors.rouge),
+                            _ => appPill('Photo ajoutée', color: AppColors.green),
+                          }
                         : Text(type == 'SELFIE' ? 'Visage découvert' : 'À photographier', style: TextStyle(fontSize: 12.5, color: palette.onSurfaceVariant)),
                   ],
                 ),

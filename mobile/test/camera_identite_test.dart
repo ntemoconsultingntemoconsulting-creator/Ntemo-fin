@@ -3,14 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ntemo_mobile/screens/identity/camera_identite.dart';
 
 void main() {
-  group('evaluerVisage : la prise automatique n’a lieu que si le visage est bien placé', () {
+  group('evaluerVisage (proportions de l’ovale) : la prise automatique n’a lieu que si le visage est bien placé', () {
     test('aucun visage, ou plusieurs', () {
       expect(evaluerVisage(nombre: 0), EtatVisage.aucun);
       expect(evaluerVisage(nombre: 2), EtatVisage.plusieurs);
     });
 
     test('visage centré, à bonne distance, de face, yeux ouverts', () {
-      expect(evaluerVisage(nombre: 1, centreX: .52, centreY: .44, largeur: .5, lacet: 4, roulis: -3, oeilGauche: .9, oeilDroit: .95), EtatVisage.bon);
+      expect(evaluerVisage(nombre: 1, centreX: .52, centreY: .46, largeur: .72, lacet: 4, roulis: -3, oeilGauche: .9, oeilDroit: .95), EtatVisage.bon);
       // Sans classification (probabilités absentes), le visage reste accepté.
       expect(evaluerVisage(nombre: 1), EtatVisage.bon);
     });
@@ -22,7 +22,7 @@ void main() {
 
     test('trop loin ou trop près', () {
       expect(evaluerVisage(nombre: 1, largeur: .2), EtatVisage.tropLoin);
-      expect(evaluerVisage(nombre: 1, largeur: .9), EtatVisage.tropPres);
+      expect(evaluerVisage(nombre: 1, largeur: 1.1), EtatVisage.tropPres);
     });
 
     test('tête tournée ou penchée, yeux fermés', () {

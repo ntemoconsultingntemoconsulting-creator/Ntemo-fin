@@ -19,10 +19,14 @@ import {
   dossiersDuClient,
   lireClient,
   lireDossier,
+  lignesVerification,
+  suivreVerification,
   urlDocument,
   type Client,
   type DossierKyc,
+  type EtatLigne,
   type StatutDossier,
+  type VerificationKyc,
 } from '../../../services/clients';
 import { cribler, type Correspondance } from '../../../services/criblage';
 import { aDebloquer, debloquerClient, lireBlocages, type EtatBlocages } from '../../../services/deblocage';
@@ -291,6 +295,71 @@ const VERIFICATIONS = [
  * Contrôle des listes de sanctions et PPE [KYC-06] pendant l'examen du dossier. Le serveur refait ce
  * contrôle à la validation et chaque nuit, et transmet les correspondances au responsable conformité.
  */
+const MARQUES_LIGNE: Record<EtatLigne, { classe: string; texte: string }> = {
+  ok: { classe: 'pastille-ok', texte: 'Oui' },
+  non: { classe: 'pastille-avert', texte: 'Non' },
+  sans: { classe: 'pastille-off', texte: 'Sans objet' },
+};
+
+/**
+ * Lecture automatique des photos : par le téléphone du client au moment de la prise, puis par
+ * Cloud Vision sur le serveur. Une aide à l'examen : elle ne remplace pas le regard de l'agent.
+ */
+function ControlesAutomatiques({ dossierId }: { dossierId: string }) {
+  const [v, setV] = useState<VerificationKyc | null | undefined | 'erreur'>(undefined);
+  useEffect(() => suivreVerification(dossierId, setV, () => setV('erreur')), [dossierId]);
+  const alertes = v && v !== 'erreur' ? v.alertes : [];
+  return (
+    <div className={`carte ${alertes.length ? 'carte-attention' : ''}`}>
+      <h3>Contrôles automatiques</h3>
+      {v === undefined && <p className="doux">Chargement…</p>}
+      {v === 'erreur' && <p className="texte-erreur">Les contrôles automatiques n’ont pas pu être lus.</p>}
+      {v === null && <p className="doux">Dossier envoyé avant la lecture automatique des pièces : aucun contrôle à afficher.</p>}
+      {v && v !== 'erreur' && (
+        <>
+          {v.statut === 'EN_COURS' && <p className="doux">Lecture des photos en cours…</p>}
+          {(v.statut === 'INDISPONIBLE' || v.statut === 'ERREUR') && (
+            <p className="alerte alerte-avertissement">{v.message ?? 'Lecture automatique indisponible.'} Examinez les photos vous-même.</p>
+          )}
+          {alertes.length > 0 && (
+            <ul className="pile">
+              {alertes.map((a) => (
+                <li key={a}>
+                  <span className="pastille pastille-avert">À vérifier</span> {a}
+                </li>
+              ))}
+            </ul>
+          )}
+          {v.statut === 'FAIT' && alertes.length === 0 && (
+            <p>
+              <span className="pastille pastille-ok">Rien à signaler</span>{' '}
+              <span className="doux">La pièce a été lue et concorde avec les informations déclarées.</span>
+            </p>
+          )}
+          <table className="tableau tableau-compact">
+            <tbody>
+              {lignesVerification(v).map((l) => (
+                <tr key={l.libelle}>
+                  <th scope="row">{l.libelle}</th>
+                  <td>
+                    <span className={`pastille ${MARQUES_LIGNE[l.etat].classe}`}>{MARQUES_LIGNE[l.etat].texte}</span>
+                    {l.detail && <span className="doux"> · {l.detail}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="doux">
+            Ces contrôles repèrent les photos qui ne sont pas une pièce d’identité ou qui ne correspondent pas aux informations
+            saisies. Ils ne prouvent pas qu’une pièce est authentique et ne comparent pas le selfie à la photo de la pièce :
+            c’est à vous de le faire.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function ControleListes({ client }: { client: Client }) {
   const [etat, setEtat] = useState<{ total: number; trouvees: (Correspondance & { entree: EntreeSurveillance })[] } | null | 'erreur'>(null);
   useEffect(() => {
@@ -498,6 +567,8 @@ function ExamenDossier() {
               </dd>
             </dl>
           </div>
+
+          <ControlesAutomatiques dossierId={dossier.id} />
 
           {client && <ControleListes client={client} />}
 

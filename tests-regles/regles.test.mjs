@@ -717,6 +717,18 @@ describe('Clients et KYC (étape 4)', () => {
     await assertSucceeds(getDoc(doc(db(AUDITEUR), 'dossiers_kyc/d1')));
   });
 
+  test('vérification automatique des photos : lue par l’EMF et l’auditeur, pas par le client ; écrite par le serveur seul', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'verifications_kyc/d1'), { emf_id: 'emf-a', utilisateur_id: 'client-1', statut: 'FAIT', alertes: [] });
+    });
+    await assertSucceeds(getDoc(doc(db(GESTIONNAIRE_A), 'verifications_kyc/d1')));
+    await assertSucceeds(getDoc(doc(db(AUDITEUR), 'verifications_kyc/d1')));
+    await assertFails(getDoc(doc(db(CLIENT), 'verifications_kyc/d1')));
+    await assertFails(getDoc(doc(db(GEST_B), 'verifications_kyc/d1')));
+    await assertFails(setDoc(doc(db(GESTIONNAIRE_A), 'verifications_kyc/d1'), { emf_id: 'emf-a', statut: 'FAIT', alertes: [] }));
+    await assertFails(setDoc(doc(db(CLIENT), 'verifications_kyc/d2'), { emf_id: 'emf-a', statut: 'FAIT', alertes: [] }));
+  });
+
   test('le client lit sa fiche et son dossier, pas ceux des autres', async () => {
     await seed();
     await assertSucceeds(getDoc(doc(db(CLIENT), 'utilisateurs/client-1')));

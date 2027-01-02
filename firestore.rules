@@ -407,6 +407,14 @@ service cloud.firestore {
       allow create, delete: if false;
     }
 
+    // Vérification automatique des photos d'un dossier (lecture du téléphone et de Cloud Vision).
+    // Lisible par l'EMF et les auditeurs seulement : le client ne voit pas ce qui a été contrôlé.
+    // Écrite par le serveur uniquement.
+    match /verifications_kyc/{id} {
+      allow read: if membreEmf(resource.data.emf_id) || aRole('AUDITEUR');
+      allow write: if false;
+    }
+
     // ---------- Conformité anti-blanchiment (étape 10) [EMF-05, SFD-08] ----------
     // CONFIDENTIEL : il est interdit d'avertir le client qu'il fait l'objet d'un soupçon. Alertes et
     // déclarations ne sont lisibles QUE par le responsable conformité de l'EMF et les auditeurs :
