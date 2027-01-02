@@ -16,6 +16,7 @@ import '../identity/identity_screen.dart';
 import '../savings/save_screen.dart';
 import '../support/nouvelle_reclamation_screen.dart';
 import 'ligne_operation.dart';
+import 'releves_screen.dart';
 
 /// Les opérations du compte d'épargne : ce qui est entré et sorti ce mois-ci, puis la liste groupée
 /// par jour, avec un filtre par famille (seules les familles présentes sont proposées). Une
@@ -99,6 +100,9 @@ class _HistoriqueScreenState extends State<HistoriqueScreen> {
 
     return PageOnglet(
       titre: titre,
+      actionIcone: AppIcones.releve,
+      actionLibelle: context.tr('Relevés de compte', 'Account statements'),
+      onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RelevesScreen())),
       sousTitre: '${operations.length} opération${operations.length > 1 ? 's' : ''} récente${operations.length > 1 ? 's' : ''}',
       onRefresh: argent.rafraichir,
       children: [

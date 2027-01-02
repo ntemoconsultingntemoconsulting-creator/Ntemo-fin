@@ -12,6 +12,7 @@ import '../models/client.dart';
 import '../models/collecte.dart';
 import '../models/notification.dart';
 import '../models/offre.dart';
+import '../models/releve.dart';
 import '../models/securite.dart';
 import '../models/tontine.dart';
 import 'environnement.dart';
@@ -252,6 +253,10 @@ class ClientService {
   // ---------- Argent : solde, historique, dépôts et retraits ----------
 
   Future<CompteClient> compte() async => CompteClient.depuis(await _appeler('clientCompte'));
+
+  /// Relevés de compte [CPT-08] : mois proposés et droit de l'offre, puis le relevé d'un mois.
+  Future<RelevesDisponibles> relevesDisponibles() async => RelevesDisponibles.depuis(await _appeler('clientRelevesDisponibles'));
+  Future<ReleveCompte> releve(String periode) async => ReleveCompte.depuis(await _appeler('clientReleve', {'periode': periode}));
 
   Future<ApercuArgent> apercu({required bool depot, required int montant}) async =>
       ApercuArgent.depuis(await _appeler('clientApercuArgent', {'sens': depot ? 'DEPOT' : 'RETRAIT', 'montant': montant}));

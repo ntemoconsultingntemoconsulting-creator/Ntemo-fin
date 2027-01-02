@@ -5,6 +5,7 @@ import '../core/app_theme.dart';
 import '../core/preferences_app.dart';
 import '../core/widgets/mouvement.dart';
 import '../screens/argent/historique_screen.dart';
+import '../screens/argent/releves_screen.dart';
 import '../screens/collectes/contribuer_screen.dart';
 import '../screens/collectes/nouvelle_collecte_screen.dart';
 import '../screens/identity/identity_screen.dart';
@@ -90,6 +91,7 @@ class _MenuClientState extends State<MenuClient> {
         page(AppIcones.retrait, context.tr('Retirer', 'Withdraw'), const WithdrawScreen()),
         page(AppIcones.epargner, context.tr('Épargner', 'Save'), const EpargnerScreen()),
         page(AppIcones.historique, context.tr('Historique des opérations', 'Transaction history'), const HistoriqueScreen()),
+        page(AppIcones.releve, context.tr('Relevés de compte', 'Account statements'), const RelevesScreen()),
       ]),
       _Module('coffres', AppIcones.coffre, const [Color(0xFFF29A3C), Color(0xFFC2471B)], context.tr('Coffres', 'Vaults'),
           context.tr('Épargne par projet', 'Savings by goal'), [

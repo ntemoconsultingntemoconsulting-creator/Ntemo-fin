@@ -2565,6 +2565,66 @@ Le client peut maintenant écrire au support NTÊMO depuis l'application, suivre
 
 ---
 
+## Relevé de compte mensuel en PDF (02/01/2027)
+
+Le client peut télécharger le relevé de son compte d'épargne, mois par mois, en PDF (CPT-08).
+
+### Qui y a accès
+- **Selon l'offre** (décision du 02/01/2027) : le relevé suit le droit « Relevés téléchargeables » (`RELEVES_TELECHARGEABLES`) de l'offre du client. Tous les clients sont à l'offre Gratuit tant que le paiement des abonnements n'existe pas.
+- **Pour l'ouvrir à tous pendant le pilote** : dans le portail, « Offres et commissions », cocher « Relevés téléchargeables » pour l'offre Gratuit. Aucun déploiement n'est nécessaire : le serveur relit l'offre à chaque demande.
+- Sans ce droit, l'écran l'explique et propose « Voir les offres ».
+
+### Ce que voit le client
+- **« Relevés de compte »** : Historique (bouton en haut à droite), Profil > Mon compte, menu > Mon argent.
+- **Les mois proposés** : du mois en cours au mois d'ouverture du compte, 12 au plus, regroupés par année. Le mois en cours est un relevé provisoire, arrêté à l'heure de la demande.
+- **Un mois** :
+  - le solde de fin de mois, le solde de départ, les crédits et les débits ;
+  - les opérations, avec le solde après chacune ;
+  - le bouton « Télécharger le PDF » ouvre la feuille de partage du téléphone (enregistrer dans Fichiers ou Drive, envoyer par WhatsApp ou e-mail, imprimer).
+- **Le PDF** (A4, plusieurs pages si besoin) contient :
+  - la marque et le numéro du relevé (RLV-{compte}-{AAAAMM}) ;
+  - l'établissement : sigle, raison sociale et, s'ils sont renseignés, agrément COBAC, adresse et ville ;
+  - le titulaire et le numéro de compte ;
+  - les quatre chiffres du mois et le tableau des opérations (date, libellé, référence, débit, crédit, solde) ;
+  - en pied de page, la date d'édition, le numéro de page et l'invitation à signaler une erreur dans « Aide et support ».
+
+### Comment c'est fait
+- **Le serveur établit le relevé** (`clientReleve`) à partir des **écritures du registre** du compte d'épargne, la vérité comptable :
+  - le solde de départ est le solde après la dernière écriture avant le mois ;
+  - chaque ligne est une écriture, avec le solde après elle ;
+  - les bornes du mois sont celles de Brazzaville (UTC+1).
+- **Contrôle** : le serveur vérifie que les soldes s'enchaînent ligne après ligne. Un écart signalerait une écriture manquante : le relevé est alors refusé plutôt que remis faux, et l'erreur est journalisée.
+- **L'application met en page le PDF** (paquets `pdf` et `printing`) sans recalculer aucun montant. Elle utilise les polices Inter et le logo de l'application.
+- Un retrait mobile money refusé par l'opérateur apparaît en deux lignes, comme dans le registre : le débit du retrait, puis « Retrait non abouti : montant restitué ».
+- Seul le compte d'épargne figure sur le relevé. L'argent des coffres y apparaît quand il entre ou sort (« Vers le coffre… », « Retrait du coffre… »).
+- **Limite** : 2 000 lignes par mois. Au-delà, le relevé est à demander à l'agence.
+
+### Tests
+- Serveur : 3 nouveaux tests.
+  - Droit de l'offre, format du mois et bornes à Brazzaville (le 31/12 à 23 h 30 UTC est déjà janvier).
+  - Mois proposés : du mois en cours à l'ouverture, 12 au plus.
+  - Lignes, libellés, totaux et soldes enchaînés ; un écart refuse le relevé.
+  - 170 tests passent.
+- Application : 5 nouveaux tests.
+  - Lecture de la réponse du serveur.
+  - Offre sans le droit ; compte pas encore ouvert.
+  - Mois par année ; résumé et opérations d'un mois.
+  - Vrai PDF produit et confié au partage ; mois sans mouvement.
+  - 136 tests passent.
+- Un PDF de 60 opérations a été relu page par page : 3 pages, tableau coupé proprement, pied de page numéroté.
+
+### Mise en ligne
+1. **Déployer les deux nouvelles fonctions**. Pas de nouvelle règle, pas de nouvel index, pas de migration :
+   `firebase deploy --only functions:clientRelevesDisponibles,functions:clientReleve --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com`
+2. Si le relevé doit être ouvert à tous pendant le pilote : cocher le droit pour l'offre Gratuit (voir plus haut).
+3. Installer la nouvelle application.
+
+### Plus tard
+- Garder une copie de chaque relevé envoyé (table `releves_compte` du modèle de données, fichier dans Storage), pour pouvoir le redonner à l'identique.
+- Envoyer le relevé chaque mois, automatiquement (notification ou e-mail).
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)

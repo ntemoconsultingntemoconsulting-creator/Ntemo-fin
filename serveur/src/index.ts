@@ -113,6 +113,16 @@ import {
   validerDemandeArgent,
   type Sens as SensArgent,
 } from './argentClient.ts';
+import {
+  bornesMois,
+  construireReleve,
+  LIGNES_MAX,
+  lirePeriode,
+  numeroReleve,
+  periodesDisponibles,
+  releveInclus,
+  type EcritureReleve,
+} from './releveClient.ts';
 import { signatureDepuisEntetes, traiterWebhookOperateur } from './webhooks.ts';
 import {
   alimenterCoffreClient,
@@ -1461,6 +1471,95 @@ export const clientCompte = appel(async (req) => {
     retraits_en_validation: validations.docs
       .filter((d) => d.data().type === 'RETRAIT_SEUIL')
       .map((d) => ({ id: d.id, montant: d.data().montant, demande_le: (d.data().created_at as Timestamp).toDate().toISOString() })),
+  };
+});
+
+// ---------------------------------------------------------------- Relevé de compte [CPT-08]
+
+/** Le relevé téléchargeable est-il inclus dans l'offre du client ? (Tous les clients sont à l'offre Gratuit.) */
+async function releveOuvert(): Promise<boolean> {
+  const offre = await getFirestore().collection('offres').where('code', '==', 'GRATUIT').limit(1).get();
+  return releveInclus(offre.docs[0]?.data().droits);
+}
+
+/** Mois dont le client peut télécharger le relevé, et si son offre le permet. */
+export const clientRelevesDisponibles = appel(async (req) => {
+  const a = await lireClientActif(req);
+  if (!a.compte) return { inclus: false, compte_ouvert: false, periodes: [] };
+  const ouvertLe = (a.compte as Compte & { ouvert_le?: Date }).ouvert_le ?? new Date();
+  return { inclus: await releveOuvert(), compte_ouvert: true, periodes: periodesDisponibles(new Date(ouvertLe), new Date()) };
+});
+
+/**
+ * Relevé d'un mois : établissement, titulaire, solde d'ouverture, écritures du compte d'épargne,
+ * totaux et solde de clôture. L'application le met en page en PDF. Le mois en cours est arrêté à
+ * l'instant de la demande.
+ */
+export const clientReleve = appel(async (req) => {
+  const a = await lireClientActif(req);
+  const periode = lirePeriode(req.data?.periode);
+  if (!periode) throw new HttpsError('invalid-argument', 'Mois invalide.');
+  if (!a.compte) throw new HttpsError('failed-precondition', 'Votre compte d’épargne sera ouvert dès que votre établissement aura vérifié votre identité.');
+  if (!(await releveOuvert())) throw new HttpsError('permission-denied', 'Le relevé téléchargeable n’est pas inclus dans votre offre.');
+  const maintenant = new Date();
+  const ouvertLe = new Date((a.compte as Compte & { ouvert_le?: Date }).ouvert_le ?? maintenant);
+  if (!periodesDisponibles(ouvertLe, maintenant).includes(periode)) throw new HttpsError('invalid-argument', 'Ce mois n’est pas disponible.');
+  const { debut, fin } = bornesMois(periode);
+  const arrete = fin < maintenant ? fin : maintenant;
+  const pool = await registre();
+  const [avant, lignes, emf] = await Promise.all([
+    pool.query<{ solde_apres: string }>(
+      `SELECT solde_apres FROM ecritures WHERE compte_id = $1 AND cree_le < $2 ORDER BY id DESC LIMIT 1`,
+      [a.compte.id, debut],
+    ),
+    pool.query<{ cree_le: Date; type: string; sens: 'DEBIT' | 'CREDIT'; montant: string; solde_apres: string; operation_id: string; coffre: string | null }>(
+      `SELECT e.cree_le, o.type, e.sens, e.montant, e.solde_apres, e.operation_id, k.nom AS coffre
+         FROM ecritures e
+         JOIN operations o ON o.id = e.operation_id
+         LEFT JOIN coffres k ON o.contexte_type = 'COFFRE' AND k.id::text = o.contexte_id
+        WHERE e.compte_id = $1 AND e.cree_le >= $2 AND e.cree_le < $3
+        ORDER BY e.id
+        LIMIT $4`,
+      [a.compte.id, debut, arrete, LIGNES_MAX + 1],
+    ),
+    getFirestore().doc(`emf/${a.emfId}`).get(),
+  ]);
+  if (lignes.rows.length > LIGNES_MAX) throw new HttpsError('resource-exhausted', 'Ce relevé est trop long pour être produit ici. Demandez-le à votre agence.');
+  const ecritures: EcritureReleve[] = lignes.rows.map((l) => ({
+    date: l.cree_le, type: l.type, sens: l.sens, montant: Number(l.montant), solde_apres: Number(l.solde_apres), operation_id: l.operation_id, coffre: l.coffre,
+  }));
+  let calcul;
+  try {
+    calcul = construireReleve(Number(avant.rows[0]?.solde_apres ?? 0), ecritures);
+  } catch (e) {
+    console.error('Relevé incohérent', a.compte.id, periode, e);
+    throw new HttpsError('internal', 'Le relevé n’a pas pu être établi. Réessayez plus tard ou contactez le support.');
+  }
+  const e = emf.data() ?? {};
+  const numeroCompte = (a.fiche.compte_epargne?.numero as string | undefined) ?? a.compte.id.slice(0, 8).toUpperCase();
+  const champ = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  return {
+    numero: numeroReleve(numeroCompte, periode),
+    periode,
+    du: debut.toISOString(),
+    au: arrete.toISOString(),
+    mois_en_cours: arrete < fin,
+    edite_le: maintenant.toISOString(),
+    etablissement: {
+      sigle: champ(e.sigle) ?? a.emfId,
+      raison_sociale: champ(e.raison_sociale),
+      agrement: champ(e.numero_agrement_cobac),
+      adresse: champ(e.adresse),
+      ville: champ(e.ville),
+    },
+    titulaire: {
+      nom: [champ(a.fiche.prenoms), champ(a.fiche.nom)?.toUpperCase()].filter(Boolean).join(' '),
+      telephone: champ(a.fiche.telephone),
+      ville: champ(a.fiche.ville),
+      quartier: champ(a.fiche.quartier),
+    },
+    compte: { numero: numeroCompte, statut: a.compte.statut },
+    ...calcul,
   };
 });
 

@@ -15,6 +15,7 @@ import '../../services/argent_client.dart';
 import '../../services/session.dart';
 import '../../services/tontines_suivi.dart';
 import '../argent/historique_screen.dart';
+import '../argent/releves_screen.dart';
 import '../identity/identity_screen.dart';
 import '../security/security_screen.dart';
 import '../support/support_screen.dart';
@@ -81,6 +82,12 @@ class ProfilScreen extends StatelessWidget {
             titre: context.tr('Historique des opérations', "Transaction history"),
             detail: context.tr('Dépôts, retraits et reçus', 'Deposits, withdrawals and receipts'),
             onTap: () => _ouvrir(context, const HistoriqueScreen()),
+          ),
+          LigneMenu(
+            icone: AppIcones.document,
+            titre: context.tr('Relevés de compte', 'Account statements'),
+            detail: context.tr('Un relevé PDF par mois', 'A monthly PDF statement'),
+            onTap: () => _ouvrir(context, const RelevesScreen()),
           ),
         ])),
         bloc(sectionTitle(context.tr('Abonnement', 'Subscription'))),
