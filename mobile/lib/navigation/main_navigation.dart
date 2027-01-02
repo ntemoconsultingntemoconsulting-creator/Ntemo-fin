@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/app_icones.dart';
 import '../core/app_theme.dart';
+import '../core/widgets/hors_ligne_widgets.dart';
 import 'actions_rapides.dart';
 import 'menu_client.dart';
 import '../core/widgets/mouvement.dart';
@@ -109,7 +110,10 @@ class _MainNavigationState extends State<MainNavigation> with SingleTickerProvid
           ouvrir: _ouvrirDepuisMenu,
         ),
         body: SafeArea(
-          child: FadeTransition(
+          child: Column(children: [
+            // Sans réseau : données de la dernière connexion, consultation seulement.
+            const BandeauHorsLigne(),
+            Expanded(child: FadeTransition(
             opacity: _fondu,
             child: SlideTransition(
               position: Tween(begin: const Offset(0, .025), end: Offset.zero).animate(_fondu),
@@ -121,7 +125,8 @@ class _MainNavigationState extends State<MainNavigation> with SingleTickerProvid
                 ],
               ),
             ),
-          ),
+          )),
+          ]),
         ),
         bottomNavigationBar: BarreOnglets(
           onglets: _onglets.take(4).toList(),

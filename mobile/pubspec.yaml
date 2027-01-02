@@ -53,6 +53,7 @@ dependencies:
   printing: ^6.0.0
   google_mlkit_text_recognition: ^1.0.3
   image: ^4.15.1
+  crypto: ^3.0.8
 dev_dependencies:
   flutter_test:
     sdk: flutter

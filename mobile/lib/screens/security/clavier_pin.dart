@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/app_theme.dart';
 import '../../core/preferences_app.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/hors_ligne_widgets.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../models/securite.dart';
 import '../../services/securite_locale.dart';
@@ -336,6 +337,8 @@ class _ChoixPinState extends State<ChoixPin> {
 /// Demande le code PIN avant une opération qui fait sortir de l'argent [CPT-03].
 /// Renvoie null si le client annule. Le code est vérifié par le serveur avec l'opération.
 Future<PreuvePin?> demanderPin(BuildContext context, {required String titre, String? detail}) async {
+  // Sans réseau, aucune opération protégée par le code PIN n'est possible : on l'explique.
+  if (await operationImpossibleHorsLigne(context) || !context.mounted) return null;
   final longueur = VerrouPortee.maybeOf(context)?.longueurPin;
   final appareilId = await SecuriteLocale.instance.appareilId();
   if (!context.mounted) return null;

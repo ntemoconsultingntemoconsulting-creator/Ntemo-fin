@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../models/securite.dart';
 import 'client_service.dart';
+import 'hors_ligne.dart';
 import 'securite_locale.dart';
 
 /// Ce que l'écran de verrouillage doit montrer.
@@ -34,9 +35,10 @@ enum EtatVerrou {
 /// [delaiInactivite] sans toucher l'écran ou en arrière-plan. Le serveur vérifie tout ; ce verrou
 /// ne fait que montrer le bon écran.
 class Verrou extends ChangeNotifier {
-  Verrou({SecuriteLocale? locale, ClientService? service, this.delaiInactivite = const Duration(minutes: 5)})
+  Verrou({this.uid, SecuriteLocale? locale, ClientService? service, PinLocal? pinLocal, this.delaiInactivite = const Duration(minutes: 5)})
       : _localeFixe = locale,
-        _serviceFixe = service {
+        _serviceFixe = service,
+        _pinLocalFixe = pinLocal {
     actif = this;
     // Passer d'un champ à l'autre est une activité, même sans toucher l'écran (touche « Suivant »).
     FocusManager.instance.addListener(activite);
@@ -68,6 +70,19 @@ class Verrou extends ChangeNotifier {
   SecuriteLocale get locale => _localeFixe ?? SecuriteLocale.instance;
   ClientService get service => _serviceFixe ?? ClientService.instance;
   final Duration delaiInactivite;
+
+  /// Client de la session : sert à la consultation hors ligne (code PIN vérifié sur le téléphone).
+  final String? uid;
+  final PinLocal? _pinLocalFixe;
+  PinLocal get pinLocal => _pinLocalFixe ?? PinLocal(locale: _localeFixe);
+
+  /// Ouvert sans réseau : le code PIN est vérifié sur le téléphone, les données sont celles de la
+  /// dernière connexion et aucune opération d'argent n'est possible.
+  bool horsLigne = false;
+
+  /// Délai entre deux essais de joindre le serveur quand l'application est hors ligne.
+  static Duration delaiReprise = const Duration(seconds: 30);
+  Timer? _reprise;
 
   var _etat = EtatVerrou.verification;
   EtatVerrou get etat => _etat;
@@ -116,13 +131,91 @@ class Verrou extends ChangeNotifier {
       } else {
         _changer(EtatVerrou.saisirPin);
       }
+      if (horsLigne) _revenirEnLigne();
     } on ErreurApp catch (e) {
+      if (e.raison == ClientService.raisonHorsLigne && await _demarrerHorsLigne()) return;
       erreur = e.message;
       _changer(EtatVerrou.erreur);
     } catch (e) {
       erreur = 'Vérification de la sécurité impossible. Vérifiez votre connexion puis réessayez.';
       _changer(EtatVerrou.erreur);
     }
+  }
+
+  /// Sans réseau : ouverture avec le code PIN gardé sur le téléphone (ou l'empreinte), si le client
+  /// l'a déjà saisi en ligne sur cet appareil. Sinon, l'écran d'erreur demande une connexion.
+  Future<bool> _demarrerHorsLigne() async {
+    final u = uid;
+    if (u == null || appareilId == null || !await pinLocal.existe(u)) return false;
+    horsLigne = true;
+    securite = EtatSecurite(pinDefini: true, pinLongueur: await pinLocal.longueur(u));
+    biometrieMaterielle = await locale.biometrieDisponible();
+    biometriePrete = biometrieMaterielle && await locale.cleBiometrie() != null;
+    HorsLigne.instance.depuis(horloge());
+    _planifierReprise();
+    _changer(EtatVerrou.saisirPin);
+    return true;
+  }
+
+  void _planifierReprise() {
+    _reprise?.cancel();
+    _reprise = Timer.periodic(delaiReprise, (_) => reprendre());
+  }
+
+  /// Le serveur répond de nouveau ? On revérifie l'appareil (déconnecté à distance, compte bloqué).
+  Future<void> reprendre() async {
+    if (!horsLigne || _ferme || appareilId == null) return;
+    try {
+      final s = await service.enregistrerAppareil(appareilId: appareilId!, nom: locale.nomAppareil, plateforme: locale.plateforme);
+      _revenirEnLigne();
+      securite = s;
+      if (s.revoque) {
+        await service.deconnecter();
+      } else if (s.bloque) {
+        compteBloque();
+      } else {
+        biometriePrete = s.biometrie && biometrieMaterielle && await locale.cleBiometrie() != null;
+        notifyListeners();
+      }
+    } catch (_) {
+      // Toujours hors ligne : nouvel essai plus tard.
+    }
+  }
+
+  void _revenirEnLigne() {
+    horsLigne = false;
+    _reprise?.cancel();
+    _reprise = null;
+    HorsLigne.instance.enLigne();
+    notifyListeners();
+  }
+
+  /// Code PIN accepté par le serveur : gardé (empreinte salée) pour ouvrir l'application hors ligne.
+  Future<void> _garderPinLocal(String pin) async {
+    final u = uid;
+    if (u != null) await pinLocal.garder(u, pin).catchError((_) {});
+  }
+
+  /// Saisie hors ligne : le code est vérifié sur le téléphone ; au 5e code erroné, tout ce qui est
+  /// gardé est effacé et il faut se connecter à Internet.
+  Future<String?> _saisirPinHorsLigne(String pin) async {
+    final u = uid!;
+    var epuise = false;
+    final bon = await pinLocal.verifier(u, pin, surEpuise: () async {
+      epuise = true;
+      await CacheHorsLigne(locale: _localeFixe).effacer(u);
+    });
+    if (bon) {
+      _ouvrir();
+      return null;
+    }
+    if (epuise) {
+      erreur = 'Trop de codes erronés sans connexion : les données gardées sur ce téléphone ont été effacées. Connectez-vous à Internet pour ouvrir l’application.';
+      _changer(EtatVerrou.erreur);
+      return erreur;
+    }
+    final reste = await pinLocal.essaisRestants(u) ?? 0;
+    return 'Code PIN incorrect. Encore $reste essai${reste > 1 ? 's' : ''} sans connexion.';
   }
 
   void _ouvrir() {
@@ -180,13 +273,16 @@ class Verrou extends ChangeNotifier {
 
   Future<void> creerPin(String pin) async {
     securite = await service.definirPin(appareilId: appareilId!, pin: pin);
+    await _garderPinLocal(pin);
     _ouvrir();
   }
 
   /// Renvoie le message d'erreur à montrer, ou null si l'application est ouverte.
   Future<String?> saisirPin(String pin) async {
+    if (horsLigne) return _saisirPinHorsLigne(pin);
     try {
       await service.deverrouiller(appareilId: appareilId!, pin: pin);
+      await _garderPinLocal(pin);
       _ouvrir();
       return null;
     } on ErreurApp catch (e) {
@@ -199,6 +295,11 @@ class Verrou extends ChangeNotifier {
   Future<String?> ouvrirParBiometrie() async {
     if (!biometriePrete) return '';
     if (!await locale.authentifier('Ouvrir NTÊMO Fin')) return '';
+    if (horsLigne) {
+      // Sans réseau : l'empreinte est vérifiée par le téléphone lui-même.
+      _ouvrir();
+      return null;
+    }
     final cle = await locale.cleBiometrie();
     if (cle == null) {
       biometriePrete = false;
@@ -241,6 +342,7 @@ class Verrou extends ChangeNotifier {
 
   Future<void> reinitialiser({required String nouveau, required DateTime naissance, String? numeroPiece}) async {
     securite = await service.reinitialiserPin(appareilId: appareilId!, nouveau: nouveau, naissance: naissance, numeroPiece: numeroPiece);
+    await _garderPinLocal(nouveau);
     await locale.marquerPinOublie(false);
     _ouvrir();
   }
@@ -269,6 +371,7 @@ class Verrou extends ChangeNotifier {
   Future<void> changerPin({required String ancien, required String nouveau}) async {
     try {
       securite = await service.changerPin(appareilId: appareilId!, ancien: ancien, nouveau: nouveau);
+      await _garderPinLocal(nouveau);
       notifyListeners();
     } on ErreurApp catch (e) {
       if (e.raison == 'PIN_BLOQUE') compteBloque();
@@ -280,6 +383,7 @@ class Verrou extends ChangeNotifier {
   void dispose() {
     _ferme = true;
     _minuteur?.cancel();
+    _reprise?.cancel();
     FocusManager.instance.removeListener(activite);
     if (identical(actif, this)) actif = null;
     super.dispose();

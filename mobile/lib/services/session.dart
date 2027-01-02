@@ -10,6 +10,7 @@ import '../screens/notifications/notifications_screen.dart';
 import '../screens/security/ecran_verrou.dart';
 import 'argent_client.dart';
 import 'client_service.dart';
+import 'hors_ligne.dart';
 import 'notifications.dart';
 import 'tontines_suivi.dart';
 import 'verrou.dart';
@@ -89,6 +90,27 @@ class _SessionPorteeState extends State<SessionPortee> with WidgetsBindingObserv
     ClientService.instance.surCompteBloque = () => _verrou.compteBloque();
     _auth = FirebaseAuth.instance.authStateChanges().listen(_changementUtilisateur);
     Push.instance.lienEnAttente.addListener(_ouvrirLienEnAttente);
+    HorsLigne.instance.addListener(_horsLigneChange);
+  }
+
+  /// Sans réseau, le solde est relu toutes les 30 secondes ; dès que le serveur répond, tout est
+  /// relu (solde, tontines) et l'appareil est revérifié.
+  Timer? _reprise;
+  bool _etaitHorsLigne = false;
+  void _horsLigneChange() {
+    final actif = HorsLigne.instance.actif;
+    if (actif && _reprise == null) {
+      _reprise = Timer.periodic(Verrou.delaiReprise, (_) => _argent.rafraichir());
+    } else if (!actif) {
+      _reprise?.cancel();
+      _reprise = null;
+      if (_etaitHorsLigne && _utilisateur != null) {
+        _argent.rafraichir();
+        if ((_ficheClient?.niveauKyc ?? 0) >= 2) _tontines.rafraichir();
+        _verrou.reprendre();
+      }
+    }
+    _etaitHorsLigne = actif;
   }
 
   void _verrouChange() {
@@ -157,7 +179,7 @@ class _SessionPorteeState extends State<SessionPortee> with WidgetsBindingObserv
         : NotificationsSuivi(source: ClientService.instance.notifications(u.uid), surNouvelle: _nouvelleNotification);
     _verrou.removeListener(_verrouChange);
     _verrou.dispose();
-    _verrou = Verrou()..addListener(_verrouChange);
+    _verrou = Verrou(uid: u?.uid)..addListener(_verrouChange);
     setState(() {
       _utilisateur = u;
       _ficheClient = null;
@@ -201,6 +223,8 @@ class _SessionPorteeState extends State<SessionPortee> with WidgetsBindingObserv
     WidgetsBinding.instance.removeObserver(this);
     ClientService.instance.surCompteBloque = null;
     Push.instance.lienEnAttente.removeListener(_ouvrirLienEnAttente);
+    HorsLigne.instance.removeListener(_horsLigneChange);
+    _reprise?.cancel();
     _notifications.dispose();
     _verrou.dispose();
     _auth?.cancel();

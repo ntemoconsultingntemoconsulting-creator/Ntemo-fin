@@ -77,7 +77,7 @@ const themesAide = <ThemeAide>[
         'Complétez votre identité et les références de votre pièce.',
         'Photographiez votre pièce et prenez un selfie, puis envoyez le dossier.',
       ],
-      bonASavoir: 'Votre établissement examine le dossier. Vous suivez son avancement sur la même page ; s’il manque quelque chose, il vous le dit.',
+      bonASavoir: 'Votre établissement examine le dossier. Vous suivez son avancement sur la même page ; s’il manque quelque chose, il vous le dit : vous recevez une notification avec le motif, puis un rappel 3 jours et 7 jours plus tard si vous n’avez pas encore renvoyé de pièce.',
       categorie: 'COMPTE_KYC',
     ),
     ArticleAide(
@@ -298,6 +298,19 @@ const themesAide = <ThemeAide>[
     ),
   ]),
   ThemeAide(code: 'SECURITE', titre: 'Sécurité', icone: AppIcones.securite, couleur: AppColors.rouge, articles: [
+    ArticleAide(
+      id: 'hors-ligne',
+      titre: 'Utiliser l’application sans connexion',
+      resume: 'Consultez votre solde et votre historique même sans réseau.',
+      etapes: [
+        'Sans réseau, ouvrez NTÊMO Fin comme d’habitude : votre code PIN ou votre empreinte est vérifié sur le téléphone.',
+        'Un bandeau « Hors ligne » indique la date des données affichées : ce sont celles de votre dernière connexion.',
+        'Vous consultez votre solde, votre historique, vos coffres, vos tontines, vos notifications et les relevés déjà ouverts.',
+        'Dès que le réseau revient, tout est mis à jour automatiquement.',
+      ],
+      bonASavoir: 'Sans réseau, aucune opération d’argent n’est possible (dépôt, retrait, transfert, cotisation) : elles demandent toujours le serveur. Pour ouvrir l’application hors ligne, il faut avoir saisi son code PIN au moins une fois avec une connexion sur ce téléphone. Les données gardées sont chiffrées et effacées à la déconnexion, ou après 5 codes PIN erronés sans réseau.',
+      categorie: 'SECURITE_FRAUDE',
+    ),
     ArticleAide(
       id: 'pin-oublie',
       titre: 'J’ai oublié mon code PIN',

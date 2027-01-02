@@ -129,6 +129,7 @@ import {
   type EcritureReleve,
 } from './releveClient.ts';
 import { signatureDepuisEntetes, traiterWebhookOperateur } from './webhooks.ts';
+import { notificationDecisionKyc, notificationRappelKyc, rappelKycDu, RAPPELS_KYC_JOURS_MAX, type DecisionKyc } from './rappelsKyc.ts';
 import { messageIndisponible, nettoyerControlesAppareil, syntheseVerification, type ReponseVision } from './verificationPiece.ts';
 import {
   alimenterCoffreClient,
@@ -4275,6 +4276,67 @@ export const relevesMensuelsNuit = onMessagePublished({ topic: SUJET_LBC_NUIT, t
     }
   }
   if (envoyes) console.log(`Relevés de ${periode} établis et annoncés : ${envoyes}`);
+});
+
+/**
+ * Décision de l'EMF sur un dossier d'identité : le client est prévenu tout de suite (validée, à
+ * compléter ou refusée, avec le motif choisi par l'agent) [KYC-05]. Un refus posé par le serveur
+ * à la suppression du compte n'est pas annoncé.
+ */
+export const onDossierKycDecide = onDocumentUpdated('dossiers_kyc/{dossierId}', async (event) => {
+  const avant = event.data?.before.data();
+  const apres = event.data?.after.data();
+  if (!avant || !apres || avant.statut !== 'SOUMIS' || typeof apres.utilisateur_id !== 'string') return;
+  const decision = apres.statut as DecisionKyc;
+  if (!['VALIDE', 'REFUSE', 'A_COMPLETER'].includes(decision)) return;
+  if (decision === 'REFUSE' && /supprim/i.test(String(apres.motif ?? ''))) return;
+  await notifier(
+    apres.utilisateur_id,
+    notificationDecisionKyc({ dossierId: event.params.dossierId, decision, motif: apres.motif, niveau: Number(apres.niveau_demande ?? 2) }),
+    `KYC_DECISION-${event.params.dossierId}`,
+  );
+});
+
+/**
+ * Chaque nuit : rappel aux clients dont le dossier est à compléter, ou refusé pour une raison
+ * corrigible, et qui n'ont rien renvoyé — 3 jours puis 7 jours après la décision, pas au-delà.
+ */
+export const kycRappelsNuit = onMessagePublished(SUJET_LBC_NUIT, async () => {
+  const db = getFirestore();
+  const aujourdhui = aujourdhuiBrazzaville();
+  const depuis = new Date(Date.now() - (RAPPELS_KYC_JOURS_MAX + 1) * 86_400_000);
+  // Un seul critère (la date de décision) : pas d'index composé à créer ; le reste est filtré ici.
+  const snap = await db.collection('dossiers_kyc').where('revu_le', '>=', Timestamp.fromDate(depuis)).get();
+  const aRelancer = snap.docs.filter((d) => d.data().statut === 'A_COMPLETER' || d.data().statut === 'REFUSE');
+  let envoyes = 0;
+  for (const d of aRelancer) {
+    const x = d.data();
+    const uid = x.utilisateur_id;
+    if (typeof uid !== 'string' || !(x.revu_le instanceof Timestamp)) continue;
+    try {
+      const [fiche, siens] = await Promise.all([
+        db.doc(`utilisateurs/${uid}`).get(),
+        db.collection('dossiers_kyc').where('utilisateur_id', '==', uid).get(),
+      ]);
+      const soumis = (x.soumis_le as Timestamp | undefined)?.toMillis() ?? 0;
+      const etape = rappelKycDu({
+        statut: x.statut,
+        motif: x.motif,
+        revuLe: dateBrazzaville(x.revu_le.toDate()),
+        aujourdhui,
+        dossierPlusRecent: siens.docs.some((o) => o.id !== d.id && ((o.data().soumis_le as Timestamp | undefined)?.toMillis() ?? 0) > soumis),
+        niveauActuel: Number(fiche.data()?.niveau_kyc ?? 0),
+        niveauDemande: Number(x.niveau_demande ?? 2),
+        statutClient: fiche.data()?.statut,
+      });
+      if (!etape || !fiche.exists) continue;
+      await notifier(uid, notificationRappelKyc({ dossierId: d.id, motif: x.motif, etape }), `KYC_RAPPEL-${d.id}-${etape}`);
+      envoyes++;
+    } catch (e) {
+      console.error('Rappel KYC non envoyé', d.id, e);
+    }
+  }
+  if (envoyes) console.log(`Rappels KYC examinés : ${aRelancer.length}, envoyés ou déjà partis : ${envoyes}`);
 });
 
 /** Versements programmés vers les coffres, chaque nuit [COF-02]. */

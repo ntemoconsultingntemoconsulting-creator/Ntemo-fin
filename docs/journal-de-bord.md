@@ -3040,6 +3040,67 @@ Le premier envoi mensuel aura lieu la nuit qui suit la mise en ligne, pour le mo
 
 ---
 
+## Rappels des pièces à refaire et consultation hors ligne (02/01/2027)
+
+### Rappels aux clients dont la pièce n'est pas valable
+- **Dès la décision de l'agent**, le client reçoit une notification :
+  - dossier validé ;
+  - dossier à compléter ;
+  - ou dossier refusé.
+  Le motif choisi par l'agent y figure (140 caractères au plus). Toucher la notification ouvre l'écran « Vérification d'identité ».
+- **Si rien n'est renvoyé**, un rappel part 3 jours après la décision, puis un « dernier rappel » 7 jours après.
+  - Les rappels s'arrêtent dès qu'un nouveau dossier est envoyé.
+  - Ils s'arrêtent aussi si le niveau demandé est déjà atteint ou si le compte n'est plus actif.
+- **Pas de rappel** :
+  - pour un refus définitif (client mineur, fraude, pièce falsifiée) ;
+  - ni pour le refus posé automatiquement à la suppression d'un compte.
+- Chaque notification a une clé unique : elle ne part jamais deux fois, même si la tâche de nuit est rejouée.
+
+### Consultation hors ligne
+- **Sans réseau**, le client ouvre l'application avec son code PIN ou son empreinte, vérifiés sur le téléphone. Il retrouve les données de sa dernière connexion :
+  - solde et historique ;
+  - coffres, tontines et collectes ;
+  - notifications ;
+  - relevés déjà ouverts (les 3 derniers) ;
+  - centre d'aide.
+- Un bandeau indique « Hors ligne · données du … — consultation seulement ».
+- **Les opérations d'argent sont bloquées**, avec une explication :
+  - dépôt, retrait, transfert, cotisation ;
+  - réglages protégés par le code PIN.
+- **Au retour du réseau**, tout est relu automatiquement (essai toutes les 30 secondes). L'appareil est revérifié :
+  - déconnecté à distance : le client est sorti ;
+  - compte bloqué : l'écran de blocage s'affiche.
+- **Sécurité** :
+  - les données gardées sont chiffrées par le coffre du système (Keystore Android, Trousseau iPhone), au nom du client ;
+  - le code PIN n'est jamais gardé, seulement une empreinte salée (PBKDF2-HMAC-SHA256, 60 000 tours) ;
+  - tout est effacé à la déconnexion, ou après 5 codes erronés sans réseau.
+- **Limites** :
+  - pour ouvrir l'application hors ligne, le client doit avoir saisi son code PIN au moins une fois avec une connexion sur ce téléphone, depuis cette version ;
+  - un code PIN changé sur un autre appareil reste l'ancien hors ligne sur celui-ci, jusqu'à la prochaine saisie en ligne ;
+  - le solde affiché hors ligne peut ne plus être à jour.
+
+### Tests
+- **Serveur** : 193 tests passent. Nouveaux tests : notifications de décision et de rappel, calendrier des rappels (3 et 7 jours, arrêt dès un nouveau dossier, refus définitif).
+- **Portail** : 92 tests passent.
+- **Application** : 174 tests passent. Nouveaux tests :
+  - empreinte du code PIN (vecteur de référence), 5 essais puis effacement ;
+  - données gardées par client, 3 relevés au plus, effacement ;
+  - ouverture hors ligne sans appel au serveur, revérification au retour du réseau ;
+  - bandeau, opération d'argent refusée hors ligne ;
+  - icônes des notifications d'identité.
+- **Affichage** : aucun débordement à 320 et 360 px de large, texte agrandi à 130 %, en clair et en sombre.
+
+### Mise en ligne
+1. **Fonctions**, depuis la racine du dépôt. Pas de migration, pas de nouvelle règle, pas de nouvel index :
+   ```bash
+   cd ~/Documents/Ntemo-fin && firebase deploy --only functions --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com
+   ```
+2. **La nouvelle APK.**
+
+Les clients déjà concernés avant la mise en ligne sont rattrapés la première nuit. Tout dossier à compléter ou refusé (pour une raison corrigible) dans les 30 derniers jours, et resté sans suite, reçoit un seul rappel : le dernier dû. Au-delà de 30 jours, rien n'est envoyé.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)

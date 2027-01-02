@@ -1,3 +1,4 @@
+import '../../core/widgets/hors_ligne_widgets.dart';
 import '../../core/preferences_app.dart';
 import 'package:flutter/material.dart';
 
@@ -85,6 +86,8 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
   }
 
   Future<void> _confirmer() async {
+    if (_depot && await operationImpossibleHorsLigne(context)) return;
+    if (!mounted) return;
     // Retrait : code PIN demandé avant l'envoi [CPT-03].
     final preuve = _depot ? null : await demanderPin(context, titre: 'Retrait de ${fcfa(_valeur!)}', detail: 'Saisissez votre code PIN pour confirmer.');
     if (!_depot && preuve == null) return;

@@ -31,7 +31,11 @@ export type TypeNotification =
   | TypeSecurite
   | TypeReclamation
   | TypeCoffre
-  | 'RELEVE_DISPONIBLE';
+  | 'RELEVE_DISPONIBLE'
+  | 'KYC_VALIDE'
+  | 'KYC_A_COMPLETER'
+  | 'KYC_REFUSE'
+  | 'KYC_RAPPEL';
 
 export type TypeCollecte =
   | 'COLLECTE_VALIDATEUR'
@@ -71,7 +75,7 @@ export type TypeCoffre =
 
 /** Écran que l'application ouvre quand le client touche la notification. */
 export interface LienNotification {
-  ecran: 'TONTINE' | 'INVITATION' | 'COLLECTE' | 'SECURITE' | 'RECLAMATION' | 'COFFRE' | 'RELEVE';
+  ecran: 'TONTINE' | 'INVITATION' | 'COLLECTE' | 'SECURITE' | 'RECLAMATION' | 'COFFRE' | 'RELEVE' | 'IDENTITE';
   /** Tontine, collecte, réclamation, coffre ou mois du relevé (AAAA-MM) ; vide pour l'écran Sécurité. */
   id: string;
 }
@@ -97,7 +101,7 @@ export interface DonneesTontine {
 export const dateLisible = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
 /** Texte de chaque notification de tontine. */
-export type TypeTontine = Exclude<TypeNotification, TypeCollecte | TypeSecurite | TypeReclamation | TypeCoffre | 'RELEVE_DISPONIBLE'>;
+export type TypeTontine = Exclude<TypeNotification, TypeCollecte | TypeSecurite | TypeReclamation | TypeCoffre | 'RELEVE_DISPONIBLE' | 'KYC_VALIDE' | 'KYC_A_COMPLETER' | 'KYC_REFUSE' | 'KYC_RAPPEL'>;
 
 export function notificationTontine(type: TypeTontine, d: DonneesTontine): Notification {
   const t = `« ${d.tontine} »`;

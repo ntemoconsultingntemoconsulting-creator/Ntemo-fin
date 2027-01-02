@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:io' show SocketException;
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -16,6 +18,7 @@ import '../models/releve.dart';
 import '../models/securite.dart';
 import '../models/tontine.dart';
 import 'environnement.dart';
+import 'hors_ligne.dart';
 import 'regles.dart';
 import 'securite_locale.dart';
 
@@ -63,7 +66,39 @@ class ClientService {
         await FirebaseAuth.instance.signOut();
       }
       final obstacles = details is Map && details['obstacles'] is List ? [for (final o in details['obstacles'] as List) '$o'] : const <String>[];
+      if (raison == null && (e.code == 'unavailable' || e.code == 'deadline-exceeded')) {
+        throw const ErreurApp(messageHorsLigne, raison: raisonHorsLigne);
+      }
       throw ErreurApp(_messageServeur(e), raison: raison, obstacles: obstacles);
+    } on FirebaseException catch (e) {
+      if (e.code == 'network-request-failed') throw const ErreurApp(messageHorsLigne, raison: raisonHorsLigne);
+      rethrow;
+    } on SocketException {
+      throw const ErreurApp(messageHorsLigne, raison: raisonHorsLigne);
+    } on TimeoutException {
+      throw const ErreurApp(messageHorsLigne, raison: raisonHorsLigne);
+    }
+  }
+
+  /// Raison des erreurs réseau : le serveur n'a pas pu être joint.
+  static const raisonHorsLigne = 'HORS_LIGNE';
+  static const messageHorsLigne = 'Pas de connexion Internet : réessayez quand vous serez connecté.';
+
+  /// Lecture gardée pour la consultation hors ligne : la réponse du serveur est gardée (chiffrée)
+  /// au nom du client ; sans réseau, la dernière réponse gardée est rendue à la place.
+  Future<Map<String, dynamic>> _lireGarde(String cle, String nom, [Map<String, dynamic>? donnees]) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    try {
+      final r = await _appeler(nom, donnees);
+      HorsLigne.instance.enLigne();
+      if (uid != null) unawaited(CacheHorsLigne.instance.garder(uid, cle, r).catchError((_) {}));
+      return r;
+    } on ErreurApp catch (e) {
+      if (e.raison != raisonHorsLigne || uid == null) rethrow;
+      final garde = await CacheHorsLigne.instance.lire(uid, cle).catchError((_) => null);
+      if (garde == null) rethrow;
+      HorsLigne.instance.depuis(garde.le);
+      return garde.donnees;
     }
   }
 
@@ -252,11 +287,11 @@ class ClientService {
 
   // ---------- Argent : solde, historique, dépôts et retraits ----------
 
-  Future<CompteClient> compte() async => CompteClient.depuis(await _appeler('clientCompte'));
+  Future<CompteClient> compte() async => CompteClient.depuis(await _lireGarde('compte', 'clientCompte'));
 
   /// Relevés de compte [CPT-08] : mois proposés et droit de l'offre, puis le relevé d'un mois.
-  Future<RelevesDisponibles> relevesDisponibles() async => RelevesDisponibles.depuis(await _appeler('clientRelevesDisponibles'));
-  Future<ReleveCompte> releve(String periode) async => ReleveCompte.depuis(await _appeler('clientReleve', {'periode': periode}));
+  Future<RelevesDisponibles> relevesDisponibles() async => RelevesDisponibles.depuis(await _lireGarde('releves', 'clientRelevesDisponibles'));
+  Future<ReleveCompte> releve(String periode) async => ReleveCompte.depuis(await _lireGarde('releve_$periode', 'clientReleve', {'periode': periode}));
 
   Future<ApercuArgent> apercu({required bool depot, required int montant}) async =>
       ApercuArgent.depuis(await _appeler('clientApercuArgent', {'sens': depot ? 'DEPOT' : 'RETRAIT', 'montant': montant}));
@@ -344,7 +379,7 @@ class ClientService {
 
   // ---------- Tontines ----------
 
-  Future<TontinesClient> tontines() async => TontinesClient.depuis(await _appeler('clientTontines'));
+  Future<TontinesClient> tontines() async => TontinesClient.depuis(await _lireGarde('tontines', 'clientTontines'));
 
   Future<Tontine> _tontine(String nom, Map<String, dynamic> donnees) async => Tontine.depuis(await _appeler(nom, donnees));
 
@@ -409,7 +444,7 @@ class ClientService {
   // ---------- Collectes ----------
 
   Future<List<Collecte>> collectes() async =>
-      ((await _appeler('clientCollectes'))['collectes'] as List).map((c) => Collecte.depuis(Map<String, dynamic>.from(c as Map))).toList();
+      ((await _lireGarde('collectes', 'clientCollectes'))['collectes'] as List).map((c) => Collecte.depuis(Map<String, dynamic>.from(c as Map))).toList();
 
   Future<Collecte> _collecte(String nom, Map<String, dynamic> donnees) async => Collecte.depuis(await _appeler(nom, donnees));
 
@@ -514,6 +549,10 @@ class ClientService {
     if (avant != null) await avant().timeout(const Duration(seconds: 5), onTimeout: () {});
     // Compte Google : on oublie aussi le compte choisi, pour pouvoir en choisir un autre.
     if (!kIsWeb && _googlePret) await GoogleSignIn.instance.signOut().catchError((_) {});
+    // Les données gardées pour la consultation hors ligne partent avec la session.
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null) await CacheHorsLigne.instance.effacer(uid).catchError((_) {});
+    HorsLigne.instance.enLigne();
     await FirebaseAuth.instance.signOut();
   }
 }

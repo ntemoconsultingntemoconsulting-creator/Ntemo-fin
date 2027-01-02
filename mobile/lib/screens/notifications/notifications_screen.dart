@@ -11,6 +11,7 @@ import '../../services/regles.dart';
 import '../../services/tontines_suivi.dart';
 import '../argent/releves_screen.dart';
 import '../collectes/collecte_detail_screen.dart';
+import '../identity/identity_screen.dart';
 import '../collectes/collectes_screen.dart';
 import '../security/security_screen.dart';
 import '../support/reclamation_screen.dart';
@@ -31,6 +32,10 @@ Future<void> ouvrirLien(NavigatorState nav, LienNotification lien, TontinesSuivi
   }
   if (lien.ecran == 'COFFRE') {
     await nav.push(MaterialPageRoute(builder: (_) => CoffreScreen(coffreId: lien.id)));
+    return;
+  }
+  if (lien.ecran == 'IDENTITE') {
+    await nav.push(MaterialPageRoute(builder: (_) => const IdentityScreen()));
     return;
   }
   if (lien.ecran == 'RELEVE') {
@@ -111,6 +116,9 @@ Future<void> ouvrirLien(NavigatorState nav, LienNotification lien, TontinesSuivi
       'COFFRE_PARTAGE_RETIRE' || 'COFFRE_PARTAGE_FERME' => (AppIcones.communaute, _orange),
       'COFFRE_INTERETS_VERSES' => (AppIcones.epargner, AppColors.green),
       'RELEVE_DISPONIBLE' => (AppIcones.releve, AppColors.blue),
+      'KYC_VALIDE' => (AppIcones.identite, AppColors.green),
+      'KYC_A_COMPLETER' || 'KYC_RAPPEL' => (AppIcones.identite, _orange),
+      'KYC_REFUSE' => (AppIcones.identite, AppColors.rouge),
       _ => (AppIcones.cloche, AppColors.blue),
     };
 
@@ -143,7 +151,7 @@ enum FamilleNotification {
 }
 
 FamilleNotification familleNotification(String type) {
-  if (type.startsWith('SECURITE')) return FamilleNotification.securite;
+  if (type.startsWith('SECURITE') || type.startsWith('KYC')) return FamilleNotification.securite;
   if (type.startsWith('COLLECTE')) return FamilleNotification.collecte;
   if (type.startsWith('RECLAMATION')) return FamilleNotification.support;
   if (type.startsWith('COFFRE')) return FamilleNotification.coffre;
