@@ -8,6 +8,7 @@ import 'camera_identite.dart';
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/argent_widgets.dart';
+import '../../core/widgets/carte_ntemo.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../models/client.dart';
 import '../../services/client_service.dart';
@@ -73,54 +74,59 @@ class IdentityScreen extends StatelessWidget {
     (3, 'Vérification renforcée', 'Justificatif de domicile, plafonds plus élevés.'),
   ];
 
-  /// En-tête : le niveau atteint, une frise des trois niveaux et ce que permet le niveau actuel.
+  /// En-tête : carte NTÊMO du niveau atteint, frise des trois niveaux et ce que débloque le suivant.
   Widget _niveaux(int niveau) {
-    final actuel = _niveauxKyc.firstWhere((x) => x.$1 == niveau.clamp(1, 3));
-    return CarteDegrade(
-      couleurs: niveau >= 2 ? degradeDe(AppColors.green) : degradeMarque,
+    final n = niveau.clamp(1, 3);
+    final actuel = _niveauxKyc.firstWhere((x) => x.$1 == n);
+    final accent = niveau >= 2 ? AppColors.green : AppColors.blue;
+    return CarteNtemo(
+      couleurs: niveau >= 2 ? CarteNtemo.depuis(AppColors.green) : CarteNtemo.bleu,
+      proportions: false,
+      entete: const EnteteCarte(icone: AppIcones.identite, texte: 'Mon identité'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const Icon(AppIcones.identite, color: Colors.white70, size: 18),
-              const SizedBox(width: 6),
-              const Spacer(),
+              Expanded(
+                child: Text(actuel.$2, style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w800, height: 1.15)),
+              ),
+              const SizedBox(width: AppSpace.s),
               appPill('NIVEAU $niveau', color: Colors.white, background: Colors.white24),
             ],
           ),
-          vGap(AppSpace.s),
-          Text(actuel.$2, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
           vGap(AppSpace.xs),
-          Text(actuel.$3, style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4)),
+          Text(actuel.$3, style: const TextStyle(color: blanc85, fontSize: 13, height: 1.4)),
           vGap(AppSpace.l),
           // Frise : un rond par niveau, plein quand il est atteint, relié au suivant.
           ExcludeSemantics(
             child: Row(
               children: [
-                for (final (n, t, _) in _niveauxKyc) ...[
-                  if (n > 1)
+                for (final (k, t, _) in _niveauxKyc) ...[
+                  if (k > 1)
                     Expanded(
                       child: Container(
                         height: 3,
                         margin: const EdgeInsets.only(bottom: 20),
-                        decoration: BoxDecoration(color: niveau >= n ? Colors.white : Colors.white30, borderRadius: BorderRadius.circular(2)),
+                        decoration: BoxDecoration(color: niveau >= k ? Colors.white : Colors.white30, borderRadius: BorderRadius.circular(2)),
                       ),
                     ),
                   Column(
                     children: [
-                      Container(
-                        width: 28,
-                        height: 28,
+                      AnimatedContainer(
+                        duration: Mouvement.moyen,
+                        width: 30,
+                        height: 30,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: niveau >= n ? Colors.white : Colors.transparent,
-                          border: Border.all(color: niveau >= n ? Colors.white : Colors.white54, width: 2),
+                          color: niveau >= k ? Colors.white : Colors.white.withValues(alpha: .08),
+                          border: Border.all(color: niveau >= k ? Colors.white : Colors.white54, width: 2),
                         ),
-                        child: niveau >= n
-                            ? Icon(AppIcones.coche, size: 16, color: niveau >= 2 ? AppColors.green : AppColors.blue)
-                            : Text('$n', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white)),
+                        child: niveau >= k
+                            ? Icon(AppIcones.coche, size: 16, color: accent)
+                            : Text('$k', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white)),
                       ),
                       vGap(AppSpace.xs),
                       // Largeur fixe : les trois niveaux tiennent même sur un petit écran, texte agrandi.
@@ -128,7 +134,7 @@ class IdentityScreen extends StatelessWidget {
                         width: 66,
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: Text(t.split(' ').first, style: TextStyle(fontSize: 11, color: niveau >= n ? Colors.white : Colors.white70, fontWeight: FontWeight.w600)),
+                          child: Text(t.split(' ').first, style: TextStyle(fontSize: 11, color: niveau >= k ? Colors.white : blanc85, fontWeight: FontWeight.w600)),
                         ),
                       ),
                     ],
@@ -139,9 +145,25 @@ class IdentityScreen extends StatelessWidget {
           ),
           if (niveau < 3) ...[
             vGap(AppSpace.m),
-            Text(
-              'Niveau ${niveau + 1} : ${_niveauxKyc[niveau].$3}',
-              style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.35),
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), borderRadius: BorderRadius.circular(14)),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 1),
+                    child: Icon(AppIcones.lancer, size: 16, color: Colors.white),
+                  ),
+                  const SizedBox(width: AppSpace.s),
+                  Expanded(
+                    child: Text(
+                      'Niveau ${niveau + 1} : ${_niveauxKyc[niveau].$3}',
+                      style: const TextStyle(color: Colors.white, fontSize: 12.5, height: 1.35, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ],
@@ -149,43 +171,107 @@ class IdentityScreen extends StatelessWidget {
     );
   }
 
+  /// Où en est le dernier dossier : encadré teinté, suivi en trois temps (envoyé, examen, décision).
   Widget _etatDossier(BuildContext context, DossierKyc d) {
-    final (icone, couleur, titre, texte) = switch (d.statut) {
+    final palette = Theme.of(context).colorScheme;
+    final (icone, couleur, titre, texte, decision) = switch (d.statut) {
       'SOUMIS' => (
         AppIcones.enAttente,
         AppColors.blue,
         'Dossier en cours d’examen',
         'Votre établissement vérifie vos documents. Vous serez prévenu ici dès sa décision.',
+        'Décision',
       ),
       'A_COMPLETER' => (
         AppIcones.modifier,
         const Color(0xFFB26A00),
         'Dossier à compléter',
         d.motif ?? 'Votre établissement demande un complément.',
+        'Complément',
       ),
-      'REFUSE' => (AppIcones.annule, AppColors.rouge, 'Dossier refusé', d.motif ?? 'Votre établissement a refusé le dossier.'),
-      _ => (AppIcones.succesPlein, AppColors.green, 'Dossier validé', 'Votre identité est vérifiée (niveau ${d.niveauDemande}).'),
+      'REFUSE' => (AppIcones.annule, AppColors.rouge, 'Dossier refusé', d.motif ?? 'Votre établissement a refusé le dossier.', 'Refus'),
+      _ => (AppIcones.succesPlein, AppColors.green, 'Dossier validé', 'Votre identité est vérifiée (niveau ${d.niveauDemande}).', 'Validé'),
     };
-    return appCard(
-      Row(
+    final atteint = d.statut == 'SOUMIS' ? 2 : 3;
+    final suivi = ['Envoyé', 'En examen', decision];
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpace.l),
+      decoration: BoxDecoration(
+        color: couleur.withValues(alpha: .08),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: couleur.withValues(alpha: .22)),
+      ),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TuileIcone(icone: icone, couleur: couleur, taille: 42),
-          const SizedBox(width: AppSpace.m),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TuileIcone(icone: icone, couleur: couleur, taille: 44),
+              const SizedBox(width: AppSpace.m),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(titre, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: couleur)),
+                    vGap(AppSpace.xs),
+                    Text(texte, style: TextStyle(fontSize: 13.5, color: palette.onSurface, height: 1.4)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          vGap(AppSpace.l),
+          // Suivi du dossier : trois segments, remplis jusqu'à l'étape atteinte.
+          Semantics(
+            label: 'Suivi du dossier : ${suivi.take(atteint).join(', ')}',
+            excludeSemantics: true,
+            child: Row(
               children: [
-                Text(titre, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: couleur)),
-                vGap(AppSpace.xs),
-                Text(texte, style: TextStyle(fontSize: 13.5, color: Theme.of(context).colorScheme.onSurface, height: 1.4)),
-                if (d.statut != 'SOUMIS' && d.statut != 'VALIDE') ...[
-                  vGap(AppSpace.xs),
-                  Text('Vous pouvez envoyer un nouveau dossier ci-dessous.', style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                for (final (i, e) in suivi.indexed) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: i < atteint ? couleur : couleur.withValues(alpha: .18),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                        vGap(6),
+                        Text(
+                          e,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: i == atteint - 1 ? FontWeight.w700 : FontWeight.w500,
+                            color: i < atteint ? palette.onSurface : palette.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ],
             ),
           ),
+          if (d.statut != 'SOUMIS' && d.statut != 'VALIDE') ...[
+            vGap(AppSpace.m),
+            Row(
+              children: [
+                Icon(AppIcones.suivant, size: 15, color: palette.onSurfaceVariant),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('Vous pouvez envoyer un nouveau dossier ci-dessous.', style: TextStyle(fontSize: 12.5, color: palette.onSurfaceVariant)),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -469,6 +555,8 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
         if (_avecIdentite && !_identiteSaisie) ...[
           _etapes(1, 'Étape 1 sur 2 · Vos informations'),
           vGap(AppSpace.l),
+          const _APreparer(),
+          vGap(AppSpace.l),
           ..._identite(),
           vGap(AppSpace.l),
           appErreur(_erreur),
@@ -530,11 +618,11 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
       ],
     ),
     padding: const EdgeInsets.fromLTRB(AppSpace.m, AppSpace.m, AppSpace.xs, AppSpace.m),
-    color: AppColors.bleuClair,
+    color: AppColors.blue.withValues(alpha: .08),
   );
 
   List<Widget> _piece() => [
-    CarteSection(icone: AppIcones.pieceIdentite, titre: 'Votre pièce d’identité', champs: [
+    SectionNumerotee(numero: _avecIdentite ? 3 : 1, titre: 'Votre pièce d’identité', aide: 'La pièce doit être en cours de validité.', children: [
       appLabel('Type de pièce'),
       DropdownButtonFormField<String>(
         initialValue: _typePiece,
@@ -562,16 +650,19 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
       ),
     ]),
     vGap(AppSpace.l),
-    CarteSection(
-      icone: AppIcones.camera,
+    SectionNumerotee(
+      numero: _avecIdentite ? 4 : 2,
       titre: 'Photos',
-      champs: [
+      aide: 'Photo nette, entière, sans reflet. Pour le selfie : visage découvert, bien éclairé.',
+      couleur: _requises.every(_photos.containsKey) ? AppColors.green : AppColors.blue,
+      children: [
+        _avancementPhotos(),
+        vGap(AppSpace.m),
         for (final (i, type) in _requises.indexed) ...[
-          if (i > 0) Divider(height: 20, color: Theme.of(context).colorScheme.outlineVariant),
+          if (i > 0) vGap(AppSpace.s),
           _photo(type),
         ],
       ],
-      aide: 'Photo nette, entière, sans reflet. Pour le selfie : visage découvert, bien éclairé.',
     ),
     vGap(AppSpace.l),
     appErreur(_erreur),
@@ -580,7 +671,7 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
         padding: const EdgeInsets.only(bottom: AppSpace.m),
         child: Container(
           padding: const EdgeInsets.all(AppSpace.m),
-          decoration: BoxDecoration(color: AppColors.bleuClair, borderRadius: BorderRadius.circular(16)),
+          decoration: BoxDecoration(color: AppColors.blue.withValues(alpha: .1), borderRadius: BorderRadius.circular(16)),
           child: Row(
             children: [
               const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2)),
@@ -638,19 +729,18 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
 
   /// Établissement et identité complète, demandés avec le premier dossier (niveau 2).
   List<Widget> _identite() => [
-    CarteSection(
-      icone: AppIcones.etablissement,
+    SectionNumerotee(
+      numero: 1,
       titre: 'Votre établissement',
-      champs: [
-        _choixEtablissement(),
-      ],
       aide: 'Votre argent sera détenu par cet établissement agréé.',
+      children: [_choixEtablissement()],
     ),
     vGap(AppSpace.l),
-    CarteSection(
-      icone: AppIcones.profil,
+    SectionNumerotee(
+      numero: 2,
       titre: 'Votre identité',
-      champs: [
+      aide: 'Écrivez comme sur votre pièce d’identité.',
+      children: [
         appTextField(
           'Nom',
           controller: _nom,
@@ -708,53 +798,158 @@ class _FormulaireDossierState extends State<_FormulaireDossier> {
           enabled: !_occupe,
         ),
       ],
-      aide: 'Écrivez comme sur votre pièce d’identité.',
     ),
   ];
 
   Widget _date(String libelle, DateTime? valeur, VoidCallback choisir, {String vide = 'Choisir'}) =>
       ChampDate(libelle: libelle, valeur: valeur, onTap: _occupe ? null : choisir, vide: vide);
 
-  Widget _photo(String type) {
-    final f = _photos[type];
+  /// « 2 photos sur 3 » et une barre qui se remplit.
+  Widget _avancementPhotos() {
+    final faites = _requises.where(_photos.containsKey).length;
+    final total = _requises.length;
+    final palette = Theme.of(context).colorScheme;
+    final complet = faites == total;
     return Row(
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: AnimatedSwitcher(
-            duration: Mouvement.moyen,
-            child: SizedBox(
-              key: ValueKey(f != null),
-              width: 64,
-              height: 64,
-              child: f == null
-                  ? ColoredBox(
-                      color: AppColors.bleuClair,
-                      child: Icon(type == 'SELFIE' ? AppIcones.selfie : AppIcones.carte, color: AppColors.blue, size: 28),
-                    )
-                  : Image.memory(f.octets, fit: BoxFit.cover),
-            ),
-          ),
+        Text(
+          '$faites photo${faites > 1 ? 's' : ''} sur $total',
+          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: complet ? AppColors.green : palette.onSurfaceVariant),
         ),
         const SizedBox(width: AppSpace.m),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: total == 0 ? 0 : faites / total),
+              duration: Mouvement.moyen,
+              builder: (_, t, _) => LinearProgressIndicator(
+                value: t,
+                minHeight: 6,
+                color: complet ? AppColors.green : AppColors.blue,
+                backgroundColor: palette.outlineVariant.withValues(alpha: .5),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Une photo à fournir : tuile touchable, aperçu (ou pictogramme), état et bouton.
+  Widget _photo(String type) {
+    final f = _photos[type];
+    final palette = Theme.of(context).colorScheme;
+    final faite = f != null;
+    return LayoutBuilder(builder: (context, contraintes) => _tuilePhoto(type, f, faite, palette, etroit: contraintes.maxWidth < 300));
+  }
+
+  Widget _tuilePhoto(String type, ({String nom, Uint8List octets})? f, bool faite, ColorScheme palette, {required bool etroit}) {
+    return Material(
+      color: palette.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: faite ? AppColors.green.withValues(alpha: .5) : palette.outlineVariant, width: faite ? 1.4 : 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _occupe ? null : () => _photographier(type),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
+          child: Row(
             children: [
-              Text(libellesPhoto[type]!, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: Theme.of(context).colorScheme.onSurface)),
-              vGap(AppSpace.xs),
-              f != null
-                  ? appPill('Photo ajoutée', color: AppColors.green)
-                  : Text(type == 'SELFIE' ? 'Visage découvert' : 'À photographier', style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: AnimatedSwitcher(
+                  duration: Mouvement.moyen,
+                  child: SizedBox(
+                    key: ValueKey(faite),
+                    width: 60,
+                    height: 60,
+                    child: !faite
+                        ? ColoredBox(
+                            color: AppColors.blue.withValues(alpha: .1),
+                            child: Icon(type == 'SELFIE' ? AppIcones.selfie : AppIcones.carte, color: AppColors.blue, size: 26),
+                          )
+                        : Image.memory(f!.octets, fit: BoxFit.cover),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpace.m),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(libellesPhoto[type]!, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: palette.onSurface)),
+                    vGap(AppSpace.xs),
+                    faite
+                        ? appPill('Photo ajoutée', color: AppColors.green)
+                        : Text(type == 'SELFIE' ? 'Visage découvert' : 'À photographier', style: TextStyle(fontSize: 12.5, color: palette.onSurfaceVariant)),
+                  ],
+                ),
+              ),
+              // Ligne étroite (petit écran, texte agrandi) : l'icône seule, le libellé en infobulle.
+              if (etroit)
+                IconButton(
+                  tooltip: !faite ? 'Ajouter' : 'Reprendre',
+                  color: AppColors.blue,
+                  onPressed: _occupe ? null : () => _photographier(type),
+                  icon: Icon(!faite ? AppIcones.camera : AppIcones.actualiser, size: 20),
+                )
+              else
+                TextButton.icon(
+                  onPressed: _occupe ? null : () => _photographier(type),
+                  icon: Icon(!faite ? AppIcones.camera : AppIcones.actualiser, size: 18),
+                  label: Text(!faite ? 'Ajouter' : 'Reprendre'),
+                ),
             ],
           ),
         ),
-        TextButton.icon(
-          onPressed: _occupe ? null : () => _photographier(type),
-          icon: Icon(f == null ? AppIcones.camera : AppIcones.actualiser, size: 18),
-          label: Text(f == null ? 'Ajouter' : 'Reprendre'),
-        ),
-      ],
+      ),
+    );
+  }
+}
+
+/// Ce qu'il faut avoir sous la main avant de commencer.
+class _APreparer extends StatelessWidget {
+  const _APreparer();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    const elements = [
+      (AppIcones.pieceIdentite, 'Votre pièce valide'),
+      (AppIcones.soleil, 'Un endroit éclairé'),
+      (AppIcones.horloge, 'Environ 5 minutes'),
+    ];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(AppSpace.m, AppSpace.m, AppSpace.m, AppSpace.m),
+      decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Avant de commencer', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: palette.onSurface)),
+          vGap(AppSpace.m),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, (icone, texte)) in elements.indexed) ...[
+                if (i > 0) const SizedBox(width: AppSpace.s),
+                Expanded(
+                  child: Column(
+                    children: [
+                      TuileIcone(icone: icone, taille: 40),
+                      vGap(AppSpace.s),
+                      Text(texte, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, height: 1.3, color: palette.onSurfaceVariant, fontWeight: FontWeight.w500)),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

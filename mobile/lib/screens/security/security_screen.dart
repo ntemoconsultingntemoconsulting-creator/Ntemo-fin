@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/argent_widgets.dart';
+import '../../core/widgets/carte_ntemo.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../core/widgets/champ_mot_de_passe.dart';
 import '../../models/securite.dart';
@@ -18,6 +19,10 @@ import '../../core/app_icones.dart';
 /// Sécurité du compte [SEC-02, SEC-06] : empreinte, code PIN, appareils connectés et dernières connexions.
 class SecurityScreen extends StatefulWidget {
   const SecurityScreen({super.key});
+
+  /// État de sécurité (remplacé dans les tests, sans serveur).
+  static Future<SecuriteCompte> Function()? securiteDeTest;
+
   @override
   State<SecurityScreen> createState() => _SecurityScreenState();
 }
@@ -38,8 +43,8 @@ class _SecurityScreenState extends State<SecurityScreen> {
 
   Future<void> _charger() async {
     try {
-      final id = _appareilId ??= await SecuriteLocale.instance.appareilId();
-      final s = await ClientService.instance.securite(id);
+      final test = SecurityScreen.securiteDeTest;
+      final s = test != null ? await test() : await ClientService.instance.securite(_appareilId ??= await SecuriteLocale.instance.appareilId());
       if (mounted) setState(() => _securite = s);
     } on ErreurApp catch (e) {
       if (mounted) setState(() => _erreur = e.message);
@@ -223,7 +228,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
   }
 }
 
-/// En-tête : un bouclier dessiné, l'état de chaque protection, et le conseil du moment.
+/// En-tête : carte NTÊMO avec un bouclier dessiné, l'état de chaque protection et le conseil du moment.
 class _Bouclier extends StatelessWidget {
   final List<({String texte, bool actif})> protections;
   final String conseil;
@@ -231,20 +236,12 @@ class _Bouclier extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Theme.of(context).colorScheme;
     final actives = protections.where((p) => p.actif).length;
     final complet = actives == protections.length;
-    final teinte = complet ? AppColors.green : const Color(0xFFE0782B);
-    return Container(
-      padding: const EdgeInsets.all(AppSpace.l),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [teinte.withValues(alpha: .14), palette.surfaceContainerLow],
-        ),
-      ),
+    return CarteNtemo(
+      couleurs: complet ? CarteNtemo.depuis(AppColors.green) : CarteNtemo.depuis(const Color(0xFFD9691E)),
+      proportions: false,
+      entete: const EnteteCarte(icone: AppIcones.securite, texte: 'Sécurité'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           ExcludeSemantics(
@@ -253,9 +250,9 @@ class _Bouclier extends StatelessWidget {
               duration: Mouvement.reduit(context) ? Duration.zero : Mouvement.long,
               curve: Mouvement.pose,
               builder: (_, t, _) => SizedBox(
-                width: 76,
-                height: 76,
-                child: CustomPaint(painter: _PeintreBouclier(t: t, teinte: teinte, fond: palette.surface)),
+                width: 72,
+                height: 72,
+                child: CustomPaint(painter: _PeintreBouclier(t: t, teinte: Colors.white, fond: Colors.white.withValues(alpha: .12))),
               ),
             ),
           ),
@@ -263,10 +260,26 @@ class _Bouclier extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(complet ? 'Compte protégé' : 'Protection à renforcer',
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: palette.onSurface)),
-              vGap(2),
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white, height: 1.15)),
+              vGap(4),
               Text('$actives protection${actives > 1 ? 's' : ''} sur ${protections.length}',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: teinte)),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: blanc85)),
+              vGap(AppSpace.s),
+              // Une barre par protection : pleine quand elle est active.
+              ExcludeSemantics(
+                child: Row(children: [
+                  for (final (i, p) in protections.indexed) ...[
+                    if (i > 0) const SizedBox(width: 4),
+                    Expanded(
+                      child: AnimatedContainer(
+                        duration: Mouvement.moyen,
+                        height: 5,
+                        decoration: BoxDecoration(color: p.actif ? Colors.white : Colors.white30, borderRadius: BorderRadius.circular(3)),
+                      ),
+                    ),
+                  ],
+                ]),
+              ),
             ]),
           ),
         ]),
@@ -275,16 +288,30 @@ class _Bouclier extends StatelessWidget {
           for (final p in protections)
             Container(
               padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
-              decoration: BoxDecoration(color: palette.surface, borderRadius: BorderRadius.circular(20)),
+              decoration: BoxDecoration(
+                color: p.actif ? Colors.white.withValues(alpha: .2) : Colors.black.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(20),
+              ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(p.actif ? AppIcones.succesPlein : AppIcones.attention, size: 16, color: p.actif ? AppColors.green : palette.onSurfaceVariant),
+                Icon(p.actif ? AppIcones.succesPlein : AppIcones.attention, size: 16, color: Colors.white),
                 const SizedBox(width: 6),
-                Text(p.texte, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: palette.onSurface)),
+                Flexible(
+                  child: Text(p.texte, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.white)),
+                ),
               ]),
             ),
         ]),
         vGap(AppSpace.m),
-        Text(conseil, style: TextStyle(fontSize: 13, height: 1.4, color: palette.onSurfaceVariant)),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), borderRadius: BorderRadius.circular(14)),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Padding(padding: EdgeInsets.only(top: 1), child: Icon(AppIcones.conseil, size: 16, color: Colors.white)),
+            const SizedBox(width: AppSpace.s),
+            Expanded(child: Text(conseil, style: const TextStyle(fontSize: 12.5, height: 1.4, color: Colors.white, fontWeight: FontWeight.w500))),
+          ]),
+        ),
       ]),
     );
   }
@@ -370,7 +397,9 @@ class _LigneAppareil extends StatelessWidget {
     final a = appareil;
     final palette = Theme.of(context).colorScheme;
     final teinte = a.deconnecte ? palette.onSurfaceVariant : a.actuel ? AppColors.green : AppColors.blue;
-    return Padding(
+    return LayoutBuilder(builder: (context, contraintes) {
+      final etroit = contraintes.maxWidth < 300;
+      return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpace.l, vertical: 12),
       child: Row(children: [
         Stack(clipBehavior: Clip.none, children: [
@@ -399,13 +428,17 @@ class _LigneAppareil extends StatelessWidget {
           ]),
         ),
         if (!a.actuel && !a.deconnecte)
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: AppColors.rouge),
-            onPressed: onDeconnecter,
-            child: const Text('Déconnecter'),
-          ),
+          // Ligne étroite (petit écran, texte agrandi) : l'icône seule, le libellé en infobulle.
+          etroit
+              ? IconButton(tooltip: 'Déconnecter', color: AppColors.rouge, onPressed: onDeconnecter, icon: const Icon(AppIcones.deconnexion, size: 20))
+              : TextButton(
+                  style: TextButton.styleFrom(foregroundColor: AppColors.rouge),
+                  onPressed: onDeconnecter,
+                  child: const Text('Déconnecter'),
+                ),
       ]),
     );
+    });
   }
 }
 
@@ -480,7 +513,13 @@ class _ChangerPinScreenState extends State<ChangerPinScreen> {
                 ? Column(mainAxisSize: MainAxisSize.min, children: [
                     const TuileIcone(icone: AppIcones.cadenas, taille: 60),
                     const SizedBox(height: AppSpace.l),
-                    Text('Saisissez votre code actuel', style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 20, fontWeight: FontWeight.w800)),
+                    Text('Saisissez votre code actuel', textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 20, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: AppSpace.s),
+                    Text(
+                      'Étape 1 sur 2 · puis vous choisirez le nouveau code.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
+                    ),
                     const SizedBox(height: AppSpace.xl),
                     ClavierPin(
                       longueur: v.longueurPin,
@@ -567,6 +606,22 @@ class _ChangerMotDePasseScreenState extends State<ChangerMotDePasseScreen> {
           child: Form(
             key: _form,
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+              Container(
+                padding: const EdgeInsets.all(AppSpace.m),
+                margin: const EdgeInsets.only(bottom: AppSpace.l),
+                decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+                child: Row(children: [
+                  const TuileIcone(icone: AppIcones.cle, couleur: Color(0xFF6A3FD0), taille: 44),
+                  const SizedBox(width: AppSpace.m),
+                  Expanded(
+                    child: Text(
+                      'Choisissez un mot de passe que vous n’utilisez nulle part ailleurs. '
+                      'Une alerte de sécurité vous confirmera le changement.',
+                      style: TextStyle(fontSize: 13, height: 1.4, color: Theme.of(context).colorScheme.onSurface),
+                    ),
+                  ),
+                ]),
+              ),
               ChampMotDePasse(libelle: 'Mot de passe actuel', controller: _ancien, validator: (v) => (v ?? '').isEmpty ? 'Champ obligatoire' : null),
               ChampMotDePasse(
                 libelle: context.tr('Nouveau mot de passe', "New password"),

@@ -2491,6 +2491,33 @@ Les deux pages suivent maintenant le modèle de la page Coffres.
 **Mode sombre**
 - Quelques textes de couleur fixe foncée suivent maintenant le thème : page Identité, titre des documents à l'inscription, code d'invitation d'une tontine.
 
+### Identité et Sécurité repensées (02/01/2027)
+
+**Vérification d'identité**
+- Le niveau atteint s'affiche sur une carte NTÊMO Fin : verte dès le niveau 2, bleue avant. On y voit le nom du niveau, la frise des trois niveaux et, dans un encadré, ce que débloque le niveau suivant.
+- L'état du dernier dossier est un encadré de la couleur de son statut. Il montre un suivi en trois temps : Envoyé, En examen, puis la décision (Validé, Complément ou Refus).
+- Avant la première étape, un bloc « Avant de commencer » liste ce qu'il faut avoir sous la main : la pièce valide, un endroit éclairé, environ 5 minutes.
+- Le formulaire est découpé en sections numérotées, qui se suivent d'une étape à l'autre : 1 Votre établissement, 2 Votre identité, puis 3 Votre pièce d'identité, 4 Photos.
+- Chaque photo est une tuile qu'on touche pour l'ajouter, avec un aperçu et son état. Au-dessus, « N photos sur N » et une barre d'avancement. La pastille de la section devient verte quand toutes les photos sont prises.
+- Mode sombre : le rappel de l'identité saisie, les aperçus vides et la barre d'envoi ne gardent plus un fond clair fixe.
+
+**Sécurité du compte**
+- L'en-tête devient une carte NTÊMO Fin :
+  - verte quand les trois protections sont actives, orange sinon ;
+  - un bouclier blanc se remplit selon les protections actives, avec une barre par protection ;
+  - les pastilles des protections sont affichées sur la carte ;
+  - le conseil du moment est placé dans un encadré.
+- Changer le code PIN : « Étape 1 sur 2 » annonce la suite.
+- Changer le mot de passe : un encadré en tête de page conseille un mot de passe unique. Il rappelle qu'une alerte de sécurité confirme le changement (c'est ce que fait le serveur).
+- Sur une ligne trop étroite (petit écran, texte agrandi), « Déconnecter » un appareil et « Ajouter / Reprendre » une photo deviennent des boutons icône. Leur libellé reste en infobulle et pour le lecteur d'écran.
+
+**Tests**
+- 2 nouveaux tests :
+  - Identité : le suivi du dossier et le bloc « Avant de commencer ».
+  - Sécurité : protections comptées, appareils, alertes. Cette page reçoit maintenant des données de test sans serveur.
+- 124 tests passent.
+- Le banc de débordements (320 et 360 px, texte à 100 % et 130 %) ne relève aucun défaut sur ces deux pages.
+
 ---
 
 ## Outils pour l'équipe technique

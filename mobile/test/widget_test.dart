@@ -8,6 +8,8 @@ import 'package:ntemo_mobile/models/client.dart';
 import 'package:ntemo_mobile/navigation/main_navigation.dart';
 import 'package:ntemo_mobile/screens/auth/presentation_screen.dart';
 import 'package:ntemo_mobile/screens/identity/identity_screen.dart';
+import 'package:ntemo_mobile/screens/security/security_screen.dart';
+import 'package:ntemo_mobile/models/securite.dart';
 import 'package:ntemo_mobile/screens/vaults/coffre_screen.dart';
 import 'package:ntemo_mobile/screens/vaults/montant_coffre_screen.dart';
 import 'package:ntemo_mobile/screens/vaults/nouveau_coffre_screen.dart';
@@ -312,6 +314,47 @@ void main() {
     await tester.pumpWidget(_app(const IdentityScreen(), dossiers: [const DossierKyc(id: 'd1', niveauDemande: 2, statut: 'SOUMIS')]));
     expect(find.text('Dossier en cours d’examen'), findsOneWidget);
     expect(find.text('Envoyer mon dossier'), findsNothing);
+  });
+
+  testWidgets('identité : suivi du dossier en trois temps et photos comptées', (tester) async {
+    await tester.pumpWidget(_app(const IdentityScreen(), dossiers: [const DossierKyc(id: 'd1', niveauDemande: 2, statut: 'SOUMIS')]));
+    expect(find.text('Mon identité'), findsOneWidget);
+    expect(find.text('NIVEAU 1'), findsOneWidget);
+    for (final e in ['Envoyé', 'En examen', 'Décision']) {
+      expect(find.text(e), findsOneWidget, reason: e);
+    }
+
+    IdentityScreen.emfDeTest = () async => [_emfDeTest.first];
+    addTearDown(() => IdentityScreen.emfDeTest = null);
+    await tester.pumpWidget(_app(const IdentityScreen(), fiche: _nouveau));
+    await tester.pumpAndSettle();
+    expect(find.text('Avant de commencer'), findsOneWidget);
+    expect(find.text('Votre identité'), findsOneWidget);
+  });
+
+  testWidgets('sécurité : protections comptées, appareils et alertes', (tester) async {
+    SecurityScreen.securiteDeTest = () async => SecuriteCompte(
+          etat: const EtatSecurite(pinDefini: true, pinLongueur: 4),
+          appareils: [
+            AppareilClient(id: 'a1', nom: 'Tecno Spark', plateforme: 'android', actuel: true, dernierLe: DateTime(2026, 12, 30, 9)),
+            AppareilClient(id: 'a2', nom: 'Navigateur Chrome', plateforme: 'web', dernierLe: DateTime(2026, 12, 20, 18, 5)),
+          ],
+          connexions: [
+            ConnexionClient(type: 'NOUVEL_APPAREIL', appareil: 'Navigateur Chrome', date: DateTime(2026, 12, 20, 18, 5)),
+            ConnexionClient(type: 'OUVERTURE_PIN', appareil: 'Tecno Spark', date: DateTime(2026, 12, 30, 9)),
+          ],
+        );
+    addTearDown(() => SecurityScreen.securiteDeTest = null);
+    await tester.binding.setSurfaceSize(const Size(420, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(_app(const SecurityScreen(), fiche: _ouvert));
+    await tester.pumpAndSettle();
+    expect(find.text('Protection à renforcer'), findsOneWidget);
+    expect(find.text('2 protections sur 3'), findsOneWidget);
+    expect(find.textContaining('1 alerte récente'), findsOneWidget);
+    expect(find.text('Tecno Spark (cet appareil)'), findsOneWidget);
+    expect(find.text('Déconnecter'), findsOneWidget, reason: 'seul l’autre appareil se déconnecte');
+    expect(find.text('Nouvel appareil'), findsOneWidget);
   });
 
   testWidgets('accueil : solde réel (épargne + coffres) et dernières opérations', (tester) async {
