@@ -122,7 +122,12 @@ class CarteCoffre extends StatelessWidget {
     return CarteNtemo(
       couleurs: degradeCoffre(k.categorie),
       // Pas deux fois le même mot : « Maison » nommé « Maison ».
-      entete: EnteteCarte(icone: iconeCoffre(k.categorie), texte: categorie == k.nom.trim() ? '' : categorie),
+      entete: EnteteCarte(
+        icone: k.estParticipant || k.estPartage ? AppIcones.communaute : iconeCoffre(k.categorie),
+        texte: k.estParticipant
+            ? 'Coffre ${deNom(k.proprietaire ?? 'un proche')}'
+            : [if (categorie != k.nom.trim()) categorie, if (k.estPartage) categorie != k.nom.trim() ? 'partagé' : 'Partagé'].join(' · '),
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         FittedBox(
           fit: BoxFit.scaleDown,
@@ -193,6 +198,8 @@ class _PuceReussite extends StatelessWidget {
 /// Ce que le lecteur d'écran annonce pour la carte entière.
 String annonceCoffre(CoffreClient k) => [
   'Coffre ${k.nom}',
+  if (k.estParticipant) 'coffre partagé ${deNom(k.proprietaire ?? 'un proche')}' else if (k.estPartage) 'partagé',
+  if (k.remunere) 'rémunéré à ${tauxLisible(k.taux)} par an',
   fcfa(k.solde),
   if (k.objectif != null) 'objectif ${fcfa(k.objectif!)}, atteint à ${((k.progression ?? 0) * 100).floor()} %',
   etatCoffre(k),

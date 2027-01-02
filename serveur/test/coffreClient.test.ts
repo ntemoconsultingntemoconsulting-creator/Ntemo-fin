@@ -6,7 +6,12 @@ import {
   ErreurCoffre,
   fraisAnticipe,
   limiteCoffres,
+  montantInterets,
+  moisSuivant,
   parametresDeblocage,
+  periodeEnCours,
+  periodesTerminees,
+  tauxRemuneration,
   validerNouveauCoffre,
 } from '../src/coffreClient.ts';
 
@@ -50,4 +55,30 @@ test('frais anticipés, paramètres de l’EMF et limite de l’offre', () => {
   assert.equal(limiteCoffres({ COFFRES_MAX: 10 }), 10);
   assert.equal(limiteCoffres({ COFFRES_MAX: null }), null);
   assert.equal(limiteCoffres(undefined), 3);
+});
+
+test('rémunération : taux de l’EMF, périodes coupées au mois et à la date de déblocage, arrondi au franc', () => {
+  assert.equal(tauxRemuneration({ taux_remuneration_coffre_bloque: 3.5 }), 3.5);
+  assert.equal(tauxRemuneration({}), 0);
+  assert.equal(tauxRemuneration(undefined), 0);
+  assert.equal(tauxRemuneration({ taux_remuneration_coffre_bloque: 25 }), 0, 'au-delà de 20 %, refusé');
+  assert.equal(moisSuivant('2027-01-10'), '2027-02-01');
+  assert.equal(moisSuivant('2027-12-31'), '2028-01-01');
+
+  assert.deepEqual(periodesTerminees('2027-01-10', '2027-03-15', '2027-01-31'), []);
+  assert.deepEqual(periodesTerminees('2027-01-10', '2027-03-15', '2027-02-01'), [{ debut: '2027-01-10', fin: '2027-02-01' }]);
+  assert.deepEqual(periodesTerminees('2027-01-10', '2027-03-15', '2027-06-01'), [
+    { debut: '2027-01-10', fin: '2027-02-01' },
+    { debut: '2027-02-01', fin: '2027-03-01' },
+    { debut: '2027-03-01', fin: '2027-03-15' },
+  ]);
+  assert.deepEqual(periodeEnCours('2027-02-01', '2027-03-15', '2027-02-20'), { debut: '2027-02-01', fin: '2027-03-01' });
+  assert.equal(periodeEnCours('2027-03-15', '2027-03-15', '2027-04-01'), null);
+
+  // 100 000 FCFA pendant 30 jours à 3 % : 246,57… → 246 FCFA.
+  assert.equal(montantInterets(3_000_000, 3), 246);
+  assert.equal(montantInterets(0, 3), 0);
+  assert.equal(montantInterets(3_000_000, 0), 0);
+  // Taux à deux décimales calculé sans erreur d'arrondi : 365 000 × 1 jour × 3,35 % / 365 = 33,5 → 33.
+  assert.equal(montantInterets(365_000, 3.35), 33);
 });

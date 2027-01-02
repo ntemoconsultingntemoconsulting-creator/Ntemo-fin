@@ -300,8 +300,9 @@ class ClientService {
         'bloque': bloque,
       }));
 
-  Future<void> alimenterCoffre({required String reference, required String coffreId, required int montant}) =>
-      _appeler('clientAlimenterCoffre', {'reference': reference, 'coffre_id': coffreId, 'montant': montant});
+  /// [preuve] : code PIN, exigé pour verser dans le coffre partagé d'un proche [COF-05].
+  Future<void> alimenterCoffre({required String reference, required String coffreId, required int montant, PreuvePin? preuve}) =>
+      _appeler('clientAlimenterCoffre', {'reference': reference, 'coffre_id': coffreId, 'montant': montant, ...?preuve?.donnees});
 
   /// Retrait vers l'épargne : `statut` REUSSIE (immédiat) ou EN_DELAI (déblocage anticipé en attente).
   Future<Map<String, dynamic>> retirerCoffre({required String reference, required String coffreId, required int montant, required PreuvePin preuve}) =>
@@ -310,6 +311,24 @@ class ClientService {
   Future<void> annulerDeblocage(String coffreId) => _appeler('clientAnnulerDeblocage', {'coffre_id': coffreId});
 
   Future<void> cloturerCoffre(String coffreId) => _appeler('clientCloturerCoffre', {'coffre_id': coffreId});
+
+  // ---------- Coffres partagés [COF-05] ----------
+  /// Ouvre le partage d'un coffre (ou renouvelle son code) ; renvoie le code à donner.
+  Future<String> partagerCoffre(String coffreId, {bool renouveler = false}) async =>
+      (await _appeler('clientPartagerCoffre', {'coffre_id': coffreId, 'renouveler': renouveler}))['code'] as String;
+
+  Future<void> arreterPartageCoffre(String coffreId) => _appeler('clientArreterPartageCoffre', {'coffre_id': coffreId});
+
+  Future<ApercuCoffrePartage> apercuCoffrePartage(String code) async =>
+      ApercuCoffrePartage.depuis(await _appeler('clientApercuCoffrePartage', {'code': code}));
+
+  /// Rejoint un coffre partagé ; renvoie son identifiant.
+  Future<String> rejoindreCoffre(String code) async => (await _appeler('clientRejoindreCoffre', {'code': code}))['coffre_id'] as String;
+
+  Future<void> quitterCoffre(String coffreId) => _appeler('clientQuitterCoffre', {'coffre_id': coffreId});
+
+  Future<void> retirerParticipantCoffre(String coffreId, String participantUid) =>
+      _appeler('clientRetirerParticipantCoffre', {'coffre_id': coffreId, 'participant_uid': participantUid});
 
   /// Programme, modifie ou réactive le versement de l'épargne vers un coffre (code PIN exigé) [COF-02].
   Future<void> programmerVersement({required String coffreId, required int montant, required bool hebdomadaire, required int jour, required PreuvePin preuve}) =>

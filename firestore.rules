@@ -122,7 +122,11 @@ service cloud.firestore {
     function parametresEmfValides(p) {
       let cles = ['seuil_retrait_double_validation', 'delai_retrait_anticipe_jours',
                   'frais_retrait_anticipe_pct', 'heure_cloture_journee'];
-      return p is map && p.keys().hasOnly(cles) && p.keys().hasAll(cles)
+      // Taux annuel des coffres bloqués [COF-06] : facultatif (les EMF créées avant n'en ont pas).
+      return p is map && p.keys().hasOnly(cles.concat(['taux_remuneration_coffre_bloque'])) && p.keys().hasAll(cles)
+        && (!('taux_remuneration_coffre_bloque' in p)
+            || (p.taux_remuneration_coffre_bloque is number
+                && p.taux_remuneration_coffre_bloque >= 0 && p.taux_remuneration_coffre_bloque <= 20))
         && entierPositif(p.seuil_retrait_double_validation)
         && entierPositif(p.delai_retrait_anticipe_jours) && p.delai_retrait_anticipe_jours <= 365
         && p.frais_retrait_anticipe_pct is number

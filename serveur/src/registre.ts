@@ -19,7 +19,8 @@ export type TypeCompte =
   | 'MARCHAND_AIRTEL'
   | 'BANQUE_EMF'
   | 'CAISSE_AGENT'
-  | 'PRODUITS_EMF';
+  | 'PRODUITS_EMF'
+  | 'CHARGES_EMF';
 
 export type TypeTitulaire = 'UTILISATEUR' | 'TONTINE' | 'COLLECTE' | 'COMMUNAUTE' | 'EMF' | 'AGENT';
 export type Operateur = 'MTN' | 'AIRTEL';
@@ -30,7 +31,7 @@ export interface Compte {
   id: string;
   emf_id: string;
   type: TypeCompte;
-  nature: 'ACTIF' | 'PASSIF' | 'PRODUIT';
+  nature: 'ACTIF' | 'PASSIF' | 'PRODUIT' | 'CHARGE';
   titulaire_type: TypeTitulaire;
   titulaire_id: string;
   compte_parent_id: string | null;
@@ -124,15 +125,15 @@ export async function ouvrirCompte(
   }
 }
 
-/** Compte technique unique par EMF (marchand MTN/Airtel, produits, attente des retraits) : créé au besoin. */
+/** Compte technique unique par EMF (marchand MTN/Airtel, produits, charges, attente des retraits) : créé au besoin. */
 export async function compteTechnique(
   c: Client,
   emfId: string,
-  type: 'MARCHAND_MTN' | 'MARCHAND_AIRTEL' | 'PRODUITS_EMF' | 'ATTENTE_RETRAIT',
+  type: 'MARCHAND_MTN' | 'MARCHAND_AIRTEL' | 'PRODUITS_EMF' | 'CHARGES_EMF' | 'ATTENTE_RETRAIT',
 ): Promise<Compte> {
   await c.query(
     `INSERT INTO comptes (emf_id, type, titulaire_type, titulaire_id) VALUES ($1, $2, 'EMF', $1)
-     ON CONFLICT (emf_id, type) WHERE type IN ('MARCHAND_MTN', 'MARCHAND_AIRTEL', 'PRODUITS_EMF', 'ATTENTE_RETRAIT')
+     ON CONFLICT (emf_id, type) WHERE type IN ('MARCHAND_MTN', 'MARCHAND_AIRTEL', 'PRODUITS_EMF', 'CHARGES_EMF', 'ATTENTE_RETRAIT')
      DO NOTHING`,
     [emfId, type],
   );
@@ -824,11 +825,11 @@ export async function historiqueClient(pool: Pool, compteId: string, limite = 30
 export async function controlerIntegrite(pool: Pool, emfId?: string): Promise<{ compte_id: string; solde: number; recalcule: number }[]> {
   const r = await pool.query(
     `SELECT c.id AS compte_id, c.solde,
-            coalesce(sum(CASE WHEN (c.nature = 'ACTIF') = (e.sens = 'DEBIT') THEN e.montant ELSE -e.montant END), 0)::bigint AS recalcule
+            coalesce(sum(CASE WHEN (c.nature IN ('ACTIF', 'CHARGE')) = (e.sens = 'DEBIT') THEN e.montant ELSE -e.montant END), 0)::bigint AS recalcule
        FROM comptes c LEFT JOIN ecritures e ON e.compte_id = c.id
       WHERE $1::text IS NULL OR c.emf_id = $1
       GROUP BY c.id, c.solde
-     HAVING c.solde <> coalesce(sum(CASE WHEN (c.nature = 'ACTIF') = (e.sens = 'DEBIT') THEN e.montant ELSE -e.montant END), 0)`,
+     HAVING c.solde <> coalesce(sum(CASE WHEN (c.nature IN ('ACTIF', 'CHARGE')) = (e.sens = 'DEBIT') THEN e.montant ELSE -e.montant END), 0)`,
     [emfId ?? null],
   );
   return r.rows;

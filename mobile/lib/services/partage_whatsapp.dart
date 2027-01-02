@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../models/argent.dart';
 import '../models/collecte.dart';
 import '../models/tontine.dart';
 import 'regles.dart';
@@ -80,3 +81,9 @@ String messageCollecte(Collecte c) =>
     'Bonjour ! Participe à la collecte « ${c.titre} » sur NTÊMO Fin'
     '${c.objectif != null ? ' (objectif : ${fcfa(c.objectif!)})' : ''}.\n'
     'Ouvre NTÊMO Fin, onglet Collectes, « Contribuer avec un code », puis saisis le code ${c.codeInvitation}.';
+
+/// Invitation à verser dans un coffre partagé par son code [COF-05].
+String messageCoffre(CoffreClient k, String code) =>
+    'Bonjour ! Je mets de côté pour « ${k.nom} » sur NTÊMO Fin'
+    '${k.objectif != null ? ' (objectif : ${fcfa(k.objectif!)})' : ''}. Tu peux y participer depuis ton épargne.\n'
+    'Ouvre NTÊMO Fin, onglet Coffres, « Rejoindre un coffre partagé », puis saisis le code $code.';

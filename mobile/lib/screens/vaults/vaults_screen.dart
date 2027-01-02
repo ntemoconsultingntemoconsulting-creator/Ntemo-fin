@@ -18,6 +18,7 @@ import 'coffre_carte.dart';
 import 'coffre_screen.dart';
 import 'montant_coffre_screen.dart';
 import 'nouveau_coffre_screen.dart';
+import 'rejoindre_coffre_screen.dart';
 
 /// Coffres d'épargne par objectif [COF-01..04] : total épargné, un coffre par projet, création.
 class VaultsScreen extends StatelessWidget {
@@ -62,13 +63,29 @@ class VaultsScreen extends StatelessWidget {
     }
 
     final coffres = c.listeCoffres;
+    final rejoints = c.coffresRejoints;
     final limite = c.conditionsCoffres?.limite;
     final bloques = coffres.where((k) => k.bloque && !k.libre).length;
     var rang = 0;
     Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
 
+    // Rejoindre le coffre partagé d'un proche avec son code [COF-05].
+    Widget rejoindre() => LigneMenu(
+          icone: AppIcones.communaute,
+          titre: context.tr('Rejoindre un coffre partagé', 'Join a shared vault'),
+          detail: context.tr('Avec le code reçu d’un proche', 'With a code from someone you know'),
+          onTap: () => ouvrir(const RejoindreCoffreScreen()),
+        );
+    Widget partagesAvecMoi() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          sectionTitle(context.tr('Partagés avec moi', 'Shared with me')),
+          for (final k in rejoints) ...[
+            _LigneRejoint(coffre: k, onTap: () => ouvrir(CoffreScreen(coffreId: k.id))),
+            vGap(AppSpace.s),
+          ],
+        ]);
+
     // Aucun coffre : pas de « 0 FCFA », mais l'envie de commencer et un projet à choisir.
-    if (coffres.isEmpty) {
+    if (coffres.isEmpty && rejoints.isEmpty) {
       return page(creer: false, [
         bloc(const Center(child: IllustrationAccueil(sujet: SujetIllustration.epargne))),
         bloc(Text(
@@ -92,6 +109,19 @@ class VaultsScreen extends StatelessWidget {
           vGap(AppSpace.l),
           bloc(NoteInfo(icone: AppIcones.info, texte: 'Votre offre ne permet pas encore de créer un coffre.')),
         ],
+        vGap(AppSpace.l),
+        bloc(rejoindre()),
+        if (argent.erreur != null) ...[vGap(AppSpace.s), appErreur(argent.erreur)],
+      ]);
+    }
+
+    // Seulement des coffres partagés par des proches : les montrer, et proposer de créer le sien.
+    if (coffres.isEmpty) {
+      return page(creer: c.peutCreerCoffre, [
+        if (c.peutCreerCoffre) bloc(CarteAjout(texte: context.tr('Créer mon premier coffre', 'Create my first vault'), onTap: () => ouvrir(const NouveauCoffreScreen()))),
+        bloc(partagesAvecMoi()),
+        vGap(AppSpace.s),
+        bloc(rejoindre()),
         if (argent.erreur != null) ...[vGap(AppSpace.s), appErreur(argent.erreur)],
       ]);
     }
@@ -133,6 +163,8 @@ class VaultsScreen extends StatelessWidget {
         bloc(CarteAjout(texte: context.tr('Nouveau coffre', "New vault"), onTap: () => ouvrir(const NouveauCoffreScreen())))
       else
         bloc(NoteInfo(icone: AppIcones.info, texte: 'Votre offre permet $limite coffres à la fois. Clôturez un coffre vide pour en créer un autre.')),
+      if (rejoints.isNotEmpty) bloc(partagesAvecMoi()) else vGap(AppSpace.l),
+      bloc(rejoindre()),
       if (bloques > 0) ...[
         vGap(AppSpace.l),
         bloc(NoteInfo(
@@ -484,6 +516,59 @@ class _Geste extends StatelessWidget {
               ),
               vGap(6),
               Text(libelle, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: palette.onSurface)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Coffre partagé d'un proche, en une ligne : nom, à qui il est, ce que j'ai versé, montant total.
+class _LigneRejoint extends StatelessWidget {
+  final CoffreClient coffre;
+  final VoidCallback onTap;
+  const _LigneRejoint({required this.coffre, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final k = coffre;
+    final palette = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      label: '${annonceCoffre(k)}, vous avez versé ${fcfa(k.moiVerse)}',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: palette.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.m),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                PastilleCoffre(categorie: k.categorie, taille: 42),
+                const SizedBox(width: AppSpace.m),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(k.nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: palette.onSurface)),
+                    Text('Coffre ${deNom(k.proprietaire ?? 'un proche')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: palette.onSurfaceVariant)),
+                  ]),
+                ),
+                const SizedBox(width: AppSpace.s),
+                Text(fcfa(k.solde), style: AppTexte.montant(14, couleur: palette.onSurface)),
+              ]),
+              if (k.progression != null) ...[
+                vGap(AppSpace.s),
+                BarreObjectif(valeur: k.progression!, couleur: couleurCoffre(k.categorie), fond: palette.surfaceContainerHighest),
+              ],
+              vGap(6),
+              Text(
+                k.moiVerse == 0 ? 'Vous n’y avez encore rien versé.' : 'Vous avez versé ${fcfa(k.moiVerse)}.',
+                style: TextStyle(fontSize: 12, color: palette.onSurfaceVariant),
+              ),
             ]),
           ),
         ),

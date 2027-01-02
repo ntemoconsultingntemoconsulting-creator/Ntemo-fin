@@ -80,9 +80,18 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
   }
 
   Future<void> _confirmer() async {
-    // Retrait : code PIN demandé avant l'envoi [CPT-03].
-    final preuve = _ajout ? null : await demanderPin(context, titre: 'Retrait de ${fcfa(_valeur!)}', detail: 'Saisissez votre code PIN pour confirmer.');
-    if (!_ajout && preuve == null) return;
+    // Retrait : code PIN demandé avant l'envoi [CPT-03]. Versement dans le coffre d'un proche aussi :
+    // l'argent ne revient plus au client, comme pour une contribution à une collecte [COF-05].
+    final partage = ArgentPortee.of(context).compte?.coffre(_coffreId!)?.estParticipant ?? false;
+    final pin = !_ajout || partage;
+    final preuve = !pin
+        ? null
+        : await demanderPin(
+            context,
+            titre: _ajout ? 'Versement de ${fcfa(_valeur!)}' : 'Retrait de ${fcfa(_valeur!)}',
+            detail: 'Saisissez votre code PIN pour confirmer.',
+          );
+    if (pin && preuve == null) return;
     if (!mounted) return;
     setState(() {
       _occupe = true;
@@ -92,7 +101,7 @@ class _MontantCoffreScreenState extends State<MontantCoffreScreen> {
     final argent = ArgentPortee.of(context);
     try {
       if (_ajout) {
-        await service.alimenterCoffre(reference: _reference!, coffreId: _coffreId!, montant: _valeur!);
+        await service.alimenterCoffre(reference: _reference!, coffreId: _coffreId!, montant: _valeur!, preuve: preuve);
         _resultat = {'statut': 'REUSSIE'};
       } else {
         _resultat = await service.retirerCoffre(reference: _reference!, coffreId: _coffreId!, montant: _valeur!, preuve: preuve!);

@@ -137,6 +137,19 @@ describe('Création et modification d’un EMF', () => {
     );
   });
 
+  test('taux des coffres bloqués facultatif, entre 0 et 20 %', async () => {
+    await assertSucceeds(
+      ecrireAvecAudit(db(ADMIN), ADMIN, 'emf/emf-a', ficheEmf('emf-a', ADMIN, { parametres: { ...PARAMETRES, taux_remuneration_coffre_bloque: 3.5 } }), {
+        objetId: 'emf-a',
+      }),
+    );
+    await assertFails(
+      ecrireAvecAudit(db(ADMIN), ADMIN, 'emf/emf-b', ficheEmf('emf-b', ADMIN, { parametres: { ...PARAMETRES, taux_remuneration_coffre_bloque: 25 } }), {
+        objetId: 'emf-b',
+      }),
+    );
+  });
+
   test('refusé avec un champ non prévu', async () => {
     await assertFails(
       ecrireAvecAudit(db(ADMIN), ADMIN, 'emf/emf-a', ficheEmf('emf-a', ADMIN, { solde: 1000 }), { objetId: 'emf-a' }),

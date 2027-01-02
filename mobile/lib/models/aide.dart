@@ -189,7 +189,34 @@ const themesAide = <ThemeAide>[
         'Retirez d’abord tout l’argent du coffre.',
         'En bas de la page du coffre, touchez « Clôturer ce coffre ».',
       ],
-      bonASavoir: 'Un coffre clôturé ne reçoit plus de versement programmé.',
+      bonASavoir: 'Un coffre clôturé ne reçoit plus de versement programmé. S’il était partagé, ses participants en sont retirés.',
+      categorie: 'AUTRE',
+    ),
+    ArticleAide(
+      id: 'coffre-partage',
+      titre: 'Épargner à plusieurs dans un coffre',
+      resume: 'Partager son coffre avec ses proches, ou rejoindre le leur.',
+      etapes: [
+        'Pour partager : ouvrez le coffre, puis « Partager ce coffre ». Donnez le code à vos proches, par SMS ou sur WhatsApp.',
+        'Pour rejoindre : onglet Coffres, « Rejoindre un coffre partagé », puis saisissez le code reçu.',
+        'Chaque participant verse depuis sa propre épargne, quand il veut.',
+      ],
+      bonASavoir: 'L’argent versé appartient au propriétaire du coffre : lui seul peut le retirer ou clôturer le coffre. '
+          'Les participants voient le montant total et leurs propres versements. Chacun peut quitter le coffre, et le propriétaire peut retirer un participant ou changer de code ; '
+          'ce qui a été versé reste dans le coffre. Il faut être client du même établissement.',
+      categorie: 'AUTRE',
+    ),
+    ArticleAide(
+      id: 'coffre-remunere',
+      titre: 'Les intérêts d’un coffre bloqué',
+      resume: 'Un coffre bloqué peut rapporter des intérêts, selon votre établissement.',
+      etapes: [
+        'À la création, choisissez « Bloquer jusqu’à la date » : le taux annuel de votre établissement s’affiche, s’il en propose un.',
+        'Les intérêts se calculent chaque jour sur le montant du coffre, jusqu’à sa date de déblocage.',
+        'Ils sont versés dans le coffre au début de chaque mois, et à la date de déblocage. La page du coffre montre ce qui est déjà versé et ce qui est acquis.',
+      ],
+      bonASavoir: 'Le taux est fixé à la création du coffre, pour toute sa durée. Un coffre libre ne rapporte pas d’intérêts. '
+          'Les intérêts versés restent bloqués avec le coffre jusqu’à sa date.',
       categorie: 'AUTRE',
     ),
   ]),

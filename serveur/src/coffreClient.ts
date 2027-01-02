@@ -111,6 +111,80 @@ export function parametresDeblocage(p: unknown): ParametresDeblocage {
   };
 }
 
+// ---------------------------------------------------------------- Rémunération des coffres bloqués [COF-06]
+
+/** Taux annuel maximum accepté (en %), comme dans le portail et la base. */
+export const TAUX_MAX = 20;
+
+/** Taux annuel de rémunération des coffres bloqués de l'EMF (en %), 0 s'il n'est pas réglé. */
+export function tauxRemuneration(p: unknown): number {
+  const v = Number(((p ?? {}) as Record<string, unknown>).taux_remuneration_coffre_bloque);
+  return Number.isFinite(v) && v >= 0 && v <= TAUX_MAX ? Math.round(v * 100) / 100 : 0;
+}
+
+export function ajouterJours(jour: string, n: number): string {
+  const d = new Date(`${jour}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Premier jour du mois suivant. */
+export function moisSuivant(jour: string): string {
+  const [a, m] = jour.split('-').map(Number);
+  return m === 12 ? `${a + 1}-01-01` : `${a}-${String(m + 1).padStart(2, '0')}-01`;
+}
+
+export interface Periode {
+  debut: string;
+  /** Exclue : la période couvre les journées de `debut` à la veille de `fin`. */
+  fin: string;
+}
+
+/**
+ * Périodes d'intérêts terminées à calculer, à partir de `depuis` (inclus) : coupées au début de
+ * chaque mois et à la date de déblocage. Une période n'est terminée que si sa dernière journée est
+ * finie (`fin <= aujourdhui`). Les intérêts cessent à la date de déblocage.
+ */
+export function periodesTerminees(depuis: string, dateCible: string, aujourdhui: string): Periode[] {
+  const res: Periode[] = [];
+  let debut = depuis;
+  while (debut < dateCible) {
+    const fin = [moisSuivant(debut), dateCible].sort()[0];
+    if (fin > aujourdhui) break;
+    res.push({ debut, fin });
+    debut = fin;
+  }
+  return res;
+}
+
+/** Période en cours (non terminée), ou null si les intérêts ont cessé. Sa fin est la date du versement. */
+export function periodeEnCours(depuis: string, dateCible: string, aujourdhui: string): Periode | null {
+  const faites = periodesTerminees(depuis, dateCible, aujourdhui);
+  const debut = faites.length ? faites[faites.length - 1].fin : depuis;
+  if (debut >= dateCible) return null;
+  return { debut, fin: [moisSuivant(debut), dateCible].sort()[0] };
+}
+
+/** Intérêts d'une période : somme des soldes de fin de journée × taux / 365, arrondie au franc inférieur. */
+export function montantInterets(nombres: number, taux: number): number {
+  if (!(nombres > 0) || !(taux > 0)) return 0;
+  // Calcul en centièmes de pour cent, entiers, pour éviter les arrondis des décimaux.
+  return Math.floor((nombres * Math.round(taux * 100)) / (100 * 100 * 365));
+}
+
+/** Nombre de journées d'une période (pour l'estimation). */
+export function joursEntre(debut: string, fin: string): number {
+  return Math.round((Date.parse(`${fin}T00:00:00Z`) - Date.parse(`${debut}T00:00:00Z`)) / 86_400_000);
+}
+
+// ---------------------------------------------------------------- Coffres partagés [COF-05]
+
+/** Nombre maximum de participants (en plus du propriétaire). */
+export const PARTICIPANTS_MAX = 10;
+
+/** Nombre maximum de coffres partagés qu'une personne peut rejoindre. */
+export const COFFRES_REJOINTS_MAX = 10;
+
 /** Nombre maximum de coffres actifs : null = illimité. */
 export function limiteCoffres(droits: unknown): number | null {
   const v = (droits as Record<string, unknown> | undefined)?.COFFRES_MAX;

@@ -56,7 +56,16 @@ export type TypeReclamation =
   | 'RECLAMATION_RESOLUE'
   | 'RECLAMATION_REJETEE';
 
-export type TypeCoffre = 'COFFRE_VERSEMENT_EFFECTUE' | 'COFFRE_VERSEMENT_ECHEC' | 'COFFRE_VERSEMENT_SUSPENDU';
+export type TypeCoffre =
+  | 'COFFRE_VERSEMENT_EFFECTUE'
+  | 'COFFRE_VERSEMENT_ECHEC'
+  | 'COFFRE_VERSEMENT_SUSPENDU'
+  | 'COFFRE_PARTICIPANT_ARRIVE'
+  | 'COFFRE_PARTICIPANT_VERSE'
+  | 'COFFRE_PARTICIPANT_PARTI'
+  | 'COFFRE_PARTAGE_RETIRE'
+  | 'COFFRE_PARTAGE_FERME'
+  | 'COFFRE_INTERETS_VERSES';
 
 /** Écran que l'application ouvre quand le client touche la notification. */
 export interface LienNotification {
@@ -240,7 +249,12 @@ export function notificationReclamation(type: TypeReclamation, d: { reclamationI
 }
 
 /** Versement programmé vers un coffre [COF-02] (sans montant). */
-export function notificationCoffre(type: TypeCoffre, d: { coffreId: string; coffre: string; soldeInsuffisant?: boolean }): Notification {
+/**
+ * Texte des notifications des coffres : versements programmés [COF-02], coffres partagés [COF-05]
+ * et intérêts [COF-06]. Aucun montant : la notification peut s'afficher sur l'écran verrouillé.
+ * `qui` : la personne à l'origine de l'événement (participant, propriétaire).
+ */
+export function notificationCoffre(type: TypeCoffre, d: { coffreId: string; coffre: string; soldeInsuffisant?: boolean; qui?: string }): Notification {
   const c = `« ${d.coffre} »`;
   const raison = d.soldeInsuffisant ? 'Votre épargne ne suffisait pas' : 'Votre compte ne permettait pas l’opération';
   const [titre, corps] = ((): [string, string] => {
@@ -251,6 +265,18 @@ export function notificationCoffre(type: TypeCoffre, d: { coffreId: string; coff
         return ['Versement programmé non effectué', `${raison} pour le versement vers le coffre ${c}. Il sera retenté à la prochaine échéance.`];
       case 'COFFRE_VERSEMENT_SUSPENDU':
         return ['Versement programmé suspendu', `${raison} pour le versement vers le coffre ${c}, pour la troisième fois de suite : il est suspendu. Vous pouvez le réactiver depuis le coffre.`];
+      case 'COFFRE_PARTICIPANT_ARRIVE':
+        return ['Nouveau participant', `${d.qui} a rejoint votre coffre ${c}.`];
+      case 'COFFRE_PARTICIPANT_VERSE':
+        return ['Versement reçu', `${d.qui} a versé de l’argent dans votre coffre ${c}.`];
+      case 'COFFRE_PARTICIPANT_PARTI':
+        return ['Un participant est parti', `${d.qui} ne participe plus à votre coffre ${c}.`];
+      case 'COFFRE_PARTAGE_RETIRE':
+        return ['Coffre partagé', `${d.qui} vous a retiré du coffre ${c}. Ce que vous y avez versé y reste.`];
+      case 'COFFRE_PARTAGE_FERME':
+        return ['Coffre partagé fermé', `${d.qui} a fermé le partage du coffre ${c}. Ce que vous y avez versé y reste.`];
+      case 'COFFRE_INTERETS_VERSES':
+        return ['Intérêts versés', `Les intérêts de votre coffre ${c} y ont été versés.`];
     }
   })();
   return { type, titre, corps, lien: { ecran: 'COFFRE', id: d.coffreId } };

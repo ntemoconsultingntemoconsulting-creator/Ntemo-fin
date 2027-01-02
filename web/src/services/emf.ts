@@ -30,6 +30,8 @@ export interface ParametresEmf {
   delai_retrait_anticipe_jours: number;
   frais_retrait_anticipe_pct: number;
   heure_cloture_journee: string;
+  /** Taux annuel (en %) des coffres bloqués, figé à la création de chaque coffre [COF-06]. */
+  taux_remuneration_coffre_bloque: number;
 }
 
 /** Champs saisis dans la fiche EMF. */
@@ -78,7 +80,13 @@ export const PARAMETRES_PAR_DEFAUT: ParametresEmf = {
   delai_retrait_anticipe_jours: 7,
   frais_retrait_anticipe_pct: 0,
   heure_cloture_journee: '18:00',
+  taux_remuneration_coffre_bloque: 0,
 };
+
+/** Paramètres lus en base, complétés des valeurs par défaut (les EMF créées avant un nouveau réglage). */
+export function avecParDefaut(p: Partial<ParametresEmf> | undefined): ParametresEmf {
+  return { ...PARAMETRES_PAR_DEFAUT, ...(p ?? {}) };
+}
 
 // ---------- Validation (mêmes contrôles que firestore.rules, avec des messages clairs) ----------
 
@@ -94,6 +102,9 @@ export function validerParametres(p: ParametresEmf): Partial<Record<keyof Parame
   }
   if (!(p.frais_retrait_anticipe_pct >= 0 && p.frais_retrait_anticipe_pct <= 100)) {
     e.frais_retrait_anticipe_pct = 'Pourcentage entre 0 et 100.';
+  }
+  if (!(p.taux_remuneration_coffre_bloque >= 0 && p.taux_remuneration_coffre_bloque <= 20)) {
+    e.taux_remuneration_coffre_bloque = 'Taux annuel entre 0 et 20 %.';
   }
   if (!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(p.heure_cloture_journee)) {
     e.heure_cloture_journee = 'Heure au format HH:MM.';

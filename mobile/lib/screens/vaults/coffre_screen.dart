@@ -10,11 +10,15 @@ import '../../services/client_service.dart';
 import '../../services/regles.dart';
 import 'coffre_carte.dart';
 import 'montant_coffre_screen.dart';
+import 'partage_coffre.dart';
 import 'versement_programme_screen.dart';
 import '../../core/app_icones.dart';
 
 /// Un coffre : montant, objectif, blocage, déblocage en cours ; ajouter, retirer, clôturer.
 class CoffreScreen extends StatefulWidget {
+  /// Remplace le serveur dans les tests.
+  @visibleForTesting
+  static ClientService? serviceDeTest;
   final String coffreId;
   /// Vient d'être créé : on le dit, et on propose d'y mettre de l'argent.
   final bool nouveau;
@@ -24,6 +28,7 @@ class CoffreScreen extends StatefulWidget {
 }
 
 class _CoffreScreenState extends State<CoffreScreen> {
+  ClientService get _service => CoffreScreen.serviceDeTest ?? ClientService.instance;
   bool _occupe = false;
   String? _erreur;
 
@@ -61,15 +66,84 @@ class _CoffreScreenState extends State<CoffreScreen> {
       ) ==
       true;
 
+  void _annoncer(String texte) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texte)));
+
+  /// Avant d'ouvrir le partage : ce que cela veut dire, en quatre lignes.
+  Future<bool> _confirmerPartage(int max) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Partager ce coffre ?'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Vous recevrez un code à donner à vos proches, clients de votre établissement ($max personnes au plus).'),
+              vGap(AppSpace.s),
+              const ReglesPartage(),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Pas maintenant')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Partager')),
+          ],
+        ),
+      ) ==
+      true;
+
+  /// Coffre partagé d'un proche : y verser, voir ce que j'ai versé, le quitter.
+  Widget _participant(CoffreClient k) => AppScrollPage(
+        title: k.nom,
+        onRefresh: ArgentPortee.of(context).rafraichir,
+        bottom: Column(mainAxisSize: MainAxisSize.min, children: [
+          appErreur(_erreur),
+          appButton('Verser dans ce coffre', onPressed: _occupe ? null : () => _ouvrir(MontantCoffreScreen(coffreId: k.id, ajout: true))),
+        ]),
+        children: [
+          if (widget.nouveau) ...[
+            Apparition(
+              child: _Encart(
+                icone: AppIcones.succesPlein,
+                couleur: vertReussite,
+                child: Text('Vous participez au coffre ${deNom(k.proprietaire ?? 'votre proche')} : versez-y depuis votre épargne quand vous voulez.',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              ),
+            ),
+            vGap(AppSpace.m),
+          ],
+          Apparition(child: EnTeteCoffre(coffre: k)),
+          vGap(AppSpace.l),
+          Apparition(rang: 1, child: _Avancement(coffre: k)),
+          vGap(AppSpace.m),
+          Apparition(rang: 2, child: EncadreParticipant(coffre: k)),
+          vGap(12),
+          Center(
+            child: TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+              onPressed: _occupe
+                  ? null
+                  : () async {
+                      if (await _confirmer('Quitter « ${k.nom} » ?', 'Vous ne pourrez plus y verser. Ce que vous avez versé reste dans le coffre.', 'Quitter')) {
+                        await _agir(() => _service.quitterCoffre(k.id), fermer: true);
+                      }
+                    },
+              icon: const Icon(AppIcones.sortie, size: 18),
+              label: const Text('Quitter ce coffre'),
+            ),
+          ),
+        ],
+      );
+
   @override
   Widget build(BuildContext context) {
-    final k = ArgentPortee.of(context).compte?.coffre(widget.coffreId);
+    final compte = ArgentPortee.of(context).compte;
+    final k = compte?.coffre(widget.coffreId);
     if (k == null) {
       return AppPage(
         title: context.tr('Coffre', "Vault"),
         child: EmptyState(icon: AppIcones.cadenas, title: 'Coffre introuvable', message: 'Il a peut-être été clôturé.'),
       );
     }
+    if (k.estParticipant) return _participant(k);
+    final max = compte?.conditionsCoffres?.participantsMax ?? 10;
     final d = k.demande;
     final vide = k.solde == 0;
     final conseil = k.objectif == null || k.dateCible == null || d != null
@@ -165,7 +239,7 @@ class _CoffreScreenState extends State<CoffreScreen> {
                       ? null
                       : () async {
                           if (await _confirmer('Annuler le déblocage ?', 'L’argent reste dans le coffre, sans frais.', 'Annuler le déblocage')) {
-                            await _agir(() => ClientService.instance.annulerDeblocage(k.id));
+                            await _agir(() => _service.annulerDeblocage(k.id));
                           }
                         },
                   child: const Text('Annuler le déblocage'),
@@ -181,7 +255,38 @@ class _CoffreScreenState extends State<CoffreScreen> {
           onProgrammer: () => _ouvrir(VersementProgrammeScreen(coffreId: k.id)),
           onArreter: () async {
             if (await _confirmer('Arrêter le versement programmé ?', 'Plus rien ne partira automatiquement vers ce coffre. L’argent déjà versé y reste.', 'Arrêter')) {
-              await _agir(() => ClientService.instance.arreterVersement(k.id));
+              await _agir(() => _service.arreterVersement(k.id));
+            }
+          },
+        ),
+        if (k.remunere) ...[
+          sectionTitle('Rémunération'),
+          SectionRemuneration(coffre: k),
+        ],
+        sectionTitle('Coffre partagé'),
+        SectionPartage(
+          coffre: k,
+          occupe: _occupe,
+          participantsMax: max,
+          onAnnonce: _annoncer,
+          onPartager: () async {
+            if (await _confirmerPartage(max)) await _agir(() => _service.partagerCoffre(k.id));
+          },
+          onNouveauCode: () async {
+            final rouvrir = k.partage?.code == null;
+            if (rouvrir ||
+                await _confirmer('Changer de code ?', 'L’ancien code ne marchera plus. Les participants actuels restent.', 'Nouveau code')) {
+              await _agir(() => _service.partagerCoffre(k.id, renouveler: !rouvrir));
+            }
+          },
+          onArreter: () async {
+            if (await _confirmer('Arrêter le partage ?', 'Le code ne marchera plus et les participants seront retirés. Ce qu’ils ont versé reste dans le coffre.', 'Arrêter')) {
+              await _agir(() => _service.arreterPartageCoffre(k.id));
+            }
+          },
+          onRetirer: (x) async {
+            if (await _confirmer('Retirer ${x.nom} ?', '${x.nom} ne pourra plus verser dans ce coffre. Ce qui a été versé y reste.', 'Retirer')) {
+              await _agir(() => _service.retirerParticipantCoffre(k.id, x.uid));
             }
           },
         ),
@@ -194,7 +299,8 @@ class _CoffreScreenState extends State<CoffreScreen> {
             _Detail(icone: AppIcones.conseil, libelle: 'Objectif', valeur: k.objectif == null ? 'Aucun' : fcfa(k.objectif!)),
             if (k.objectif != null && !k.objectifAtteint) _Detail(icone: AppIcones.epargner, libelle: 'Reste à épargner', valeur: fcfa(k.objectif! - k.solde)),
             _Detail(icone: k.bloque ? AppIcones.cadenas : AppIcones.calendrier, libelle: k.bloque ? 'Bloqué jusqu’au' : 'Date visée', valeur: k.dateCible == null ? 'Aucune' : jourLisible(k.dateCible!)),
-            _Detail(icone: k.libre ? AppIcones.debloque : AppIcones.horloge, libelle: context.tr('Retrait', "Withdrawal"), valeur: k.libre ? 'Libre, sans frais' : 'Déblocage anticipé (délai et frais)', dernier: true),
+            _Detail(icone: k.libre ? AppIcones.debloque : AppIcones.horloge, libelle: context.tr('Retrait', "Withdrawal"), valeur: k.libre ? 'Libre, sans frais' : 'Déblocage anticipé (délai et frais)', dernier: !k.remunere),
+            if (k.remunere) _Detail(icone: AppIcones.epargner, libelle: 'Rémunération', valeur: '${tauxLisible(k.taux)} par an', dernier: true),
           ]),
         ),
         vGap(12),
@@ -205,8 +311,9 @@ class _CoffreScreenState extends State<CoffreScreen> {
               onPressed: _occupe
                   ? null
                   : () async {
-                      if (await _confirmer('Clôturer « ${k.nom} » ?', 'Le coffre est vide. Il disparaîtra de votre liste.', 'Clôturer')) {
-                        await _agir(() => ClientService.instance.cloturerCoffre(k.id), fermer: true);
+                      final partage = k.estPartage ? ' Ses participants en seront retirés.' : '';
+                      if (await _confirmer('Clôturer « ${k.nom} » ?', 'Le coffre est vide. Il disparaîtra de votre liste.$partage', 'Clôturer')) {
+                        await _agir(() => _service.cloturerCoffre(k.id), fermer: true);
                       }
                     },
               icon: const Icon(AppIcones.supprimer, size: 18),

@@ -82,7 +82,7 @@ function Accueil({ emfId, noms }: { emfId: string; noms: Noms }) {
   );
 }
 
-const TYPES_TRESORERIE = ['MARCHAND_MTN', 'MARCHAND_AIRTEL', 'BANQUE_EMF', 'CAISSE_AGENT', 'PRODUITS_EMF', 'ATTENTE_RETRAIT'];
+const TYPES_TRESORERIE = ['MARCHAND_MTN', 'MARCHAND_AIRTEL', 'BANQUE_EMF', 'CAISSE_AGENT', 'PRODUITS_EMF', 'CHARGES_EMF', 'ATTENTE_RETRAIT'];
 
 function OngletComptes({ emfId, noms, voirOperations }: { emfId: string; noms: Noms; voirOperations: (uid: string) => void }) {
   const [d, setD] = useState<ComptesEmf | null>(null);
@@ -133,6 +133,9 @@ function OngletComptes({ emfId, noms, voirOperations }: { emfId: string; noms: N
         <CarteIndicateur titre="Comptes" icone="users" valeur={epargnes.length} meta={`comptes d’épargne ouverts · ${coffres.length} coffre(s)`} />
         <CarteIndicateur titre="Trésorerie" icone="building" valeur={formaterFcfa(d.totaux.tresorerie)} meta="trésorerie selon le registre (comptes marchands, banque, caisses)" />
         <CarteIndicateur titre="Frais perçus" icone="layers" valeur={formaterFcfa(d.totaux.produits)} meta="frais perçus" />
+        {(d.totaux.charges ?? 0) > 0 && (
+          <CarteIndicateur titre="Intérêts versés" icone="layers" valeur={formaterFcfa(d.totaux.charges ?? 0)} meta="intérêts des coffres bloqués, payés par l’EMF" />
+        )}
       </div>
 
       <div className="carte carte-tableau">

@@ -2756,6 +2756,107 @@ Il faut :
 
 ---
 
+## Coffres partagés et rémunération des coffres bloqués (02/01/2027)
+
+Deux fonctions prévues dans l'analyse arrivent : les **coffres partagés** [COF-05] et la **rémunération des coffres bloqués** [COF-06]. Les règles ci-dessous sont des **propositions, à faire valider par l'EMF**.
+
+### Coffres partagés : ce que voit le client
+- **Le propriétaire** ouvre la page de son coffre, section « Coffre partagé », puis « Partager ce coffre ».
+  - Une fenêtre rappelle les règles, puis il reçoit un code de 8 caractères à envoyer par SMS ou sur WhatsApp.
+  - Il voit chaque participant, ce qu'il a versé et sa part du coffre.
+  - Il peut retirer un participant, changer de code ou arrêter le partage.
+- **Un proche** va dans l'onglet Coffres, « Rejoindre un coffre partagé », et saisit le code.
+  - Il voit le coffre (nom, catégorie, objectif, échéance, nombre de participants) et les règles, puis le rejoint.
+  - Ensuite, le coffre apparaît dans « Partagés avec moi ». Sa page montre le montant du coffre, ce que le proche y a versé, et deux actions seulement : « Verser dans ce coffre » et « Quitter ce coffre ».
+- Sur la carte du coffre : « partagé » chez le propriétaire, « Coffre d'Awa M. » chez un participant.
+
+### Coffres partagés : les règles
+- **Même établissement** : le coffre et ses participants doivent être clients du même EMF.
+- **10 participants au plus** par coffre, en plus du propriétaire. Une personne peut participer à 10 coffres partagés au plus.
+- **L'argent versé appartient au propriétaire** : lui seul retire, débloque, programme un versement ou clôture.
+- **Confidentialité** :
+  - les participants ne voient ni le code, ni les autres participants, ni le détail de leurs versements : seulement le montant total et leurs propres versements ;
+  - le nom montré aux autres est le prénom suivi de l'initiale du nom (« Awa M. »).
+- **Verser dans le coffre d'un proche demande le code PIN**, comme une contribution à une collecte, car l'argent ne revient plus à la personne. Verser dans son propre coffre reste sans PIN.
+- **Quitter, être retiré, changer de code** :
+  - chacun peut quitter un coffre à tout moment ; ce qu'il a versé y reste ;
+  - un participant retiré peut revenir avec le code en cours ;
+  - un nouveau code rend l'ancien inutilisable, mais les participants restent.
+- **Arrêter le partage ou clôturer le coffre** retire tous les participants.
+- **Notifications, sans montant** :
+  - au propriétaire, quand quelqu'un rejoint, verse ou part ;
+  - au participant, quand il est retiré ou que le partage est fermé.
+
+### Rémunération des coffres bloqués
+- **Le taux est réglé par l'EMF** dans le portail (fiche de l'EMF, onglet Paramètres, « Rémunération des coffres bloqués »). C'est un taux annuel entre 0 et 20 %, à 0 par défaut : pas de rémunération.
+- **Seul un coffre bloqué est rémunéré.** Son taux est fixé à la création et ne change plus. Un nouveau taux ne vaut que pour les coffres créés ensuite.
+- **Calcul** :
+  - chaque jour, les intérêts courent sur le solde du coffre à la fin de la journée (heure de Brazzaville), de la création jusqu'à la date de déblocage ;
+  - formule : somme des soldes × taux / 365, arrondie au franc inférieur.
+- **Versement** :
+  - dans le coffre, au début de chaque mois pour le mois écoulé, puis à la date de déblocage pour les derniers jours ;
+  - les intérêts restent bloqués avec le coffre ;
+  - une période n'est jamais calculée deux fois.
+- **Qui paie** : l'EMF, sur un nouveau compte de charges `CHARGES_EMF`. Dans le portail, rubrique Comptes, une carte « Intérêts versés » apparaît dès le premier versement.
+- **Ce que voit le client** :
+  - à la création d'un coffre bloqué, le taux et un exemple (« environ 3 500 FCFA sur un an pour 100 000 FCFA ») ;
+  - sur la page du coffre, le taux, les intérêts déjà versés, ce qui est acquis depuis le dernier versement, et la date du prochain versement ;
+  - une notification « Intérêts versés ».
+- **Avant un retrait ou une clôture**, les intérêts d'une période terminée sont d'abord versés. Un coffre clôturé avant la fin du mois ne reçoit pas les intérêts de ce mois.
+
+### Comment c'est fait
+- **Base du registre** : nouveau fichier `sql/008_coffres_partages_interets.sql`.
+  - Compte `CHARGES_EMF` et type d'opération `INTERETS_COFFRE`.
+  - Dans `coffres` : le taux (protégé par la base, comme la date de déblocage) et le code de partage.
+  - Tables `coffre_participants` et `interets_coffres` : on y ajoute des lignes, on n'en supprime jamais.
+  - Il faut PostgreSQL 17 ou plus (le registre en ligne est en version 18).
+  - Le code actuellement en ligne continue de marcher avec ce fichier appliqué : vérifié sur une base de test.
+- **Serveur** :
+  - six nouvelles fonctions : `clientPartagerCoffre`, `clientArreterPartageCoffre`, `clientApercuCoffrePartage`, `clientRejoindreCoffre`, `clientQuitterCoffre`, `clientRetirerParticipantCoffre` ;
+  - une tâche de nuit, `coffresInteretsNuit` ;
+  - `clientCompte` renvoie aussi les coffres rejoints, le partage et les intérêts ;
+  - chaque action est écrite dans le journal d'audit.
+- **Règles Firestore** : le taux est un paramètre facultatif de l'EMF, entre 0 et 20 %.
+- **Centre d'aide** : deux nouveaux articles, « Épargner à plusieurs dans un coffre » et « Les intérêts d'un coffre bloqué ».
+
+### Tests
+- **Serveur, sur une vraie base PostgreSQL** (178 tests passent) :
+  - partage, versements des participants, retrait réservé au propriétaire, départ puis retour, clôture ;
+  - places limitées, autre EMF refusé, nouveau code, arrêt du partage ;
+  - intérêts jour par jour, versés au mois puis à la date de déblocage, une seule fois, payés par l'EMF, registre équilibré ;
+  - découpage des périodes et arrondis.
+- **Règles Firestore** : un test pour le taux (accepté à 3,5 %, refusé à 25 %). Il tourne dans l'émulateur : à lancer par l'équipe avec `cd tests-regles && npm test`.
+- **Portail** : 91 tests passent.
+- **Application** : 7 nouveaux tests, 151 passent.
+  - Lecture des données du serveur, taux écrit « 3,5 % », « d'Awa ».
+  - Page de mon coffre (rémunération, partage, code, participants).
+  - Page du coffre d'un proche (verser ou quitter, jamais retirer).
+  - Liste « Partagés avec moi ».
+  - Rejoindre avec un code.
+  - Taux annoncé à la création.
+- **Affichage** : aucun débordement à 320 et 360 px de large, avec le texte agrandi à 130 %.
+
+### Mise en ligne
+L'ordre compte :
+1. **D'abord la base** : appliquer `sql/008_coffres_partages_interets.sql` avec `outils/migrer.ts`, voir « Mettre le serveur en ligne » plus bas.
+2. **Ensuite les fonctions et les règles**, depuis la racine du dépôt :
+   ```bash
+   cd ~/Documents/Ntemo-fin && firebase deploy --only functions,firestore:rules --project project-11ec6340-9952-4350-aed --account testnetdeveloper61@gmail.com
+   ```
+3. **Puis le site** (réglage du taux dans le portail) : `firebase deploy --only hosting` avec les mêmes `--project` et `--account`.
+4. **Enfin la nouvelle APK.**
+
+### À faire valider par l'EMF
+- **Le taux**, qui engage l'EMF. Vérifier aussi qu'il est compatible avec sa convention de compte et avec la réglementation COBAC.
+- **Les règles du partage** : l'argent versé appartient au propriétaire, 10 participants au plus, même établissement.
+- **Les textes légaux à compléter** : les CGU devront mentionner le partage et la rémunération.
+
+### Plus tard
+- Laisser un participant programmer ses propres versements vers un coffre partagé.
+- Afficher les intérêts dans le relevé mensuel du coffre.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)

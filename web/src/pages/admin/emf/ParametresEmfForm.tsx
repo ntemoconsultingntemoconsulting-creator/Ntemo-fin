@@ -71,6 +71,22 @@ export function ParametresEmfForm({ initiaux, lectureSeule, onEnregistrer }: Pro
       </fieldset>
 
       <fieldset disabled={lectureSeule || envoi}>
+        <legend>Rémunération des coffres bloqués (COF-06)</legend>
+        <div className="grille-champs">
+          <ChampNombre
+            libelle="Taux annuel"
+            valeur={p.taux_remuneration_coffre_bloque}
+            onChange={(v) => maj('taux_remuneration_coffre_bloque', v)}
+            erreur={erreurs.taux_remuneration_coffre_bloque}
+            max={20}
+            decimales
+            suffixe="% par an"
+            aide="0 : pas de rémunération. Le taux est figé à la création de chaque coffre bloqué ; un changement ne vaut que pour les nouveaux coffres. Intérêts calculés chaque jour, versés dans le coffre au début de chaque mois et à la date de déblocage."
+          />
+        </div>
+      </fieldset>
+
+      <fieldset disabled={lectureSeule || envoi}>
         <legend>Clôture de journée (RG-04)</legend>
         <div className="grille-champs">
           <Champ

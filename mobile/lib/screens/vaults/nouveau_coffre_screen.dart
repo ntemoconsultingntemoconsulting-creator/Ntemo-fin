@@ -266,11 +266,22 @@ class _NouveauCoffreScreenState extends State<NouveauCoffreScreen> {
               _OptionRetrait(
                 icone: AppIcones.cadenas,
                 titre: 'Bloquer jusqu’à la date',
-                detail: 'Pour ne pas être tenté d’y toucher.',
+                detail: cond.tauxRemuneration > 0
+                    ? 'Pour ne pas être tenté d’y toucher. Rapporte ${tauxLisible(cond.tauxRemuneration)} par an.'
+                    : 'Pour ne pas être tenté d’y toucher.',
                 choisi: _bloque,
                 couleur: teinte,
                 onTap: () => setState(() => _bloque = true),
               ),
+              if (_bloque && cond.tauxRemuneration > 0) ...[
+                vGap(AppSpace.m),
+                EncadreInfo(
+                  icone: AppIcones.epargner,
+                  texte: 'Votre épargne bloquée rapporte ${tauxLisible(cond.tauxRemuneration)} par an, jusqu’à la date de déblocage : '
+                      'environ ${fcfa(interetsSurUnAn(100000, cond.tauxRemuneration))} sur un an pour ${fcfa(100000)}. '
+                      'Les intérêts sont versés dans le coffre chaque mois. Ce taux est fixé aujourd’hui pour toute la durée du coffre.',
+                ),
+              ],
               vGap(AppSpace.m),
               NoteInfo(
                 icone: AppIcones.info,

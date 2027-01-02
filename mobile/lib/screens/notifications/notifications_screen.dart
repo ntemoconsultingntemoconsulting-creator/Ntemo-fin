@@ -99,6 +99,11 @@ Future<void> ouvrirLien(NavigatorState nav, LienNotification lien, TontinesSuivi
       'COFFRE_VERSEMENT_EFFECTUE' => (AppIcones.automatique, AppColors.green),
       'COFFRE_VERSEMENT_ECHEC' => (AppIcones.attention, _orange),
       'COFFRE_VERSEMENT_SUSPENDU' => (AppIcones.annule, AppColors.rouge),
+      'COFFRE_PARTICIPANT_ARRIVE' => (AppIcones.ajouterMembre, AppColors.blue),
+      'COFFRE_PARTICIPANT_VERSE' => (AppIcones.epargner, AppColors.green),
+      'COFFRE_PARTICIPANT_PARTI' => (AppIcones.retirerMembre, _orange),
+      'COFFRE_PARTAGE_RETIRE' || 'COFFRE_PARTAGE_FERME' => (AppIcones.communaute, _orange),
+      'COFFRE_INTERETS_VERSES' => (AppIcones.epargner, AppColors.green),
       _ => (AppIcones.cloche, AppColors.blue),
     };
 

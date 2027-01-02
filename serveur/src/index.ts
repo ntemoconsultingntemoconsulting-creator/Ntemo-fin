@@ -127,12 +127,24 @@ import { signatureDepuisEntetes, traiterWebhookOperateur } from './webhooks.ts';
 import {
   alimenterCoffreClient,
   annulerDeblocage,
+  arreterPartage,
   cloturerCoffre,
+  coffreParCode,
   coffresDuClient,
+  coffresRejoints,
   creerCoffre,
   executerDeblocagesEchus,
+  executerInteretsDus,
+  interetsDuCoffre,
+  participantsDuCoffre,
+  partagerCoffre,
+  rejoindreCoffre,
   retirerDuCoffre,
+  retirerParticipant,
+  verseParProprietaire,
+  type Coffre,
   type CoffreAvecDemande,
+  type InteretsVerses,
 } from './coffres.ts';
 import {
   apresTentative, estDu, prochaineDate, ProgrammationInvalide, referenceVersement, validerProgrammation, vueVersement,
@@ -144,8 +156,11 @@ import {
   ErreurCoffre,
   exigerMontant,
   exigerReference,
+  COFFRES_REJOINTS_MAX,
   limiteCoffres,
   parametresDeblocage,
+  PARTICIPANTS_MAX,
+  tauxRemuneration,
   validerNouveauCoffre,
 } from './coffreClient.ts';
 import { etatCycle, tirageAuSort, type EtatCycle } from './moteurTontine.ts';
@@ -1434,14 +1449,22 @@ export const clientCompte = appel(async (req) => {
     operateur: operateurDuNumero(a.c.telephone),
     mobile_money: modeMobileMoney(process.env),
   };
-  if (!a.compte) return { ...base, liste_coffres: [], conditions_coffres: null };
+  if (!a.compte) return { ...base, liste_coffres: [], coffres_rejoints: [], conditions_coffres: null };
   const pool = await registre();
   const maintenant = new Date();
   // Déblocages anticipés dont le délai est écoulé : exécutés avant de lire les soldes.
   await executerDeblocagesEchus(pool, { maintenant, emfId: a.emfId, uid: a.c.uid });
   // Versements programmés arrivés à échéance (s'ils ne sont pas déjà partis cette nuit) [COF-02].
   const versements = await executerVersementsDus(a.c.uid);
-  const [listeCoffres, conditionsCoffres] = await Promise.all([coffresDuClient(pool, a.emfId, a.c.uid), conditionsCoffresClient(a.emfId)]);
+  // Intérêts des coffres bloqués dont une période est terminée [COF-06].
+  await notifierInterets(await executerInteretsDus(pool, { aujourdhui: dateBrazzaville(maintenant), emfId: a.emfId, uid: a.c.uid }));
+  const [listeCoffres, conditionsCoffres, rejoints] = await Promise.all([
+    coffresDuClient(pool, a.emfId, a.c.uid),
+    conditionsCoffresClient(a.emfId),
+    coffresRejoints(pool, a.emfId, a.c.uid),
+  ]);
+  const aujourdhui = dateBrazzaville(maintenant);
+  const details = await Promise.all(listeCoffres.map((k) => detailsCoffre(pool, k, aujourdhui)));
   const compteAJour = await lireCompte(pool, a.compte.id);
   const coffres = await pool.query<{ total: string }>(
     `SELECT coalesce(sum(solde), 0) AS total FROM comptes WHERE compte_parent_id = $1 AND type = 'COFFRE' AND statut <> 'CLOTURE'`,
@@ -1459,7 +1482,8 @@ export const clientCompte = appel(async (req) => {
     ouvert: true,
     solde: Number(compteAJour.solde),
     coffres: Number(coffres.rows[0].total),
-    liste_coffres: listeCoffres.map((k) => coffrePourClient(k, dateBrazzaville(maintenant), versements.get(k.id) ?? null)),
+    liste_coffres: listeCoffres.map((k, i) => ({ ...coffrePourClient(k, aujourdhui, versements.get(k.id) ?? null), ...details[i] })),
+    coffres_rejoints: await Promise.all(rejoints.map((k) => coffreRejointPourClient(k, aujourdhui))),
     conditions_coffres: conditionsCoffres,
     operations: lignes.map((l) => ({
       id: l.id,
@@ -1708,7 +1732,62 @@ function exigerCoffreId(v: unknown): string {
 async function conditionsCoffresClient(emfId: string) {
   const db = getFirestore();
   const [offre, emf] = await Promise.all([db.collection('offres').where('code', '==', 'GRATUIT').limit(1).get(), db.doc(`emf/${emfId}`).get()]);
-  return { ...parametresDeblocage(emf.data()?.parametres), limite: limiteCoffres(offre.docs[0]?.data().droits) };
+  return {
+    ...parametresDeblocage(emf.data()?.parametres),
+    limite: limiteCoffres(offre.docs[0]?.data().droits),
+    // Taux annuel proposé aux nouveaux coffres bloqués [COF-06] ; 0 si l'EMF ne rémunère pas.
+    taux_remuneration: tauxRemuneration(emf.data()?.parametres),
+    participants_max: PARTICIPANTS_MAX,
+  };
+}
+
+/** Nom montré aux autres personnes d'un coffre partagé : prénom et initiale du nom. */
+function nomCourt(f: FirebaseFirestore.DocumentData): string {
+  const prenom = String(f.prenoms ?? '').trim().split(/\s+/)[0] ?? '';
+  const nom = String(f.nom ?? '').trim();
+  return [prenom, nom ? `${nom[0].toUpperCase()}.` : ''].filter(Boolean).join(' ') || 'Un client';
+}
+
+async function nomCourtDe(uid: string): Promise<string> {
+  const f = (await getFirestore().doc(`utilisateurs/${uid}`).get()).data();
+  return f ? nomCourt(f) : 'Un client';
+}
+
+/** Partage et intérêts d'un coffre, vus par son propriétaire [COF-05, COF-06]. */
+async function detailsCoffre(pool: Pool, k: Coffre, aujourdhui: string) {
+  const [participants, interets, verse] = await Promise.all([participantsDuCoffre(pool, k.id), interetsDuCoffre(pool, k, aujourdhui), verseParProprietaire(pool, k)]);
+  return {
+    role: 'PROPRIETAIRE' as const,
+    taux: k.taux_remuneration,
+    interets,
+    partage: k.code_partage || participants.length
+      ? {
+          code: k.code_partage,
+          moi_verse: verse,
+          participants: participants.map((x) => ({ uid: x.utilisateur_id, nom: x.nom, verse: x.verse, depuis: x.rejoint_le.toISOString() })),
+        }
+      : null,
+  };
+}
+
+/** Coffre partagé dont le client est participant : ce qu'il peut voir (ni code, ni détail des autres). */
+async function coffreRejointPourClient(k: Awaited<ReturnType<typeof coffresRejoints>>[number], aujourdhui: string) {
+  return {
+    ...coffrePourClient({ ...k, demande: null }, aujourdhui),
+    role: 'PARTICIPANT' as const,
+    taux: k.taux_remuneration,
+    interets: null,
+    proprietaire: await nomCourtDe(k.utilisateur_id),
+    participants: k.participants,
+    moi_verse: k.verse,
+  };
+}
+
+/** Prévient les propriétaires des intérêts versés (une notification par coffre et par période). */
+async function notifierInterets(verses: InteretsVerses[]): Promise<void> {
+  for (const v of verses) {
+    await notifier(v.utilisateur_id, notificationCoffre('COFFRE_INTERETS_VERSES', { coffreId: v.coffre_id, coffre: v.nom }), `COFFRE_INTERETS_VERSES-${v.coffre_id}-${v.periode.debut}`);
+  }
 }
 
 function coffrePourClient(k: CoffreAvecDemande, aujourdhui: string, versement: VersementProgramme | null = null) {
@@ -1734,9 +1813,10 @@ export const clientCreerCoffre = appel(async (req) => {
   const v = validerNouveauCoffre(req.data ?? {}, dateBrazzaville(maintenant));
   const a = await lireClientActif(req);
   const compte = exigerCompteUtilisable(a);
-  const { limite } = await conditionsCoffresClient(a.emfId);
+  const { limite, taux_remuneration } = await conditionsCoffresClient(a.emfId);
   const { coffre, deja } = await creerCoffre(await registre(), {
     ...v,
+    taux: taux_remuneration,
     reference: `cof-${a.c.uid}-${v.reference}`,
     emfId: a.emfId,
     uid: a.c.uid,
@@ -1744,7 +1824,7 @@ export const clientCreerCoffre = appel(async (req) => {
     limite,
   });
   if (!deja) {
-    await journalArgent(a, 'CLIENT_COFFRE_CREE', coffre.id, { nom: v.nom, categorie: v.categorie, objectif: v.objectif, date_cible: v.date_cible, bloque: v.bloque }, 'COFFRE');
+    await journalArgent(a, 'CLIENT_COFFRE_CREE', coffre.id, { nom: v.nom, categorie: v.categorie, objectif: v.objectif, date_cible: v.date_cible, bloque: v.bloque, taux: coffre.taux_remuneration }, 'COFFRE');
   }
   return coffrePourClient({ ...coffre, demande: null }, dateBrazzaville(maintenant));
 });
@@ -1755,7 +1835,11 @@ export const clientAlimenterCoffre = appel(async (req) => {
   const coffreId = exigerCoffreId(req.data?.coffre_id);
   const a = await lireClientActif(req);
   const compte = exigerCompteUtilisable(a);
-  const { operation, deja } = await alimenterCoffreClient(await registre(), {
+  const pool = await registre();
+  // Verser dans le coffre d'un proche : l'argent ne revient plus au client, code PIN exigé comme pour
+  // une contribution à une collecte [COF-05]. Dans son propre coffre, rien ne quitte le client.
+  if (!(await coffresDuClient(pool, a.emfId, a.c.uid)).some((k) => k.id === coffreId)) await exigerPin(a, req.data);
+  const { operation, deja, role, coffre } = await alimenterCoffreClient(pool, {
     reference: `cofa-${a.c.uid}-${reference}`,
     emfId: a.emfId,
     uid: a.c.uid,
@@ -1763,7 +1847,13 @@ export const clientAlimenterCoffre = appel(async (req) => {
     coffreId,
     montant,
   });
-  if (!deja) await journalArgent(a, 'CLIENT_COFFRE_ALIMENTE', operation.id, { coffre_id: coffreId, montant });
+  if (!deja) {
+    await journalArgent(a, 'CLIENT_COFFRE_ALIMENTE', operation.id, { coffre_id: coffreId, montant, role });
+    // Coffre partagé : le propriétaire est prévenu (sans le montant) [COF-05].
+    if (role === 'PARTICIPANT') {
+      await notifier(coffre.utilisateur_id, notificationCoffre('COFFRE_PARTICIPANT_VERSE', { coffreId, coffre: coffre.nom, qui: nomCourt(a.fiche) }), `COFFRE_PARTICIPANT_VERSE-${operation.id}`);
+    }
+  }
   return { operation_id: operation.id, statut: statutClient(operation.statut) };
 });
 
@@ -1776,6 +1866,8 @@ export const clientRetirerCoffre = appel(async (req) => {
   await exigerPin(a, req.data);
   const maintenant = new Date();
   const conditions = await conditionsCoffresClient(a.emfId);
+  // Les intérêts d'une période terminée arrivent dans le coffre avant le retrait [COF-06].
+  await notifierInterets(await executerInteretsDus(await registre(), { aujourdhui: dateBrazzaville(maintenant), emfId: a.emfId, uid: a.c.uid }));
   const r = await retirerDuCoffre(await registre(), {
     reference: `cofr-${a.c.uid}-${reference}`,
     emfId: a.emfId,
@@ -1816,11 +1908,124 @@ export const clientCloturerCoffre = appel(async (req) => {
   const coffreId = exigerCoffreId(req.data?.coffre_id);
   const a = await lireClientActif(req);
   exigerCompteUtilisable(a);
-  await cloturerCoffre(await registre(), { emfId: a.emfId, uid: a.c.uid, coffreId });
+  const pool = await registre();
+  // Des intérêts encore dus arrivent dans le coffre : il faudra alors le vider avant de le clôturer.
+  await notifierInterets(await executerInteretsDus(pool, { aujourdhui: aujourdhuiBrazzaville(), emfId: a.emfId, uid: a.c.uid }));
+  const nom = (await coffresDuClient(pool, a.emfId, a.c.uid)).find((k) => k.id === coffreId)?.nom ?? '';
+  const { participants } = await cloturerCoffre(pool, { emfId: a.emfId, uid: a.c.uid, coffreId });
   // Un coffre clôturé ne reçoit plus de versement programmé.
   await versementRef(coffreId).delete();
-  await journalArgent(a, 'CLIENT_COFFRE_CLOTURE', coffreId, null, 'COFFRE');
+  await journalArgent(a, 'CLIENT_COFFRE_CLOTURE', coffreId, participants.length ? { participants_retires: participants.length } : null, 'COFFRE');
+  for (const uid of participants) {
+    await notifier(uid, notificationCoffre('COFFRE_PARTAGE_FERME', { coffreId, coffre: nom, qui: nomCourt(a.fiche) }), `COFFRE_PARTAGE_FERME-${coffreId}-${uid}`);
+  }
   return { statut: 'CLOTURE' };
+});
+
+// ---------------------------------------------------------------- Coffres partagés [COF-05]
+// Le propriétaire partage son coffre avec un code ; les participants (clients du même EMF) y versent
+// depuis leur propre épargne. L'argent versé appartient au propriétaire : lui seul retire ou clôture.
+
+/** Ouvre le partage (ou renouvelle le code) d'un coffre du client. */
+export const clientPartagerCoffre = appel(async (req) => {
+  const coffreId = exigerCoffreId(req.data?.coffre_id);
+  const renouveler = req.data?.renouveler === true;
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  const pool = await registre();
+  // Un code est unique : on en tire un autre en cas de collision (rarissime).
+  for (let i = 0; ; i++) {
+    try {
+      const r = await partagerCoffre(pool, { emfId: a.emfId, uid: a.c.uid, coffreId, code: nouveauCode(), renouveler });
+      if (!r.deja) await journalArgent(a, renouveler ? 'CLIENT_COFFRE_CODE_RENOUVELE' : 'CLIENT_COFFRE_PARTAGE', coffreId, null, 'COFFRE');
+      return { code: r.code };
+    } catch (e) {
+      if (i < 4 && e instanceof ErreurRegistre && e.code === 'CONFLIT_IDEMPOTENCE') continue;
+      throw e;
+    }
+  }
+});
+
+/** Arrête le partage : le code ne marche plus et les participants sont retirés (et prévenus). */
+export const clientArreterPartageCoffre = appel(async (req) => {
+  const coffreId = exigerCoffreId(req.data?.coffre_id);
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  const pool = await registre();
+  const k = (await coffresDuClient(pool, a.emfId, a.c.uid)).find((x) => x.id === coffreId);
+  if (!k) throw new HttpsError('not-found', 'Ce coffre est introuvable.');
+  const { participants } = await arreterPartage(pool, { emfId: a.emfId, uid: a.c.uid, coffreId });
+  await journalArgent(a, 'CLIENT_COFFRE_PARTAGE_ARRETE', coffreId, { participants_retires: participants.length }, 'COFFRE');
+  for (const uid of participants) {
+    await notifier(uid, notificationCoffre('COFFRE_PARTAGE_FERME', { coffreId, coffre: k.nom, qui: nomCourt(a.fiche) }), `COFFRE_PARTAGE_FERME-${coffreId}-${uid}-${Date.now()}`);
+  }
+  return { partage: false };
+});
+
+/** Aperçu d'un coffre partagé avant de le rejoindre (ni le solde, ni les participants). */
+export const clientApercuCoffrePartage = appel(async (req) => {
+  const code = normaliserCode(req.data?.code);
+  const a = await lireClientActif(req);
+  const r = await coffreParCode(await registre(), a.emfId, code);
+  if (!r) throw new HttpsError('not-found', 'Aucun coffre partagé avec ce code dans votre établissement.');
+  const k = r.coffre;
+  return {
+    id: k.id,
+    nom: k.nom,
+    categorie: k.categorie,
+    objectif: k.montant_objectif,
+    date_cible: k.date_cible,
+    bloque: k.est_bloque,
+    proprietaire: await nomCourtDe(k.utilisateur_id),
+    participants: r.participants,
+    places: Math.max(0, PARTICIPANTS_MAX - r.participants),
+    le_mien: k.utilisateur_id === a.c.uid,
+  };
+});
+
+/** Rejoint un coffre partagé avec son code ; le propriétaire est prévenu. */
+export const clientRejoindreCoffre = appel(async (req) => {
+  const code = normaliserCode(req.data?.code);
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  const { coffre, deja } = await rejoindreCoffre(await registre(), {
+    emfId: a.emfId,
+    uid: a.c.uid,
+    code,
+    nom: nomCourt(a.fiche),
+    max: PARTICIPANTS_MAX,
+    maxRejoints: COFFRES_REJOINTS_MAX,
+  });
+  if (!deja) {
+    await journalArgent(a, 'CLIENT_COFFRE_REJOINT', coffre.id, null, 'COFFRE');
+    await notifier(coffre.utilisateur_id, notificationCoffre('COFFRE_PARTICIPANT_ARRIVE', { coffreId: coffre.id, coffre: coffre.nom, qui: nomCourt(a.fiche) }));
+  }
+  return { coffre_id: coffre.id };
+});
+
+/** Quitte un coffre partagé ; ce que le client y a versé y reste. */
+export const clientQuitterCoffre = appel(async (req) => {
+  const coffreId = exigerCoffreId(req.data?.coffre_id);
+  const a = await lireClientActif(req);
+  const { coffre } = await retirerParticipant(await registre(), { emfId: a.emfId, uid: a.c.uid, coffreId, participantUid: a.c.uid });
+  await journalArgent(a, 'CLIENT_COFFRE_QUITTE', coffreId, null, 'COFFRE');
+  await notifier(coffre.utilisateur_id, notificationCoffre('COFFRE_PARTICIPANT_PARTI', { coffreId, coffre: coffre.nom, qui: nomCourt(a.fiche) }));
+  return { quitte: true };
+});
+
+/** Le propriétaire retire un participant de son coffre ; la personne est prévenue. */
+export const clientRetirerParticipantCoffre = appel(async (req) => {
+  const coffreId = exigerCoffreId(req.data?.coffre_id);
+  const participant = req.data?.participant_uid;
+  if (typeof participant !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(participant)) throw new HttpsError('invalid-argument', 'Participant manquant.');
+  const a = await lireClientActif(req);
+  exigerCompteUtilisable(a);
+  const pool = await registre();
+  if (!(await coffresDuClient(pool, a.emfId, a.c.uid)).some((k) => k.id === coffreId)) throw new HttpsError('not-found', 'Ce coffre est introuvable.');
+  const { coffre } = await retirerParticipant(pool, { emfId: a.emfId, uid: a.c.uid, coffreId, participantUid: participant });
+  await journalArgent(a, 'CLIENT_COFFRE_PARTICIPANT_RETIRE', coffreId, { participant }, 'COFFRE');
+  await notifier(participant, notificationCoffre('COFFRE_PARTAGE_RETIRE', { coffreId, coffre: coffre.nom, qui: nomCourt(a.fiche) }));
+  return { retire: true };
 });
 
 // ---------------------------------------------------------------- Versements programmés vers un coffre [COF-02]
@@ -3827,6 +4032,14 @@ export const coffresDeblocagesNuit = onMessagePublished(SUJET_LBC_NUIT, async ()
   if (!registreConfigure()) return;
   const n = await executerDeblocagesEchus(await registre(), { maintenant: new Date() });
   if (n) console.log(`Déblocages de coffres exécutés : ${n}`);
+});
+
+/** Intérêts des coffres bloqués, chaque nuit : périodes terminées (mois écoulé, date de déblocage) [COF-06]. */
+export const coffresInteretsNuit = onMessagePublished(SUJET_LBC_NUIT, async () => {
+  if (!registreConfigure()) return;
+  const verses = await executerInteretsDus(await registre(), { aujourdhui: aujourdhuiBrazzaville() });
+  await notifierInterets(verses);
+  if (verses.length) console.log(`Intérêts de coffres versés : ${verses.length}`);
 });
 
 /** Versements programmés vers les coffres, chaque nuit [COF-02]. */

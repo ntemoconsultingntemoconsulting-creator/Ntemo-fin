@@ -36,6 +36,8 @@ export interface ComptesEmf {
     /** Comptes marchands, banque et caisses tels que le registre les voit. */
     tresorerie: number;
     produits: number;
+    /** Ce que l'EMF a dépensé pour ses clients (intérêts des coffres bloqués). */
+    charges: number;
   };
 }
 
@@ -57,6 +59,7 @@ export async function comptesEmf(pool: Pool, emfId: string): Promise<ComptesEmf>
       encours_clients: somme((c) => PASSIFS_CLIENTS.includes(c.type)),
       tresorerie: somme((c) => ['MARCHAND_MTN', 'MARCHAND_AIRTEL', 'BANQUE_EMF', 'CAISSE_AGENT'].includes(c.type)),
       produits: somme((c) => c.type === 'PRODUITS_EMF'),
+      charges: somme((c) => c.type === 'CHARGES_EMF'),
     },
   };
 }
@@ -269,11 +272,11 @@ export async function supervision(pool: Pool, p: Perimetre, du: string, au: stri
     ),
     pool.query(
       `SELECT c.id AS compte_id, c.emf_id, c.solde,
-              coalesce(sum(CASE WHEN (c.nature = 'ACTIF') = (e.sens = 'DEBIT') THEN e.montant ELSE -e.montant END), 0)::bigint AS recalcule
+              coalesce(sum(CASE WHEN (c.nature IN ('ACTIF', 'CHARGE')) = (e.sens = 'DEBIT') THEN e.montant ELSE -e.montant END), 0)::bigint AS recalcule
          FROM comptes c LEFT JOIN ecritures e ON e.compte_id = c.id
         WHERE $1::text IS NULL OR c.emf_id = $1
         GROUP BY c.id
-       HAVING c.solde <> coalesce(sum(CASE WHEN (c.nature = 'ACTIF') = (e.sens = 'DEBIT') THEN e.montant ELSE -e.montant END), 0)`,
+       HAVING c.solde <> coalesce(sum(CASE WHEN (c.nature IN ('ACTIF', 'CHARGE')) = (e.sens = 'DEBIT') THEN e.montant ELSE -e.montant END), 0)`,
       [emf],
     ),
   ]);

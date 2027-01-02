@@ -7,6 +7,7 @@ import { formaterDateHeure } from '../../../lib/format';
 import {
   LIBELLES_STATUT_EMF,
   PARAMETRES_PAR_DEFAUT,
+  avecParDefaut,
   creerEmf,
   enregistrerPlafonds,
   lireEmf,
@@ -378,7 +379,7 @@ function DetailEmf() {
           {onglet === 'parametres' && (
             <ParametresEmfForm
               key={version}
-              initiaux={emf.parametres}
+              initiaux={avecParDefaut(emf.parametres)}
               lectureSeule={!peutModifier}
               onEnregistrer={(p) => executer(() => modifierParametres(emf, p), 'Paramètres enregistrés.')}
             />

@@ -114,8 +114,11 @@ test('réclamations : le client est prévenu des seuls messages publics du suppo
 });
 
 test('notifications : versement programmé vers un coffre, sans montant', () => {
-  for (const type of ['COFFRE_VERSEMENT_EFFECTUE', 'COFFRE_VERSEMENT_ECHEC', 'COFFRE_VERSEMENT_SUSPENDU'] as const) {
-    const n = notificationCoffre(type, { coffreId: 'k1', coffre: 'Rentrée', soldeInsuffisant: true });
+  for (const type of [
+    'COFFRE_VERSEMENT_EFFECTUE', 'COFFRE_VERSEMENT_ECHEC', 'COFFRE_VERSEMENT_SUSPENDU', 'COFFRE_PARTICIPANT_ARRIVE', 'COFFRE_PARTICIPANT_VERSE',
+    'COFFRE_PARTICIPANT_PARTI', 'COFFRE_PARTAGE_RETIRE', 'COFFRE_PARTAGE_FERME', 'COFFRE_INTERETS_VERSES',
+  ] as const) {
+    const n = notificationCoffre(type, { coffreId: 'k1', coffre: 'Rentrée', soldeInsuffisant: true, qui: 'Awa M.' });
     assert.deepEqual(n.lien, { ecran: 'COFFRE', id: 'k1' });
     assert.match(n.corps, /« Rentrée »/);
     assert.doesNotMatch(n.corps, /\d/);

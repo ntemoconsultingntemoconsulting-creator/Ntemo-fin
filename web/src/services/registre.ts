@@ -26,6 +26,7 @@ export const LIBELLES_TYPE_OPERATION: Record<string, string> = {
   ALIMENTATION_COFFRE: 'Alimentation d’un coffre',
   DEBLOCAGE_COFFRE: 'Déblocage d’un coffre',
   RETRAIT_ANTICIPE_COFFRE: 'Retrait anticipé d’un coffre',
+  INTERETS_COFFRE: 'Intérêts d’un coffre bloqué',
   COTISATION_TONTINE: 'Cotisation de tontine',
   VERSEMENT_TOUR: 'Versement du tour',
   DEPOT_GARANTIE: 'Dépôt de garantie',
@@ -53,6 +54,7 @@ export const LIBELLES_TYPE_COMPTE: Record<string, string> = {
   BANQUE_EMF: 'Banque',
   CAISSE_AGENT: 'Caisse d’agent',
   PRODUITS_EMF: 'Produits (frais perçus)',
+  CHARGES_EMF: 'Charges (intérêts versés)',
 };
 
 export const LIBELLES_CONFIRMATION: Record<string, string> = {
@@ -82,7 +84,7 @@ export interface CompteRegistre {
 
 export interface ComptesEmf {
   comptes: CompteRegistre[];
-  totaux: { encours_clients: number; tresorerie: number; produits: number };
+  totaux: { encours_clients: number; tresorerie: number; produits: number; charges?: number };
 }
 
 export interface OperationRegistre {

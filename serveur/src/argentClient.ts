@@ -73,6 +73,8 @@ export function libelleOperation(type: string, effet: number, coffre: string | n
       return coffre ? `Retrait du coffre${nom}` : 'Retrait d’un coffre';
     case 'RETRAIT_ANTICIPE_COFFRE':
       return coffre ? `Déblocage anticipé du coffre${nom}` : 'Déblocage anticipé d’un coffre';
+    case 'INTERETS_COFFRE':
+      return coffre ? `Intérêts du coffre${nom}` : 'Intérêts d’un coffre';
     case 'COTISATION_TONTINE':
       return 'Cotisation de tontine';
     case 'VERSEMENT_TOUR':
