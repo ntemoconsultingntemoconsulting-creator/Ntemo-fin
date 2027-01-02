@@ -2718,6 +2718,44 @@ Le client peut faire partir, chaque semaine ou chaque mois, une somme de son ép
 
 ---
 
+## Dépôts et retraits MTN Mobile Money et Airtel Money repensés (02/01/2027)
+
+Les écrans « Déposer » et « Retirer » ont été refaits dans l'application. Décision du 02/01/2027 : **repenser les écrans seulement**. Les API des opérateurs restent à brancher ; il faudra pour cela les comptes sandbox MTN MoMo et Airtel Money de l'EMF.
+
+### Ce qui change pour le client
+- **Tant que le mobile money est fermé en ligne** (c'est le cas aujourd'hui), l'écran n'affiche plus un simple « Bientôt disponible ». Il montre :
+  - la carte de son moyen de paiement : MTN Mobile Money ou Airtel Money, selon son numéro, avec le numéro et la mention « Bientôt disponible ». Le numéro est déjà confirmé : il n'aura rien à refaire ;
+  - « Comment ça marchera », en trois étapes (montant et frais annoncés, confirmation, validation sur le téléphone ou versement sur le numéro) ;
+  - quoi faire en attendant : déposer en espèces à l'agence, ou pour un retrait, rappeler que l'argent reste sur l'épargne.
+  - Avec un numéro qui n'est ni MTN (06) ni Airtel (04, 05), l'écran l'explique.
+- **Écran du montant** :
+  - en haut, le trajet de l'argent (opérateur et numéro d'un côté, épargne de l'autre), la mention « Numéro confirmé par votre établissement » et le solde ;
+  - l'ancien bandeau, dont le titre était coupé, est supprimé ;
+  - un message d'erreur s'affiche juste au-dessus du bouton « Continuer » : il reste visible sur un petit écran.
+- **Après confirmation**, un suivi en trois étapes : demande envoyée à l'opérateur, validation avec le code secret (dépôt) ou versement par l'opérateur (retrait), argent arrivé.
+  - Pour un dépôt, un encadré « Rien ne s'affiche sur votre téléphone ? » donne trois conseils : la carte SIM, le service mobile money, la demande annulée sans débit.
+  - Pour un retrait, les textes ne parlent plus d'un code secret à saisir : l'opérateur verse l'argent, et s'il n'y arrive pas, le montant revient sur l'épargne.
+- **Le numéro reste celui du compte**, confirmé par l'établissement : le client ne peut pas choisir un autre numéro.
+
+### Rien à déployer côté serveur
+Seule l'application change.
+
+### Tests
+- Application : 2 nouveaux tests.
+  - Dépôt MTN de bout en bout, avec un serveur simulé : montant minimum, frais, confirmation, attente, puis dépôt reçu.
+  - Écran fermé pour un numéro Airtel ; numéro hors MTN et Airtel.
+  - 144 tests passent.
+- Aucun débordement à 320 et 360 px de large, avec le texte agrandi à 130 %.
+
+### Pour ouvrir le mobile money en ligne
+Il faut :
+- les comptes marchands et les sandbox MTN MoMo et Airtel Money, au nom de l'EMF ;
+- leurs clés, saisies par l'équipe dans Secret Manager ;
+- le branchement des API côté serveur (demande de paiement, versement, confirmation signée par webhook) ;
+- l'ouverture de `modeMobileMoney`.
+
+---
+
 ## Outils pour l'équipe technique
 
 ### Développer sans toucher aux données réelles (mode émulateur)

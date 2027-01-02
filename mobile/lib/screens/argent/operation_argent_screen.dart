@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../core/app_theme.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/argent_widgets.dart';
-import '../../core/widgets/carte_ntemo.dart';
 import '../../core/widgets/mouvement.dart';
 import '../../models/argent.dart';
 import '../../services/argent_client.dart';
@@ -22,6 +21,9 @@ import '../../core/app_icones.dart';
 class OperationArgentScreen extends StatefulWidget {
   final bool depot;
   const OperationArgentScreen({super.key, required this.depot});
+  /// Tests : remplace le serveur (aperçu, envoi, simulateur).
+  @visibleForTesting
+  static ClientService? serviceDeTest;
   @override
   State<OperationArgentScreen> createState() => _OperationArgentScreenState();
 }
@@ -40,6 +42,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
   String? _erreur;
 
   bool get _depot => widget.depot;
+  ClientService get _service => OperationArgentScreen.serviceDeTest ?? ClientService.instance;
 
   @override
   void dispose() {
@@ -63,7 +66,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
       _erreur = null;
     });
     try {
-      final a = await ClientService.instance.apercu(depot: _depot, montant: m);
+      final a = await _service.apercu(depot: _depot, montant: m);
       if (!_depot && c != null && a.debit != null && a.debit! > c.solde) {
         throw ErreurApp('Solde insuffisant : avec les frais (${fcfa(a.frais)}), il faut ${fcfa(a.debit!)}.');
       }
@@ -71,7 +74,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
         _apercu = a;
         _valeur = m;
         // Nouvelle demande : nouvelle référence. Elle est gardée si l'on réessaie la confirmation.
-        _reference = ClientService.instance.nouvelleReference();
+        _reference = _service.nouvelleReference();
         _etape = _Etape.recapitulatif;
       });
     } on ErreurApp catch (e) {
@@ -90,7 +93,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
       _occupe = true;
       _erreur = null;
     });
-    final service = ClientService.instance;
+    final service = _service;
     final argent = ArgentPortee.of(context);
     try {
       final r = _depot
@@ -112,7 +115,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
   Future<void> _simuler(bool succes) async {
     setState(() => _occupe = true);
     try {
-      await ClientService.instance.simulerOperateur(_operationId!, succes: succes);
+      await _service.simulerOperateur(_operationId!, succes: succes);
       if (mounted) await ArgentPortee.of(context).rafraichir();
     } on ErreurApp catch (e) {
       setState(() => _erreur = e.message);
@@ -152,13 +155,7 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
     }
     if (!c.mobileMoneyOuvert) {
       return AppScrollPage(title: titre, children: [
-        appCard(EmptyState(
-          icon: AppIcones.horloge,
-          title: c.operateur == null ? 'Mobile money indisponible' : context.tr('Bientôt disponible', "Coming soon"),
-          message: c.operateur == null
-              ? 'Votre numéro n’est pas un numéro MTN ou Airtel du Congo.'
-              : 'Les dépôts et retraits mobile money ouvrent bientôt. En attendant, vous pouvez déposer en espèces à votre agence.',
-        )),
+        _MobileMoneyFerme(depot: _depot, operateur: c.operateur, numero: session.fiche.telephone),
       ]);
     }
 
@@ -175,37 +172,22 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
     Widget bloc(Widget enfant) => Apparition(rang: rang++, child: enfant);
     return AppScrollPage(
       title: titre,
-      bottom: appButton(_occupe ? 'Calcul des frais…' : 'Continuer', onPressed: _occupe ? null : _continuer),
+      // Le message d'erreur reste juste au-dessus du bouton : visible sans défiler.
+      bottom: Column(mainAxisSize: MainAxisSize.min, children: [
+        appErreur(_erreur),
+        appButton(_occupe ? 'Calcul des frais…' : 'Continuer', onPressed: _occupe ? null : _continuer),
+      ]),
       children: [
         bloc(_Etapes(depot: _depot, etape: 0)),
         vGap(AppSpace.l),
-        bloc(CarteNtemo(
-          couleurs: _depot ? CarteNtemo.depuis(AppColors.green) : CarteNtemo.bleu,
-          proportions: false,
-          entete: EnteteCarte(icone: _depot ? AppIcones.depot : AppIcones.retrait, texte: _depot ? 'Dépôt mobile money' : 'Retrait mobile money'),
-          child: Padding(
-            padding: const EdgeInsets.only(top: AppSpace.l),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_depot ? 'Solde actuel' : 'Disponible', style: const TextStyle(color: blanc85, fontSize: 12.5)),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(fcfa(c.solde), style: AppTexte.montant(28, couleur: Colors.white)),
-              ),
-            ]),
-          ),
-        )),
-        vGap(AppSpace.xl),
+        bloc(_Trajet(depot: _depot, operateur: c.operateur, numero: fiche.telephone, compte: fiche.numeroCompte ?? c.numero, solde: c.solde)),
+        vGap(AppSpace.l),
         bloc(SaisieMontant(
           controller: _montant,
           champ: const Key('champ-montant'),
           libelle: _depot ? 'Montant à déposer' : 'Montant à retirer',
           montants: const [5000, 10000, 20000, 50000],
         )),
-        // Juste sous le montant : le message reste visible sans défiler.
-        if (_erreur != null) ...[vGap(AppSpace.m), appErreur(_erreur)],
-        vGap(AppSpace.l),
-        bloc(_Trajet(depot: _depot, operateur: c.operateur, numero: fiche.telephone, compte: fiche.numeroCompte ?? c.numero)),
         vGap(AppSpace.l),
         bloc(NoteInfo(
           icone: _depot ? AppIcones.info : AppIcones.cadenas,
@@ -271,7 +253,9 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
                 )
               : NoteInfo(
                   icone: AppIcones.telephone,
-                  texte: 'Après confirmation, ${libellesOperateur[a.operateur]} vous demandera de valider sur votre téléphone avec votre code secret.',
+                  texte: _depot
+                      ? 'Après confirmation, ${libellesOperateur[a.operateur]} vous demandera de valider sur votre téléphone avec votre code secret.'
+                      : 'Après confirmation, ${libellesOperateur[a.operateur]} verse l’argent sur votre numéro. Si le versement n’aboutit pas, le montant revient sur votre épargne.',
                 ),
         ),
         vGap(AppSpace.m),
@@ -293,9 +277,13 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
             : (op?.echouee ?? false)
                 ? (AppIcones.annule, AppColors.rouge, _depot ? 'Dépôt non abouti' : 'Retrait non abouti',
                     '${op!.motif ?? 'L’opérateur a refusé l’opération.'}${_depot ? '' : ' Le montant vous a été restitué.'}')
-                : (AppIcones.telephone, AppColors.blue, 'Validez sur votre téléphone',
-                    '${libellesOperateur[_apercu?.operateur] ?? 'Votre opérateur'} vous demande de confirmer le ${_depot ? 'paiement' : 'retrait'} de '
-                        '${fcfa(_valeur!)} avec votre code secret. Cet écran se met à jour tout seul.');
+                : _depot
+                    ? (AppIcones.telephone, AppColors.blue, 'Validez sur votre téléphone',
+                        '${libellesOperateur[_apercu?.operateur] ?? 'Votre opérateur'} vous demande de confirmer le paiement de '
+                            '${fcfa(_valeur!)} avec votre code secret. Cet écran se met à jour tout seul.')
+                    : (AppIcones.enAttente, AppColors.blue, 'Retrait en cours',
+                        '${libellesOperateur[_apercu?.operateur] ?? 'Votre opérateur'} verse ${fcfa(_valeur!)} sur votre numéro. '
+                            'Cet écran se met à jour tout seul.');
     final attente = enCours && !_enValidation;
     return AppScrollPage(
       title: titre,
@@ -317,14 +305,22 @@ class _OperationArgentScreenState extends State<OperationArgentScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: AppSpace.l),
                 child: Text(texte, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.45)),
               ),
-              if (attente) ...[
-                vGap(AppSpace.l),
-                const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
-              ],
             ],
           ),
         ),
-        vGap(AppSpace.xl),
+        if (!_enValidation) ...[
+          vGap(AppSpace.xl),
+          _Avancement(
+            depot: _depot,
+            operateur: libellesOperateur[_apercu?.operateur] ?? 'votre opérateur',
+            etat: reussi ? 2 : (op?.echouee ?? false) ? -1 : 1,
+          ),
+        ],
+        if (attente && _depot) ...[
+          vGap(AppSpace.m),
+          _RienNeSAffiche(numero: _apercu?.numero ?? ''),
+        ],
+        vGap(AppSpace.l),
         CarteRecapitulatif(lignes: [
           ligneRecap('Montant', fcfa(_valeur!)),
           if (_apercu != null) ligneRecap(_depot ? 'Depuis' : 'Vers', '${libellesOperateur[_apercu!.operateur] ?? _apercu!.operateur} · ${_apercu!.numero}'),
@@ -407,7 +403,9 @@ class _Trajet extends StatelessWidget {
   final String? operateur;
   final String numero;
   final String? compte;
-  const _Trajet({required this.depot, required this.operateur, required this.numero, required this.compte});
+  /// Solde de l'épargne, rappelé sous le trajet (écran du montant).
+  final int? solde;
+  const _Trajet({required this.depot, required this.operateur, required this.numero, required this.compte, this.solde});
 
   @override
   Widget build(BuildContext context) {
@@ -457,20 +455,248 @@ class _Trajet extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.m, vertical: AppSpace.l),
         decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          depot ? mobile : epargne,
-          Padding(
-            padding: const EdgeInsets.only(top: 32),
-            child: Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(color: palette.surface, shape: BoxShape.circle),
-              child: Icon(AppIcones.continuer, size: 17, color: depot ? AppColors.green : AppColors.blue),
+        child: Column(children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            depot ? mobile : epargne,
+            Padding(
+              padding: const EdgeInsets.only(top: 32),
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(color: palette.surface, shape: BoxShape.circle),
+                child: Icon(AppIcones.continuer, size: 17, color: depot ? AppColors.green : AppColors.blue),
+              ),
             ),
-          ),
-          depot ? epargne : mobile,
+            depot ? epargne : mobile,
+          ]),
+          if (solde != null) ...[
+            vGap(AppSpace.m),
+            Divider(height: 1, color: palette.outlineVariant),
+            vGap(AppSpace.m),
+            Row(children: [
+              Icon(AppIcones.verifie, size: 16, color: AppColors.green),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text('Numéro confirmé par votre établissement', style: TextStyle(fontSize: 12, color: palette.onSurfaceVariant)),
+              ),
+            ]),
+            vGap(6),
+            Row(children: [
+              Expanded(child: Text(depot ? 'Solde de votre épargne' : 'Disponible sur votre épargne', style: TextStyle(fontSize: 13, color: palette.onSurfaceVariant))),
+              const SizedBox(width: AppSpace.s),
+              Text(fcfa(solde!), style: AppTexte.montant(16)),
+            ]),
+          ],
         ]),
       ),
     );
+  }
+}
+
+/// Le suivi après confirmation : demande envoyée, validation sur le téléphone, argent arrivé.
+/// `etat` : 1 = en attente de validation, 2 = réussi, -1 = refusé.
+class _Avancement extends StatelessWidget {
+  final bool depot;
+  final String operateur;
+  final int etat;
+  const _Avancement({required this.depot, required this.operateur, required this.etat});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    final refuse = etat < 0;
+    final etapes = [
+      ('Demande envoyée à $operateur', true, false),
+      (refuse ? 'Refusée par l’opérateur' : depot ? 'Validation avec votre code secret' : 'Versement par $operateur', etat == 2, refuse),
+      (depot ? 'Crédité sur votre épargne' : 'Envoyé sur votre numéro', etat == 2, false),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.l),
+      decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+      child: Column(children: [
+        for (final (i, (texte, fait, echec)) in etapes.indexed)
+          Padding(
+            padding: EdgeInsets.only(bottom: i == etapes.length - 1 ? 0 : AppSpace.m),
+            child: Row(children: [
+              SizedBox(
+                width: 26,
+                height: 26,
+                child: echec
+                    ? const Icon(AppIcones.annule, size: 22, color: AppColors.rouge)
+                    : fait
+                        ? const Icon(AppIcones.succesPlein, size: 22, color: AppColors.green)
+                        : i == 1 && etat == 1
+                            ? const Padding(padding: EdgeInsets.all(4), child: CircularProgressIndicator(strokeWidth: 2.2))
+                            : Icon(AppIcones.enAttente, size: 20, color: palette.outline),
+              ),
+              const SizedBox(width: AppSpace.m),
+              Expanded(
+                child: Text(
+                  texte,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: (i == 1 && etat == 1) || echec ? FontWeight.w700 : FontWeight.w500,
+                    color: fait || echec || (i == 1 && etat == 1) ? palette.onSurface : palette.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ]),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Aide pendant l'attente : la demande de l'opérateur n'apparaît pas sur le téléphone.
+class _RienNeSAffiche extends StatefulWidget {
+  final String numero;
+  const _RienNeSAffiche({required this.numero});
+  @override
+  State<_RienNeSAffiche> createState() => _RienNeSAfficheState();
+}
+
+class _RienNeSAfficheState extends State<_RienNeSAffiche> {
+  var _ouvert = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final numero = widget.numero;
+    final palette = Theme.of(context).colorScheme;
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: Material(
+        color: palette.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: ExpansionTile(
+          onExpansionChanged: (v) => setState(() => _ouvert = v),
+          trailing: AnimatedRotation(
+            turns: _ouvert ? .5 : 0,
+            duration: Mouvement.court,
+            child: Icon(AppIcones.deplier, size: 18, color: _ouvert ? palette.primary : palette.onSurfaceVariant),
+          ),
+          leading: Icon(AppIcones.conseil, color: palette.primary, size: 20),
+          title: Text('Rien ne s’affiche sur votre téléphone ?', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: palette.onSurface)),
+          childrenPadding: const EdgeInsets.fromLTRB(AppSpace.l, 0, AppSpace.l, AppSpace.l),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final t in [
+              'Vérifiez que la carte SIM du ${numero.isEmpty ? 'numéro confirmé' : numero} est dans ce téléphone et qu’elle capte le réseau.',
+              'Ouvrez votre service mobile money : selon l’opérateur, la demande peut y attendre votre approbation.',
+              'Sans validation, l’opérateur annule la demande : rien n’est débité. Vous pourrez recommencer.',
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Padding(padding: const EdgeInsets.only(top: 7), child: Container(width: 5, height: 5, decoration: BoxDecoration(color: palette.primary, shape: BoxShape.circle))),
+                  const SizedBox(width: AppSpace.s),
+                  Expanded(child: Text(t, style: TextStyle(fontSize: 13, color: palette.onSurfaceVariant, height: 1.45))),
+                ]),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Mobile money pas encore ouvert (API des opérateurs non branchées), ou numéro hors MTN et Airtel :
+/// le client voit son moyen de paiement, comment ça marchera, et quoi faire en attendant.
+class _MobileMoneyFerme extends StatelessWidget {
+  final bool depot;
+  final String? operateur;
+  final String numero;
+  const _MobileMoneyFerme({required this.depot, required this.operateur, required this.numero});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    if (operateur == null) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        appCard(const EmptyState(
+          icon: AppIcones.telephone,
+          title: 'Mobile money indisponible',
+          message: 'Votre numéro n’est pas un numéro MTN ou Airtel du Congo. Le mobile money fonctionne avec les numéros MTN (06) et Airtel (04 et 05).',
+        )),
+        vGap(AppSpace.l),
+        if (depot) const EncadreInfo(icone: AppIcones.agence, texte: 'Vous pouvez déposer en espèces à votre agence : l’argent arrive sur votre épargne.'),
+      ]);
+    }
+    final (fond, texte, sigle) = couleursOperateur(operateur);
+    final nom = libellesOperateur[operateur] ?? operateur!;
+    final etapes = [
+      'Vous saisissez le montant : les frais et ${depot ? 'ce qui arrivera sur votre épargne' : 'ce qui sera débité de votre épargne'} sont annoncés avant de confirmer.',
+      depot ? 'Vous confirmez dans l’application.' : 'Vous confirmez avec votre code PIN NTÊMO.',
+      depot
+          ? '$nom vous demande de valider le paiement sur votre téléphone, avec votre code secret mobile money.'
+          : 'L’argent arrive sur votre numéro $nom. Au-delà d’un certain montant, votre établissement valide d’abord le retrait.',
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Semantics(
+        label: '$nom, $numero. Bientôt disponible.',
+        excludeSemantics: true,
+        child: Container(
+          padding: const EdgeInsets.all(AppSpace.l),
+          decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(22)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(
+                width: 52,
+                height: 52,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: fond, shape: BoxShape.circle),
+                child: Text(sigle, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: texte)),
+              ),
+              const SizedBox(width: AppSpace.m),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(nom, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: palette.onSurface)),
+                  vGap(2),
+                  Text(numero.isEmpty ? 'Votre numéro confirmé' : numero, style: TextStyle(fontSize: 13, color: palette.onSurfaceVariant)),
+                ]),
+              ),
+            ]),
+            vGap(AppSpace.m),
+            appPill(context.tr('Bientôt disponible', 'Coming soon'), color: const Color(0xFFB26A00)),
+            vGap(AppSpace.s),
+            Text(
+              depot
+                  ? 'Les dépôts par $nom ouvrent bientôt dans l’application. Votre numéro est déjà confirmé : vous n’aurez rien à refaire.'
+                  : 'Les retraits vers $nom ouvrent bientôt dans l’application. Votre numéro est déjà confirmé : vous n’aurez rien à refaire.',
+              style: TextStyle(fontSize: 13, color: palette.onSurfaceVariant, height: 1.45),
+            ),
+          ]),
+        ),
+      ),
+      sectionTitle('Comment ça marchera'),
+      Container(
+        padding: const EdgeInsets.all(AppSpace.l),
+        decoration: BoxDecoration(color: palette.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+        child: Column(children: [
+          for (final (i, e) in etapes.indexed)
+            Padding(
+              padding: EdgeInsets.only(bottom: i == etapes.length - 1 ? 0 : AppSpace.m),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: (depot ? AppColors.green : AppColors.blue).withValues(alpha: .12), shape: BoxShape.circle),
+                  child: Text('${i + 1}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: depot ? AppColors.green : AppColors.blue)),
+                ),
+                const SizedBox(width: AppSpace.m),
+                Expanded(child: Padding(padding: const EdgeInsets.only(top: 3), child: Text(e, style: TextStyle(fontSize: 13.5, color: palette.onSurface, height: 1.45)))),
+              ]),
+            ),
+        ]),
+      ),
+      vGap(AppSpace.l),
+      EncadreInfo(
+        icone: depot ? AppIcones.agence : AppIcones.portefeuille,
+        texte: depot
+            ? 'En attendant, déposez en espèces à votre agence : l’argent arrive sur votre épargne et apparaît dans votre historique.'
+            : 'En attendant, votre argent reste disponible sur votre épargne : vous pouvez le mettre dans un coffre ou cotiser à vos tontines.',
+      ),
+    ]);
   }
 }

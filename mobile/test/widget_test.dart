@@ -539,6 +539,25 @@ void main() {
     final ferme = CompteClient(ouvert: true, solde: 0, operateur: 'MTN', mobileMoney: 'FERME');
     await tester.pumpWidget(_app(const OperationArgentScreen(depot: true), fiche: _ouvert, compte: ferme));
     expect(find.text('Bientôt disponible'), findsOneWidget);
+    expect(find.text('MTN Mobile Money'), findsOneWidget);
+    expect(find.text('Comment ça marchera'), findsOneWidget);
+    expect(find.textContaining('déposez en espèces à votre agence'), findsOneWidget);
+  });
+
+  testWidgets('retrait fermé : numéro Airtel, code PIN annoncé ; numéro hors MTN et Airtel expliqué', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(420, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const airtel = CompteClient(ouvert: true, solde: 0, operateur: 'AIRTEL', mobileMoney: 'FERME');
+    await tester.pumpWidget(_app(const OperationArgentScreen(depot: false), fiche: _ouvert, compte: airtel));
+    await tester.pumpAndSettle();
+    expect(find.text('Airtel Money'), findsOneWidget);
+    expect(find.textContaining('Les retraits vers Airtel Money ouvrent bientôt'), findsOneWidget);
+    expect(find.text('Vous confirmez avec votre code PIN NTÊMO.'), findsOneWidget);
+    const autre = CompteClient(ouvert: true, solde: 0, mobileMoney: 'FERME');
+    await tester.pumpWidget(_app(const OperationArgentScreen(depot: true, key: ValueKey('autre')), fiche: _ouvert, compte: autre));
+    await tester.pumpAndSettle();
+    expect(find.text('Mobile money indisponible'), findsOneWidget);
+    expect(find.textContaining('MTN (06) et Airtel (04 et 05)'), findsOneWidget);
   });
 
   testWidgets('dépôt : compte pas encore ouvert → vérifier son identité', (tester) async {
